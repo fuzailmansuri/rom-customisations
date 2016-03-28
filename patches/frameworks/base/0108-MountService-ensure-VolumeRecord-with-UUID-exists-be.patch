@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Scott Mertz <scott@cyngn.com>
+Date: Mon, 28 Mar 2016 15:29:09 -0700
+Subject: [PATCH 108/140] MountService: ensure VolumeRecord with UUID exists
+ before modifying
+
+A client (SystemUI) can pass in a fs UUID that doesn't exist in the
+records.  Guard against this invalid input.
+
+Change-Id: I74666c1cdd56a13efa84385b387ccb3a5d68dfc2
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/b07ef9cb7b056f126bc7baec9876e7351589d5e4
+
+---
+ .../core/java/com/android/server/StorageManagerService.java   | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/services/core/java/com/android/server/StorageManagerService.java b/services/core/java/com/android/server/StorageManagerService.java
+index 754077cf67aa..61cc9fdcaf26 100644
+--- a/services/core/java/com/android/server/StorageManagerService.java
++++ b/services/core/java/com/android/server/StorageManagerService.java
+@@ -2655,6 +2655,8 @@ class StorageManagerService extends IStorageManager.Stub
+         Objects.requireNonNull(fsUuid);
+         synchronized (mLock) {
+             final VolumeRecord rec = mRecords.get(fsUuid);
++            if (rec == null)
++                return;
+             rec.nickname = nickname;
+             mCallbacks.notifyVolumeRecordChanged(rec);
+             writeSettingsLocked();
+@@ -2670,6 +2672,8 @@ class StorageManagerService extends IStorageManager.Stub
+         Objects.requireNonNull(fsUuid);
+         synchronized (mLock) {
+             final VolumeRecord rec = mRecords.get(fsUuid);
++            if (rec == null)
++                return;
+             rec.userFlags = (rec.userFlags & ~mask) | (flags & mask);
+             mCallbacks.notifyVolumeRecordChanged(rec);
+             writeSettingsLocked();
