@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Wed, 8 Nov 2023 10:49:34 +0200
+Subject: [PATCH 095/140] fix rate limiting for non-app tombstones
+
+All non-app tombstones were considered to have the same processName ("UNKNOWN"), which meant that
+frequent tombstones from one system process rate-limited tombstones from all system processes.
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/fe2cca6b40a739480fd75abc4287f14884abafad
+
+---
+ .../android/server/os/NativeTombstoneManager.java  | 14 ++++++++------
+ 1 file changed, 8 insertions(+), 6 deletions(-)
+
+diff --git a/services/core/java/com/android/server/os/NativeTombstoneManager.java b/services/core/java/com/android/server/os/NativeTombstoneManager.java
+index 2f9ccc326feb..c504f0765c10 100644
+--- a/services/core/java/com/android/server/os/NativeTombstoneManager.java
++++ b/services/core/java/com/android/server/os/NativeTombstoneManager.java
+@@ -147,9 +147,10 @@ public final class NativeTombstoneManager {
+ 
+         File protoPath = isProtoFile ? path : new File(path.getAbsolutePath() + ".pb");
+ 
+-        final String processName = handleProtoTombstone(protoPath, isProtoFile)
+-                .map(TombstoneFile::getProcessName)
+-                .orElse("UNKNOWN");
++        String[] outProcessName = new String[1];
++        handleProtoTombstone(protoPath, isProtoFile, outProcessName);
++        String protoProcessName = outProcessName[0];
++        String processName = protoProcessName != null ? protoProcessName : "UNKNOWN";
+ 
+         BootReceiver.filterAndAddTombstoneToDropBox(mContext, path, processName, mTmpFileLock);
+         // TODO(b/339371242): An optimizer on WearOS is misbehaving and this member is being garbage
+@@ -161,7 +162,7 @@ public final class NativeTombstoneManager {
+         Reference.reachabilityFence(mWatcher);
+     }
+ 
+-    private Optional<TombstoneFile> handleProtoTombstone(File path, boolean addToList) {
++    private Optional<TombstoneFile> handleProtoTombstone(File path, boolean addToList, String[] outProcessName) {
+         final String filename = path.getName();
+         if (!filename.endsWith(".pb")) {
+             Slog.w(TAG, "unexpected tombstone name: " + path);
+@@ -191,7 +192,7 @@ public final class NativeTombstoneManager {
+             return Optional.empty();
+         }
+ 
+-        final Optional<TombstoneFile> parsedTombstone = TombstoneFile.parse(pfd);
++        final Optional<TombstoneFile> parsedTombstone = TombstoneFile.parse(pfd, outProcessName);
+         if (!parsedTombstone.isPresent()) {
+             IoUtils.closeQuietly(pfd);
+             return Optional.empty();
+@@ -434,7 +435,7 @@ public final class NativeTombstoneManager {
+             }
+         }
+ 
+-        static Optional<TombstoneFile> parse(ParcelFileDescriptor pfd) {
++        static Optional<TombstoneFile> parse(ParcelFileDescriptor pfd, String[] outProcessName) {
+             final FileInputStream is = new FileInputStream(pfd.getFileDescriptor());
+             final ProtoInputStream stream = new ProtoInputStream(is);
+ 
+@@ -458,6 +459,7 @@ public final class NativeTombstoneManager {
+                         case (int) Tombstone.COMMAND_LINE:
+                             if (processName == null) {
+                                 processName = stream.readString(Tombstone.COMMAND_LINE);
++                                outProcessName[0] = processName;
+                             }
+                             break;
+ 
