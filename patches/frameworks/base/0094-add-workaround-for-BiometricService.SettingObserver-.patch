@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Tue, 26 Dec 2023 19:25:49 +0200
+Subject: [PATCH 094/140] add workaround for BiometricService.SettingObserver
+ system_server crash
+
+mCallbacks is an ArrayList that is updated from multiple threads without synchronization.
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/0e4d7a2fbff6fcfc57d6a0edb20e671c1ffcab5b
+
+---
+ .../android/server/biometrics/BiometricService.java    | 10 +++++++---
+ 1 file changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/services/core/java/com/android/server/biometrics/BiometricService.java b/services/core/java/com/android/server/biometrics/BiometricService.java
+index e789bd8de57c..790e834eec30 100644
+--- a/services/core/java/com/android/server/biometrics/BiometricService.java
++++ b/services/core/java/com/android/server/biometrics/BiometricService.java
+@@ -675,10 +675,14 @@ public class BiometricService extends SystemService {
+         }
+ 
+         void notifyEnabledOnKeyguardCallbacks(int userId, int modality) {
+-            List<EnabledOnKeyguardCallback> callbacks = mCallbacks;
++            EnabledOnKeyguardCallback[] callbacks = mCallbacks.toArray(new EnabledOnKeyguardCallback[0]);
+             final boolean enabled = getEnabledOnKeyguard(userId, modality);
+-            for (int i = 0; i < callbacks.size(); i++) {
+-                callbacks.get(i).notify(enabled, userId, modality);
++            for (var cb : callbacks) {
++                if (cb == null) {
++                    Slog.d(TAG, "null callback in notifyEnabledOnKeyguardCallbacks", new Throwable());
++                    continue;
++                }
++                cb.notify(enabled, userId, modality);
+             }
+         }
+ 
