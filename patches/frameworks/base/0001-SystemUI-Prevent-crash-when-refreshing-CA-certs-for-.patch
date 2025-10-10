@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "Banerjee, Parijat (P.)" <pbanerj2@ford.com>
+Date: Fri, 10 Oct 2025 15:31:34 +0530
+Subject: [PATCH 001/140] SystemUI: Prevent crash when refreshing CA certs for
+ a locked user
+
+Fixes a race condition where SystemUI would crash with an
+IllegalStateException when attempting to refresh CA certificates for a
+user who is not yet unlocked.
+
+Problem: The SecurityControllerImpl listens for
+ACTION_TRUST_STORE_CHANGED to refresh the CA certificate status for a
+given user. This involves calling KeyChain.bindAsUser(), which requires
+access to the user's credential-encrypted (CE) storage.A race condition
+occurs during user switching or new user creation where this broadcast
+can be received for the target user *before* they have been unlocked for
+the first time.This leads to the fatal crash. The existing try-catch
+block did not handle IllegalStateException, so the exception was
+unhandled and crashed the SysUiBg thread.
+
+Solution: This change introduces a proactive check at the beginning of
+the refreshCACerts() method. It uses UserManager.isUserUnlocked() to
+verify that the target user's CE storage is available before proceeding.
+If the user is locked, the method now logs the condition (if DEBUG is
+enabled) and returns immediately. This is safe because the
+SecurityController already listens for the ACTION_USER_UNLOCKED
+broadcast, which will trigger a new call to refreshCACerts() once the
+user is properly unlocked.
+
+Bug: 455511034
+Test: atest SecurityControllerTest
+Change-Id: I5770eff186d9a7291b522022ab29b7eb7968fbec
+
+Source: https://android-review.googlesource.com/c/platform/frameworks/base/+/3824506
+
+---
+ .../systemui/statusbar/policy/SecurityControllerImpl.java    | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/policy/SecurityControllerImpl.java b/packages/SystemUI/src/com/android/systemui/statusbar/policy/SecurityControllerImpl.java
+index 7ed541c600ae..93b2d21e5b87 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/policy/SecurityControllerImpl.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/policy/SecurityControllerImpl.java
+@@ -558,6 +558,11 @@ public class SecurityControllerImpl implements SecurityController {
+ 
+     private void refreshCACerts(int userId) {
+         mBgExecutor.execute(() -> {
++            // Check if the user is locked
++            if (!mUserManager.isUserUnlocked(UserHandle.of(userId))) {
++                if (DEBUG) Log.d(TAG, "User " + userId + " is locked, skipping CA certs refresh.");
++                return;
++            }
+             Pair<Integer, Boolean> idWithCert = null;
+             try (KeyChain.KeyChainConnection conn = KeyChain.bindAsUser(mContext,
+                     UserHandle.of(userId))) {
