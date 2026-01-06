@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Tue, 6 Jan 2026 10:53:55 +0000
+Subject: [PATCH 099/140] add workaround for WindowContext.finalize()
+ system_server crash
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/f039417cbecda1fc7c1e8579a5e9398d75a700ba
+
+---
+ core/java/android/window/WindowContext.java | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/core/java/android/window/WindowContext.java b/core/java/android/window/WindowContext.java
+index 4cf699b03a82..efdde63cf97b 100644
+--- a/core/java/android/window/WindowContext.java
++++ b/core/java/android/window/WindowContext.java
+@@ -23,6 +23,7 @@ import static java.util.Objects.requireNonNull;
+ import android.annotation.NonNull;
+ import android.annotation.Nullable;
+ import android.annotation.UiContext;
++import android.app.ActivityThread;
+ import android.content.ComponentCallbacks;
+ import android.content.ComponentCallbacksController;
+ import android.content.Context;
+@@ -139,7 +140,7 @@ public class WindowContext extends ContextWrapper implements WindowProvider,
+     @Override
+     protected void finalize() throws Throwable {
+         try {
+-            release();
++            getMainThreadHandler().post(this::release);
+         } finally {
+             super.finalize();
+         }
