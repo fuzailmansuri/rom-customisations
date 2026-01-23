@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Fri, 23 Jan 2026 13:40:47 +0000
+Subject: [PATCH 100/140] add workaround for system_server
+ startUserInBackgroundTemporarily crash
+
+See https://github.com/GrapheneOS/os-issue-tracker/issues/6790
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/e32cb7e9f63dc375d7bf2a25b12cb2fd383ca5cb
+
+---
+ services/core/java/com/android/server/am/UserController.java | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/services/core/java/com/android/server/am/UserController.java b/services/core/java/com/android/server/am/UserController.java
+index 2a2cfcd9287a..ce661ad0cb8f 100644
+--- a/services/core/java/com/android/server/am/UserController.java
++++ b/services/core/java/com/android/server/am/UserController.java
+@@ -1978,6 +1978,11 @@ class UserController implements Handler.Callback {
+     }
+ 
+     boolean startUserInBackgroundTemporarily(@UserIdInt int userId, int durationSecs) {
++        synchronized (mLock) {
++            if (!mReady) {
++                return false;
++            }
++        }
+         return startUserNoChecks(userId, Display.DEFAULT_DISPLAY, USER_START_MODE_BACKGROUND,
+                 durationSecs, /* unlockListener= */ null);
+     }
