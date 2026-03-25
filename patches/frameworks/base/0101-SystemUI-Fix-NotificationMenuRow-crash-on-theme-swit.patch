@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitrii <bankersenator@gmail.com>
+Date: Wed, 25 Mar 2026 16:31:16 +0000
+Subject: [PATCH 101/140] SystemUI: Fix NotificationMenuRow crash on theme
+ switch
+
+Signed-off-by: Dmitrii <bankersenator@gmail.com>
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/ea68a84a71640b2c57e1f79767d9e8c07e832411
+
+---
+ .../statusbar/notification/row/NotificationMenuRow.java    | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationMenuRow.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationMenuRow.java
+index 1dee2cdbb5f7..3c38b1da960e 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationMenuRow.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationMenuRow.java
+@@ -194,6 +194,7 @@ public class NotificationMenuRow implements NotificationMenuRowPlugin, View.OnCl
+     @Override
+     public void createMenu(ViewGroup parent) {
+         mParent = (ExpandableNotificationRow) parent;
++        mContext = mParent.getContext();
+         createMenuViews(true /* resetState */);
+     }
+ 
+@@ -238,11 +239,17 @@ public class NotificationMenuRow implements NotificationMenuRowPlugin, View.OnCl
+             // Menu hasn't been created yet, no need to do anything.
+             return;
+         }
++        if (mParent != null) {
++            mContext = mParent.getContext();
++        }
+         createMenuViews(!isMenuVisible() /* resetState */);
+     }
+ 
+     @Override
+     public void onConfigurationChanged() {
++        if (mParent != null) {
++            mContext = mParent.getContext();
++        }
+         mParent.setLayoutListener(this);
+     }
+ 
