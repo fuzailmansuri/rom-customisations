@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hua chai <chaihua1@xiaomi.corp-partner.google.com>
+Date: Sat, 9 May 2026 20:55:13 +0800
+Subject: [PATCH 042/140] Fix NPE in JobServiceContext.handleOpTimeoutLocked()
+
+Guard against NullPointerException when mParams is null during
+setStopReason() call, which causes system_server to crash.
+
+Fix: 503115487
+Test: run MTBF test and no crash
+Change-Id: I987a6d4b123a1956dd8a7a04b28982f5f3bc5b50
+Signed-off-by: chaihua1 <chaihua1@xiaomi.corp-partner.google.com>
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/f1c3fe46997908ef5a1ce4e4970616fb4e3d2104
+
+---
+ .../java/com/android/server/job/JobServiceContext.java    | 8 +++++---
+ 1 file changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/apex/jobscheduler/service/java/com/android/server/job/JobServiceContext.java b/apex/jobscheduler/service/java/com/android/server/job/JobServiceContext.java
+index 6d97eaf4d177..0d78b43d7c3a 100644
+--- a/apex/jobscheduler/service/java/com/android/server/job/JobServiceContext.java
++++ b/apex/jobscheduler/service/java/com/android/server/job/JobServiceContext.java
+@@ -1515,9 +1515,11 @@ public final class JobServiceContext implements ServiceConnection {
+                     } else {
+                         Slog.i(TAG, "JS was waiting to stop this job."
+                                 + " Sending onStop: " + getRunningJobNameLocked());
+-                        mParams.setStopReason(mPendingStopReason, mPendingInternalStopReason,
+-                                mPendingDebugStopReason);
+-                        sendStopMessageLocked(mPendingDebugStopReason);
++                        if (mParams != null) {
++                            mParams.setStopReason(mPendingStopReason, mPendingInternalStopReason,
++                                    mPendingDebugStopReason);
++                            sendStopMessageLocked(mPendingDebugStopReason);
++                        }
+                         mAnrTimer.discard();
+                         break;
+                     }
