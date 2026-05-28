@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Marvin Ramin <marvinramin@google.com>
+Date: Thu, 28 May 2026 09:39:06 +0000
+Subject: [PATCH 043/140] Fix system server crash caused by DeadObjectException
+
+When setting a new IAppContentProjectionCallback on an ongoing MediaProjection
+session, MediaProjectionManagerService notifies the old callback that the
+session has stopped via a binder IPC. If the client process has already
+died, this natively throws a RemoteException.
+
+Previously, this exception was explicitly re-thrown as a fatal
+RuntimeException on the system server's background handler thread,
+causing an immediate and complete system server crash (AID_SYSTEM_USER).
+
+This change removes the fatal throw and safely logs the RemoteException
+instead, allowing the system server to continue running and natively
+clean up the dead binder via the registered DeathRecipient.
+
+Bug: 513676423
+Test: m
+Flag: EXEMPT BUGFIX
+Change-Id: Iaf2152d218416c50ab9228447db985999b6d0f08
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/71e107a4b50eaabe7641647ef06d495f2ec7352d
+
+---
+ .../media/projection/MediaProjectionManagerService.java  | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/services/core/java/com/android/server/media/projection/MediaProjectionManagerService.java b/services/core/java/com/android/server/media/projection/MediaProjectionManagerService.java
+index 516af83160b4..bf67ef01dcac 100644
+--- a/services/core/java/com/android/server/media/projection/MediaProjectionManagerService.java
++++ b/services/core/java/com/android/server/media/projection/MediaProjectionManagerService.java
+@@ -1584,10 +1584,14 @@ public final class MediaProjectionManagerService extends SystemService
+                         try {
+                             oldCallback.onSessionStopped();
+                         } catch (RemoteException e) {
+-                            throw new RuntimeException(e);
++                            Slog.w(TAG, "Failed to notify old callback of stop", e);
+                         }
+                     });
+-                    mDeathEaters.remove(oldCallback.asBinder());
++                    IBinder oldToken = oldCallback.asBinder();
++                    IBinder.DeathRecipient deathRecipient = mDeathEaters.remove(oldToken);
++                    if (deathRecipient != null) {
++                        oldToken.unlinkToDeath(deathRecipient, 0);
++                    }
+                 }
+                 mAppContentCallback = callback;
+             }
+@@ -1605,6 +1609,7 @@ public final class MediaProjectionManagerService extends SystemService
+                             stopProjectionLocked(mProjectionGrant, StopReason.STOP_TARGET_REMOVED);
+                         }
+                         mAppContentCallback = null;
++                        mDeathEaters.remove(binder);
+                     }
+                 }
+             };
