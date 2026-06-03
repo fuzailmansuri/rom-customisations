@@ -1,0 +1,180 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ivan Chong <ivankc@google.com>
+Date: Wed, 3 Jun 2026 18:27:09 +0000
+Subject: [PATCH 045/140] Fix abandoned session leak in
+ InputMethodManagerService
+
+When an IME session is abandoned during creation (e.g. if the client
+dies or a user switch occurs before onSessionCreated finishes), the IME
+must be notified to terminate the session, closing the native receiver
+and channel, to avoid memory leaks.
+
+- Invoked `session.finishSession()` in IMMS `onSessionCreated` when
+  discarding an abandoned session.
+- Added a unit test to verify that the session is finished on
+  abandonment.
+
+Bug: 513617457
+Test: atest FrameworksInputMethodSystemServerTests:com.android.server.inputmethod.InputMethodManagerServiceSessionTest
+Flag: EXEMPT BUGFIX
+Change-Id: Ic914ed33bbf887c81778a6325f9cd3e1bfce16da
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/53b9738b10410aea6cb406029299bf66b933fc4c
+
+---
+ .../InputMethodManagerService.java            | 46 +++++-----
+ .../InputMethodManagerServiceSessionTest.java | 83 +++++++++++++++++++
+ 2 files changed, 108 insertions(+), 21 deletions(-)
+ create mode 100644 services/tests/InputMethodSystemServerTests/src/com/android/server/inputmethod/InputMethodManagerServiceSessionTest.java
+
+diff --git a/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java b/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
+index c7ba6657a93d..019ee00de5b5 100644
+--- a/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
++++ b/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
+@@ -2619,32 +2619,36 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
+         Trace.traceBegin(TRACE_TAG_WINDOW_MANAGER, "IMMS.onSessionCreated");
+         try {
+             synchronized (ImfLock.class) {
+-                if (mUserSwitchHandlerTask != null) {
+-                    // We have a pending user-switching task so it's better to just ignore this
+-                    // session.
+-                    channel.dispose();
+-                    return;
+-                }
+-                final var userData = getUserData(userId);
+-                final IInputMethodInvoker curIme = userData.mBindingController.getCurIme();
+-                if (curIme != null && ime != null && curIme.asBinder() == ime.asBinder()) {
+-                    if (userData.mCurClient != null) {
+-                        clearClientSessionLocked(userData.mCurClient);
+-                        userData.mCurClient.mCurSession = new SessionState(userData.mCurClient, ime,
+-                                session, channel, userId);
+-                        InputBindResult res = attachNewInputLocked(
+-                                StartInputReason.SESSION_CREATED_BY_IME, true, userId);
+-                        attachNewAccessibilityLocked(StartInputReason.SESSION_CREATED_BY_IME, true,
+-                                userId);
+-                        if (res.method != null) {
+-                            userData.mCurClient.mClient.onBindMethod(res);
++                if (mUserSwitchHandlerTask == null) {
++                    final var userData = getUserData(userId);
++                    final IInputMethodInvoker curIme = userData.mBindingController.getCurIme();
++                    if (curIme != null && ime != null && curIme.asBinder() == ime.asBinder()) {
++                        if (userData.mCurClient != null) {
++                            clearClientSessionLocked(userData.mCurClient);
++                            userData.mCurClient.mCurSession = new SessionState(
++                                    userData.mCurClient, ime, session, channel, userId);
++                            InputBindResult res = attachNewInputLocked(
++                                    StartInputReason.SESSION_CREATED_BY_IME, true, userId);
++                            attachNewAccessibilityLocked(
++                                    StartInputReason.SESSION_CREATED_BY_IME, true, userId);
++                            if (res.method != null) {
++                                userData.mCurClient.mClient.onBindMethod(res);
++                            }
++                            return;
+                         }
+-                        return;
+                     }
+                 }
+             }
+ 
+-            // Session abandoned.  Close its associated input channel.
++            // Session abandoned.  Finish the session to clean up the receiver and close its
++            // associated input channel.
++            if (session != null) {
++                try {
++                    session.finishSession();
++                } catch (RemoteException e) {
++                    Slog.w(TAG, "Failed to finish abandoned session", e);
++                }
++            }
+             channel.dispose();
+         } finally {
+             Trace.traceEnd(TRACE_TAG_WINDOW_MANAGER);
+diff --git a/services/tests/InputMethodSystemServerTests/src/com/android/server/inputmethod/InputMethodManagerServiceSessionTest.java b/services/tests/InputMethodSystemServerTests/src/com/android/server/inputmethod/InputMethodManagerServiceSessionTest.java
+new file mode 100644
+index 000000000000..adae8ca8a1fe
+--- /dev/null
++++ b/services/tests/InputMethodSystemServerTests/src/com/android/server/inputmethod/InputMethodManagerServiceSessionTest.java
+@@ -0,0 +1,83 @@
++/*
++ * Copyright (C) 2026 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.server.inputmethod;
++
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.when;
++
++import android.view.InputChannel;
++
++import androidx.test.ext.junit.runners.AndroidJUnit4;
++
++import com.android.internal.inputmethod.IInputMethodSession;
++import com.android.server.SystemService;
++
++import org.junit.Assume;
++import org.junit.Test;
++import org.junit.runner.RunWith;
++
++@RunWith(AndroidJUnit4.class)
++public class InputMethodManagerServiceSessionTest extends InputMethodManagerServiceTestBase {
++    @Test
++    public void testOnSessionCreated_abandonedSession_general_finishesSession() throws Exception {
++        final InputChannel[] channels = InputChannel.openInputChannelPair("abandoned_session");
++        final InputChannel serverChannel = channels[0];
++        final InputChannel clientChannel = channels[1];
++
++        final IInputMethodSession session = mock(IInputMethodSession.class);
++
++        try {
++            mInputMethodManagerService.onSessionCreated(
++                    null /* ime */, session, serverChannel, mUserId);
++            verify(session).finishSession();
++        } finally {
++            serverChannel.dispose();
++            clientChannel.dispose();
++        }
++    }
++
++    @Test
++    public void testOnSessionCreated_abandonedSession_duringUserSwitch_finishesSession()
++            throws Exception {
++        // In concurrent multi-user environments (like Android Automotive), user switching is a
++        // no-op and does not schedule a user switch task. Skip this test in such environments.
++        Assume.assumeFalse(InputMethodManagerService.shouldEnableConcurrentMultiUserMode(mContext));
++
++        final InputChannel[] channels = InputChannel.openInputChannelPair("abandoned_session");
++        final InputChannel serverChannel = channels[0];
++        final InputChannel clientChannel = channels[1];
++
++        try {
++            final IInputMethodSession session = mock(IInputMethodSession.class);
++
++            // Trigger a user switch to a different user ID using the lifecycle API.
++            final InputMethodManagerService.Lifecycle lifecycle =
++                    new InputMethodManagerService.Lifecycle(mContext, mInputMethodManagerService);
++            final SystemService.TargetUser targetUser = mock(SystemService.TargetUser.class);
++            when(targetUser.getUserIdentifier()).thenReturn(mUserId + 1);
++            lifecycle.onUserSwitching(null, targetUser);
++
++            mInputMethodManagerService.onSessionCreated(
++                    mMockInputMethodInvoker, session, serverChannel, mUserId);
++            verify(session).finishSession();
++        } finally {
++            serverChannel.dispose();
++            clientChannel.dispose();
++        }
++    }
++}
