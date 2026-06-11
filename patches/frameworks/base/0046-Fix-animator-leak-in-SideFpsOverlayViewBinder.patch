@@ -1,0 +1,98 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Nicolo' Mazzucato <nicomazz@google.com>
+Date: Thu, 11 Jun 2026 10:13:14 +0000
+Subject: [PATCH 046/140] Fix animator leak in SideFpsOverlayViewBinder
+
+An animator leak occurred due to a race condition during overlay view
+detachment. When hide() is called, the overlay view is asynchronously
+removed from the window. During this detachment period, the coroutine
+scope in repeatWhenAttached remains active. If dynamic colors or view
+layout parameters emit new values, they trigger resumeAnimation(),
+restarting the animator. Once fully detached, the coroutine scope is
+cancelled, but the animator continues to run on the detached view
+indefinitely.
+
+This is resolved by:
+1. Stopping the animator loop when removing the view in hide().
+2. Removing the redundant resumeAnimation() call in
+   addOverlayDynamicColor() to prevent async color updates from
+   restarting the animator during detachment (and because playback is
+   already started by layout updates and autoPlay XML).
+3. Checking overlayView != null in show() to prevent rapid double-shows
+   from duplicating views and permanently leaking the orphaned animator.
+
+Bug: 520507665
+Test: Captured Perfetto traces on rango for idle/AOD state
+      and verified LottieAnimation frame draws are only happening
+      while the animation is running.
+Flag: EXEMPT BUGFIX
+Change-Id: I4fc81acd7428d0ae5ee7a506b6cc3289b3687034
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/3853b8b0bb76cd0a71c3c5161bfff2936221fa29
+
+---
+ .../ui/binder/SideFpsOverlayViewBinderTest.kt      | 14 ++++++++++++++
+ .../ui/binder/SideFpsOverlayViewBinder.kt          | 12 +++++-------
+ 2 files changed, 19 insertions(+), 7 deletions(-)
+
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/biometrics/ui/binder/SideFpsOverlayViewBinderTest.kt b/packages/SystemUI/multivalentTests/src/com/android/systemui/biometrics/ui/binder/SideFpsOverlayViewBinderTest.kt
+index 0f3298777d00..9000af694fd5 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/biometrics/ui/binder/SideFpsOverlayViewBinderTest.kt
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/biometrics/ui/binder/SideFpsOverlayViewBinderTest.kt
+@@ -119,6 +119,20 @@ class SideFpsOverlayViewBinderTest : SysuiTestCase() {
+         }
+     }
+ 
++    @Test
++    fun verifyDoubleShow_doesNotAddDuplicateView() {
++        kosmos.testScope.runTest {
++            setupTestConfiguration(isInRearDisplayMode = false)
++            updateSfpsIndicatorRequests(kosmos, mContext, primaryBouncerRequest = true)
++            runCurrent()
++
++            updateSfpsIndicatorRequests(kosmos, mContext, primaryBouncerRequest = true)
++            runCurrent()
++
++            verify(kosmos.windowManager).addView(any(), any())
++        }
++    }
++
+     @Test
+     fun verifyIndicatorShowAndHide_onAlternateBouncerShowAndHide() {
+         kosmos.testScope.runTest {
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/ui/binder/SideFpsOverlayViewBinder.kt b/packages/SystemUI/src/com/android/systemui/biometrics/ui/binder/SideFpsOverlayViewBinder.kt
+index 8d1174e5a1d9..95507981d497 100644
+--- a/packages/SystemUI/src/com/android/systemui/biometrics/ui/binder/SideFpsOverlayViewBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/ui/binder/SideFpsOverlayViewBinder.kt
+@@ -188,11 +188,10 @@ constructor(
+ 
+     /** Show the side fingerprint sensor indicator */
+     private fun show() {
+-        if (overlayView?.isAttachedToWindow == true) {
+-            Log.d(
+-                TAG,
+-                "show(): overlayView $overlayView isAttachedToWindow already, ignoring show request",
+-            )
++        // Use a simple null check instead of isAttachedToWindow to prevent duplicate
++        // view inflation and window leaks due to asynchronous window attachment.
++        if (overlayView != null) {
++            Log.d(TAG, "show(): overlayView $overlayView already exists, ignoring show request")
+             return
+         }
+ 
+@@ -220,7 +219,7 @@ constructor(
+         if (overlayView != null) {
+             val lottie = overlayView!!.requireViewById<LottieAnimationView>(R.id.sidefps_animation)
+             lottie.removeAllLottieOnCompositionLoadedListener()
+-            lottie.pauseAnimation()
++            lottie.cancelAnimation()
+             Log.d(TAG, "hide(): removing overlayView $overlayView, setting to null")
+             windowManager.get().removeView(overlayView)
+             overlayView = null
+@@ -296,6 +295,5 @@ private fun LottieAnimationView.addOverlayDynamicColor(colorCallbacks: List<Lott
+                 PorterDuffColorFilter(callback.color, PorterDuff.Mode.SRC_ATOP)
+             }
+         }
+-        resumeAnimation()
+     }
+ }
