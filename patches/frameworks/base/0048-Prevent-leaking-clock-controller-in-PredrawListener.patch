@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hawkwood Glazier <jglazier@google.com>
+Date: Mon, 22 Jun 2026 15:24:40 +0000
+Subject: [PATCH 048/140] Prevent leaking clock controller in PredrawListener
+
+A better fix should be looked into, but this solves the core issue
+by holding the clock reference weakly from the predraw listener.
+
+Bug: 515834387
+Flag: NONE - Perf bugfix
+Test: Ensured analog clock sweep worked as expected
+Change-Id: Ifa1429323a567ec086eddbc1b60a09a275ff209f
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/0178edf98caf8d3addb5593cb430267a67e72b6d
+
+---
+ .../src/com/android/keyguard/ClockEventController.kt         | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/keyguard/ClockEventController.kt b/packages/SystemUI/src/com/android/keyguard/ClockEventController.kt
+index 5473eada2df6..9d406502e6b7 100644
+--- a/packages/SystemUI/src/com/android/keyguard/ClockEventController.kt
++++ b/packages/SystemUI/src/com/android/keyguard/ClockEventController.kt
+@@ -21,7 +21,6 @@ import android.content.BroadcastReceiver
+ import android.content.Context
+ import android.content.Intent
+ import android.content.IntentFilter
+-import android.content.res.Resources
+ import android.icu.util.TimeZone as IcuTimeZone
+ import android.os.Trace
+ import android.provider.Settings.Global.ZEN_MODE_IMPORTANT_INTERRUPTIONS
+@@ -79,6 +78,7 @@ import com.android.systemui.statusbar.policy.domain.interactor.ZenModeInteractor
+ import com.android.systemui.util.annotations.DeprecatedSysuiVisibleForTesting
+ import com.android.systemui.util.concurrency.DelayableExecutor
+ import dagger.Lazy
++import java.lang.ref.WeakReference
+ import java.util.Locale
+ import java.util.TimeZone
+ import java.util.concurrent.Executor
+@@ -683,9 +683,10 @@ constructor(
+     }
+ 
+     class TimeListener(val clockFace: ClockFaceController, val executor: DelayableExecutor) {
++        val weakClockFace = WeakReference(clockFace)
+         val predrawListener =
+             ViewTreeObserver.OnPreDrawListener {
+-                clockFace.events.onTimeTick()
++                weakClockFace.get()?.events?.onTimeTick()
+                 true
+             }
+ 
