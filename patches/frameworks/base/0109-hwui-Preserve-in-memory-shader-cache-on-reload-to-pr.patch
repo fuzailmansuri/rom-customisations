@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Minkyoung Kim <sleepigmk@gmail.com>
+Date: Mon, 29 Jun 2026 13:24:13 +0900
+Subject: [PATCH 109/140] hwui: Preserve in-memory shader cache on reload to
+ prevent cache loss
+
+When trim(40) is called while a background thread is waiting to flush
+the shader cache to disk, a race condition causes newly compiled shaders
+to be permanently lost.
+
+The sequence is as follows:
+- A shader miss triggers compilation and the result is written to the
+  in-memory cache (A). A background thread is spawned to flush it to
+  disk (B) after a 4-second delay.
+- trim(40) releases VkDevice/VkInstance before the flush completes.
+- An immediate render request reinitializes Vulkan and reloads cache A
+  from disk, discarding all shaders compiled since the last flush.
+- The background thread wakes up and writes the stale cache A back to
+  disk, permanently overwriting cache B with the pre-compilation state.
+
+Fix by retaining the existing in-memory cache (A) during reload if it
+is already present, rather than unconditionally replacing it with the
+contents read from disk.
+
+Bug: 529123065
+Test: Manual - verified shader cache is preserved after trim(40) and
+      Vulkan reinitialization cycle.
+Change-Id: I04592864e4cfdedfca6b5dc1bc74b95603b64a6c
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/313ce38798ec251ae5de0282a3cec76f1091ae24
+
+---
+ libs/hwui/pipeline/skia/ShaderCache.cpp | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/libs/hwui/pipeline/skia/ShaderCache.cpp b/libs/hwui/pipeline/skia/ShaderCache.cpp
+index c255c9b0c1df..9167a73c089a 100644
+--- a/libs/hwui/pipeline/skia/ShaderCache.cpp
++++ b/libs/hwui/pipeline/skia/ShaderCache.cpp
+@@ -85,6 +85,8 @@ void ShaderCache::initShaderDiskCache(const void* identity, ssize_t size) {
+     ATRACE_NAME("initShaderDiskCache");
+     std::lock_guard lock(mMutex);
+ 
++    if (mInitialized) return;
++
+     // Emulators can switch between different renders either as part of config
+     // or snapshot migration. Also, program binaries may not work well on some
+     // desktop / laptop GPUs. Thus, disable the shader disk cache for emulator builds.
