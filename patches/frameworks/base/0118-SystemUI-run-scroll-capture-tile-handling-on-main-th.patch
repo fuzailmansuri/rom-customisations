@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: inthewaves <inthewaves@pm.me>
+Date: Thu, 2 Jul 2026 16:35:20 -0700
+Subject: [PATCH 118/140] SystemUI: run scroll capture tile handling on main
+ thread
+
+ImageTileSet is marked as UiThread and its addTile will post to main handler when not called on main
+thread. Run future listener on main thread to ensure addTile call in the listener is executed
+synchronously.
+
+Test: manual on MTE device with long scroll screenshots (race condition so not deterministic)
+Test: atest SystemUITests:com.android.systemui.screenshot.scroll.ScrollCaptureControllerTest
+Test: atest SystemUITests:com.android.systemui.screenshot.scroll.ScrollCaptureClientTest
+Test: atest FrameworksCoreTests:android.view.ScrollCaptureConnectionTest
+Test: atest FrameworksCoreTests:android.view.ViewGroupScrollCaptureTest
+Test: atest FrameworksCoreTests:android.view.ScrollCaptureSearchResultsTest
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/ffe9787bb740ea8adedde0565bde1b8bf3f958f5
+
+---
+ .../screenshot/scroll/ScrollCaptureController.java       | 9 +++++----
+ 1 file changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/screenshot/scroll/ScrollCaptureController.java b/packages/SystemUI/src/com/android/systemui/screenshot/scroll/ScrollCaptureController.java
+index 8c8ceba12fe2..c04fea4f92f7 100644
+--- a/packages/SystemUI/src/com/android/systemui/screenshot/scroll/ScrollCaptureController.java
++++ b/packages/SystemUI/src/com/android/systemui/screenshot/scroll/ScrollCaptureController.java
+@@ -304,10 +304,11 @@ public class ScrollCaptureController {
+             Log.d(TAG, "requestNextTile: CANCELLED");
+             return;
+         }
+-        mTileFuture = mSession.requestTile(topPx);
+-        mTileFuture.addListener(() -> {
++        ListenableFuture<CaptureResult> tileFuture = mSession.requestTile(topPx);
++        mTileFuture = tileFuture;
++        tileFuture.addListener(() -> {
+             try {
+-                onCaptureResult(mTileFuture.get());
++                onCaptureResult(tileFuture.get());
+             } catch (CancellationException e) {
+                 Log.e(TAG, "requestTile cancelled");
+             } catch (InterruptedException | ExecutionException e) {
+@@ -316,7 +317,7 @@ public class ScrollCaptureController {
+                     mCaptureCompleter.setException(e);
+                 }
+             }
+-        }, mBgExecutor);
++        }, mContext.getMainExecutor());
+     }
+ 
+     private void onCaptureResult(CaptureResult result) {
