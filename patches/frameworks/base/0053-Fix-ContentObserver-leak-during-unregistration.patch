@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Shai Barack <shayba@google.com>
+Date: Mon, 13 Jul 2026 10:54:03 -0700
+Subject: [PATCH 053/140] Fix ContentObserver leak during unregistration
+
+If the same ContentObserver is registered multiple times, only the first
+one was removed during unregistration due to an early break in the loop.
+This change removes the break and correctly adjusts the loop index and
+size to ensure all matching observers are cleaned up.
+
+Bug: 484595691
+Flag: EXEMPT BUGFIX
+Change-Id: Idcc078e2c1975e77232e3d880372ab06274c6163
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/926c64e6de17dbb882d55da0007ae483c3417ca5
+
+---
+ .../server/content/ContentService.java        |  3 ++-
+ .../server/content/ObserverNodeTest.java      | 21 +++++++++++++++++++
+ 2 files changed, 23 insertions(+), 1 deletion(-)
+
+diff --git a/services/core/java/com/android/server/content/ContentService.java b/services/core/java/com/android/server/content/ContentService.java
+index 164347792696..270df0100835 100644
+--- a/services/core/java/com/android/server/content/ContentService.java
++++ b/services/core/java/com/android/server/content/ContentService.java
+@@ -1848,7 +1848,8 @@ public final class ContentService extends IContentService.Stub {
+                     mObservers.remove(i);
+                     // We no longer need to listen for death notifications. Remove it.
+                     sObserverDeathDispatcher.unlinkToDeath(observer, entry);
+-                    break;
++                    i--;
++                    size--;
+                 }
+             }
+ 
+diff --git a/services/tests/servicestests/src/com/android/server/content/ObserverNodeTest.java b/services/tests/servicestests/src/com/android/server/content/ObserverNodeTest.java
+index 0e4d2be49b0e..8136257cbae2 100644
+--- a/services/tests/servicestests/src/com/android/server/content/ObserverNodeTest.java
++++ b/services/tests/servicestests/src/com/android/server/content/ObserverNodeTest.java
+@@ -26,6 +26,8 @@ import static org.mockito.Mockito.times;
+ import static org.mockito.Mockito.verify;
+ import static org.mockito.Mockito.when;
+ 
++import static com.google.common.truth.Truth.assertThat;
++
+ import android.app.ActivityManager;
+ import android.app.ActivityManagerInternal;
+ import android.content.ContentResolver;
+@@ -180,4 +182,23 @@ public class ObserverNodeTest {
+             return this.uris.equals(test);
+         }
+     }
++
++    @Test
++    public void testRemoveObserver_multipleRegistrations() throws Exception {
++        final int myUserHandle = UserHandle.myUserId();
++        final IContentObserver observer = mock(IContentObserver.class);
++        when(observer.asBinder()).thenReturn(new Binder());
++
++        final ObserverNode root = new ObserverNode("");
++        final Object lock = new Object();
++
++        // Add the same observer twice
++        root.addObserverLocked(Uri.parse("content://authority/"), observer,
++                false, lock, 0, 0, myUserHandle);
++        root.addObserverLocked(Uri.parse("content://authority/"), observer,
++                false, lock, 0, 0, myUserHandle);
++
++        // Remove the observer and verify it is now empty
++        assertThat(root.removeObserverLocked(observer)).isTrue();
++    }
+ }
