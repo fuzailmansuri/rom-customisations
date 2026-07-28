@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ana-Maria Dragos <anadragos@google.com>
+Date: Tue, 28 Jul 2026 09:15:22 +0000
+Subject: [PATCH 056/140] Fix Use-After-Free crash in PowerManagerService wake
+ lock release
+
+Re-order cleanup calls in releaseWakeLockInternal and binderDied so that
+removeFrozenStateChangeCallback is called before unlinkToDeath. This prevents
+Use-After-Free crashes in libbinder.so when the binder object is deleted
+during unlinkToDeath.
+
+Bug: 487827510
+Test: atest PowerManagerServiceTest
+Flag: EXEMPT BUGFIX
+
+Change-Id: I7e8d6d18c941a3f25b1cab16e755ae3fd4a57eec
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/4975fe5765165ac722651e4026b0ed6f1681b4f3
+
+---
+ .../java/com/android/server/power/PowerManagerService.java    | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/services/core/java/com/android/server/power/PowerManagerService.java b/services/core/java/com/android/server/power/PowerManagerService.java
+index 02ad3cd66945..36cc31522035 100644
+--- a/services/core/java/com/android/server/power/PowerManagerService.java
++++ b/services/core/java/com/android/server/power/PowerManagerService.java
+@@ -2056,9 +2056,9 @@ public final class PowerManagerService extends SystemService
+                 mRequestWaitForNegativeProximity = true;
+             }
+ 
++            removeWakeLockLocked(wakeLock, index);
+             wakeLock.unlinkToDeath();
+             wakeLock.setDisabled(true);
+-            removeWakeLockLocked(wakeLock, index);
+             mWakelockMapper.removeWakeLock(wakeLock);
+         }
+     }
+@@ -6202,8 +6202,8 @@ public final class PowerManagerService extends SystemService
+ 
+         @Override
+         public void binderDied() {
+-            unlinkToDeath();
+             PowerManagerService.this.handleWakeLockDeath(this);
++            unlinkToDeath();
+         }
+ 
+         @Override
