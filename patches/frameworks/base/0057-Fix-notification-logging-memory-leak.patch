@@ -1,0 +1,140 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Andy Barrett-Sprot <andybs@google.com>
+Date: Wed, 29 Jul 2026 16:47:12 +0100
+Subject: [PATCH 057/140] Fix notification logging memory leak
+
+In `NotificationStatsLoggerBinder`, 2 separate things happen:
+
+1. Logs when the shade or lockscreen changes interactivity.
+2. While the shade or lockscreen are visible: Logs when the
+   notification order updates (throttled to once per second).
+
+However, this was storing a copy of all notifications whenever it was
+bound, because we're suspending for a long time when `notifications`
+is in the context.
+
+It's not much of a leak, it only copies the notifications at most once.
+But it was enough to regress our performance metrics, and thus needs
+fixing.
+
+Visualisation:
+
+```
+.collectLatest { (..., notifications) -> // 1. 'notifications' is captured here
+    if (isPanelInteractive) {
+        logger.onLockscreenOrShadeInteractive(..., notifications)
+
+        view.onNotificationLocationsUpdated
+            .collect { ... } // 2. SUSPENSION POINT
+                             // The coroutine pauses here.
+                             // Everything captured in the outer block (including 'notifications')
+                             // is frozen in memory on the heap.
+    }
+}
+```
+
+To prevent this leak, split #1 from #2 so we don't have notifications
+in the closure.
+
+Bug: 535315078
+Bug: 535417538
+Bug: 514311614
+Test: Checked the messages are still logged
+Flag: EXEMPT BUGFIX
+Change-Id: Id768c8d047bf8e8690957c3b8f12404f4e392fd5
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/fa1d885fa59028c389aa9df3663808921a586680
+
+---
+ .../NotificationStatsLoggerBinder.kt          | 56 +++++++++++--------
+ 1 file changed, 34 insertions(+), 22 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewbinder/NotificationStatsLoggerBinder.kt b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewbinder/NotificationStatsLoggerBinder.kt
+index 3dfcb77f5301..a5b9bca90854 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewbinder/NotificationStatsLoggerBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewbinder/NotificationStatsLoggerBinder.kt
+@@ -25,8 +25,10 @@ import com.android.systemui.util.kotlin.throttle
+ import com.android.systemui.util.time.SystemClock
+ import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
+ import kotlinx.coroutines.channels.awaitClose
++import kotlinx.coroutines.coroutineScope
+ import kotlinx.coroutines.flow.collectLatest
+ import kotlinx.coroutines.flow.combine
++import kotlinx.coroutines.launch
+ 
+ /**
+  * Binds a [NotificationStatsLogger] to its [NotificationLoggerViewModel], and wires in
+@@ -42,20 +44,32 @@ object NotificationStatsLoggerBinder {
+         logger: NotificationStatsLogger,
+         viewModel: NotificationLoggerViewModel,
+         systemClock: SystemClock,
+-    ) {
++    ) = coroutineScope {
+         // Updates the logger about whether the Notification panel, and the individual Notifications
+         // are visible to the user.
+-        viewModel.isLockscreenOrShadeInteractive
+-            .sample(
+-                combine(viewModel.isOnLockScreen, viewModel.activeNotifications, ::Pair),
+-                Utils.Companion::toTriple,
+-            )
+-            .collectLatest { (isPanelInteractive, isOnLockScreen, notifications) ->
++        launch {
++            viewModel.isLockscreenOrShadeInteractive
++                .sample(
++                    combine(viewModel.isOnLockScreen, viewModel.activeNotifications, ::Pair),
++                    Utils.Companion::toTriple,
++                )
++                .collect { (isPanelInteractive, isOnLockScreen, notifications) ->
++                    if (isPanelInteractive) {
++                        logger.onLockscreenOrShadeInteractive(
++                            isOnLockScreen = isOnLockScreen,
++                            activeNotifications = notifications,
++                        )
++                    } else {
++                        logger.onLockscreenOrShadeNotInteractive(
++                            activeNotifications = notifications
++                        )
++                    }
++                }
++        }
++
++        launch {
++            viewModel.isLockscreenOrShadeInteractive.collectLatest { isPanelInteractive ->
+                 if (isPanelInteractive) {
+-                    logger.onLockscreenOrShadeInteractive(
+-                        isOnLockScreen = isOnLockScreen,
+-                        activeNotifications = notifications,
+-                    )
+                     view.onNotificationLocationsUpdated
+                         // Delay the updates with [NOTIFICATION_UPDATE_PERIOD_MS]. If the original
+                         // flow emits more than once during this period, only the latest value is
+@@ -65,20 +79,18 @@ object NotificationStatsLoggerBinder {
+                         .collect { (locationsProvider, ranks) ->
+                             logger.onNotificationLocationsChanged(locationsProvider, ranks)
+                         }
+-                } else {
+-                    logger.onLockscreenOrShadeNotInteractive(activeNotifications = notifications)
+                 }
+             }
++        }
+     }
+ }
+ 
+ private val NotificationStackScrollLayout.onNotificationLocationsUpdated
+-    get() =
+-        conflatedCallbackFlow {
+-            val callback =
+-                NotificationStackScrollLayout.OnNotificationLocationsChangedListener { callable ->
+-                    trySend(callable)
+-                }
+-            setNotificationLocationsChangedListener(callback)
+-            awaitClose { setNotificationLocationsChangedListener(null) }
+-        }
++    get() = conflatedCallbackFlow {
++        val callback =
++            NotificationStackScrollLayout.OnNotificationLocationsChangedListener { callable ->
++                trySend(callable)
++            }
++        setNotificationLocationsChangedListener(callback)
++        awaitClose { setNotificationLocationsChangedListener(null) }
++    }
