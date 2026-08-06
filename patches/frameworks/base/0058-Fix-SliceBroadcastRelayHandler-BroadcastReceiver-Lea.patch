@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Elie Maamari <emaamari@google.com>
+Date: Thu, 6 Aug 2026 08:18:30 +0000
+Subject: [PATCH 058/140] Fix SliceBroadcastRelayHandler BroadcastReceiver Leak
+
+Multiple registration requests for the same URI result in repeated
+registrations of the same BroadcastRelay instance with system_server.
+This causes intent duplicate dispatch and leaks previous registrations
+when unregistered. We fix this by only registering with context on the
+first registration, and only unregistering if we were currently
+registered.
+
+Bug: 538593433
+Test: m
+Flag: EXEMPT BUGFIX
+Change-Id: Ia025aad8dbcc17d4f77c5c743740f668afbc8975
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/ac37bda8cbd3cd5bab28191f61f56324092ad2e3
+
+---
+ .../android/systemui/SliceBroadcastRelayHandler.java | 12 +++++++++---
+ 1 file changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/SliceBroadcastRelayHandler.java b/packages/SystemUI/src/com/android/systemui/SliceBroadcastRelayHandler.java
+index fe529508054f..34dc097c94bd 100644
+--- a/packages/SystemUI/src/com/android/systemui/SliceBroadcastRelayHandler.java
++++ b/packages/SystemUI/src/com/android/systemui/SliceBroadcastRelayHandler.java
+@@ -131,13 +131,19 @@ public class SliceBroadcastRelayHandler implements CoreStartable {
+         }
+ 
+         public void register(Context context, ComponentName receiver, IntentFilter filter) {
++            boolean wasEmpty = mReceivers.isEmpty();
+             mReceivers.add(receiver);
+-            context.registerReceiver(this, filter,
+-                    Context.RECEIVER_EXPORTED_UNAUDITED);
++            if (wasEmpty) {
++                context.registerReceiver(this, filter,
++                        Context.RECEIVER_EXPORTED_UNAUDITED);
++            }
+         }
+ 
+         public void unregister(Context context) {
+-            context.unregisterReceiver(this);
++            if (!mReceivers.isEmpty()) {
++                mReceivers.clear();
++                context.unregisterReceiver(this);
++            }
+         }
+ 
+         @Override
