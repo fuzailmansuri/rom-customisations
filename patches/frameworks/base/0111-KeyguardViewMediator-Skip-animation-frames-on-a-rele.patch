@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E7=A5=96=E9=87=91=E4=BC=9F?= <zu.jinwei@zte.com.cn>
+Date: Mon, 10 Aug 2026 22:51:28 -0700
+Subject: [PATCH 111/140] KeyguardViewMediator: Skip animation frames on a
+ released leash
+
+The occlude and unlock animators can still tick after the remote
+animation target's surface has been released, crashing SystemUI with
+an invalid SurfaceControl. Bail out of the update when the leash is
+gone.
+
+Change-Id: Ifd9b79085d805861da06926a7a2b48d61e0f8907
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/f74b5dc0d751333cc9410d3bfcdc94ced53b47d7
+
+---
+ .../systemui/keyguard/KeyguardViewMediator.java       | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardViewMediator.java b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardViewMediator.java
+index cf7475590e9f..edf7a8624564 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardViewMediator.java
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardViewMediator.java
+@@ -1367,6 +1367,9 @@ public class KeyguardViewMediator implements CoreStartable,
+                         //mOccludeByDreamAnimator.setInterpolator(Interpolators.LINEAR);
+                         mOccludeByDreamAnimator.addUpdateListener(
+                                 animation -> {
++                                    if (primary.leash == null || !primary.leash.isValid()) {
++                                        return;
++                                    }
+                                     SyncRtSurfaceTransactionApplier.SurfaceParams.Builder
+                                             paramsBuilder =
+                                             new SyncRtSurfaceTransactionApplier.SurfaceParams
+@@ -1484,6 +1487,11 @@ public class KeyguardViewMediator implements CoreStartable,
+                         mUnoccludeAnimator.setInterpolator(Interpolators.TOUCH_RESPONSE);
+                         mUnoccludeAnimator.addUpdateListener(
+                                 animation -> {
++                                    if (mRemoteAnimationTarget == null
++                                            || mRemoteAnimationTarget.leash == null
++                                            || !mRemoteAnimationTarget.leash.isValid()) {
++                                        return;
++                                    }
+                                     final float animatedValue =
+                                             (float) animation.getAnimatedValue();
+ 
+@@ -3682,6 +3690,9 @@ public class KeyguardViewMediator implements CoreStartable,
+                     anim.setDuration(400 /* duration */);
+                     anim.setInterpolator(Interpolators.LINEAR);
+                     anim.addUpdateListener((ValueAnimator animation) -> {
++                        if (primary.leash == null || !primary.leash.isValid()) {
++                            return;
++                        }
+                         SyncRtSurfaceTransactionApplier.SurfaceParams surfaceParams =
+                                 new SyncRtSurfaceTransactionApplier.SurfaceParams.Builder(
+                                         primary.leash)
