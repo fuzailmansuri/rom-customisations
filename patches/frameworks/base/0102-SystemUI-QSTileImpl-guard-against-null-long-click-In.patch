@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Arman-ATI <altafiarman5@gmail.com>
+Date: Sun, 23 Aug 2026 15:26:27 +0330
+Subject: [PATCH 102/140] SystemUI: QSTileImpl: guard against null long click
+ Intent
+
+08-23 15:21:35.099  3353  3353 D AndroidRuntime: Shutting down VM
+08-23 15:21:35.099  3353  3353 E AndroidRuntime: FATAL EXCEPTION: main
+08-23 15:21:35.099  3353  3353 E AndroidRuntime: Process: com.android.systemui, PID: 3353
+08-23 15:21:35.099  3353  3353 E AndroidRuntime: java.lang.NullPointerException: Attempt to invoke virtual method 'android.content.ComponentName android.content.Intent.getComponent()' on a null object reference
+08-23 15:21:35.099  3353  3353 E AndroidRuntime: 	at com.android.systemui.statusbar.phone.LegacyActivityStarterInternalImpl.getActivityUserHandle(go/retraceme 37b5fcbde3f371dd5e96cf4db1edd0f3e6deee8ca49cf6f59bb7bdcbaeb56342:10)
+08-23 15:21:35.099  3353  3353 E AndroidRuntime: 	at com.android.systemui.statusbar.phone.LegacyActivityStarterInternalImpl.startActivityDismissingKeyguard(go/retraceme 37b5fcbde3f371dd5e96cf4db1edd0f3e6deee8ca49cf6f59bb7bdcbaeb56342:10)
+08-23 15:21:35.099  3353  3353 E AndroidRuntime: 	at com.android.systemui.statusbar.phone.LegacyActivityStarterInternalImpl.startActivityDismissingKeyguard(go/retraceme 37b5fcbde3f371dd5e96cf4db1edd0f3e6deee8ca49cf6f59bb7bdcbaeb56342:201)
+08-23 15:21:35.099  3353  3353 E AndroidRuntime: 	at com.android.systemui.statusbar.phone.ActivityStarterInternal.startActivityDismissingKeyguard$default(go/retraceme 37b5fcbde3f371dd5e96cf4db1edd0f3e6deee8ca49cf6f59bb7bdcbaeb56342:42)
+08-23 15:21:35.099  3353  3353 E AndroidRuntime: 	at com.android.systemui.statusbar.phone.ActivityStarterImpl$postStartActivityDismissingKeyguard$2.run(go/retraceme 37b5fcbde3f371dd5e96cf4db1edd0f3e6deee8ca49cf6f59bb7bdcbaeb56342:28)
+08-23 15:21:35.099  3353  3353 E AndroidRuntime: 	at com.android.systemui.util.concurrency.ExecutorImpl$$ExternalSyntheticLambda0.handleMessage(go/retraceme 37b5fcbde3f371dd5e96cf4db1edd0f3e6deee8ca49cf6f59bb7bdcbaeb56342:10)
+08-23 15:21:35.099  3353  3353 E AndroidRuntime: 	at android.os.Handler.dispatchMessageImpl(Handler.java:138)
+08-23 15:21:35.099  3353  3353 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:125)
+08-23 15:21:35.099  3353  3353 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:296)
+08-23 15:21:35.099  3353  3353 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:397)
+08-23 15:21:35.099  3353  3353 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:9564)
+08-23 15:21:35.099  3353  3353 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+08-23 15:21:35.099  3353  3353 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:578)
+08-23 15:21:35.099  3353  3353 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:939)
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/65d84b64e5d79a3a14f6f86a9aa869015503b471
+
+---
+ .../com/android/systemui/qs/tileimpl/QSTileImpl.java   | 10 +++++++++-
+ .../phone/LegacyActivityStarterInternalImpl.kt         |  8 ++++++--
+ 2 files changed, 15 insertions(+), 3 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/tileimpl/QSTileImpl.java b/packages/SystemUI/src/com/android/systemui/qs/tileimpl/QSTileImpl.java
+index 67d901ec836c..4ff3cb15e74a 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/tileimpl/QSTileImpl.java
++++ b/packages/SystemUI/src/com/android/systemui/qs/tileimpl/QSTileImpl.java
+@@ -433,10 +433,18 @@ public abstract class QSTileImpl<TState extends State> implements QSTile, Lifecy
+      * @param expandable {@link Expandable} from which the opening window will be animated.
+      */
+     protected void handleLongClick(@Nullable Expandable expandable) {
++        Intent intent = getLongClickIntent();
++        if (intent == null) {
++            if (DEBUG) {
++                Log.w(TAG, "Ignoring long click for " + mTileSpec
++                        + ": getLongClickIntent() returned null");
++            }
++            return;
++        }
+         ActivityTransitionAnimator.Controller animationController =
+                 expandable != null ? expandable.activityTransitionController(
+                         InteractionJankMonitor.CUJ_SHADE_APP_LAUNCH_FROM_QS_TILE) : null;
+-        mActivityStarter.postStartActivityDismissingKeyguard(getLongClickIntent(), 0,
++        mActivityStarter.postStartActivityDismissingKeyguard(intent, 0,
+                 animationController);
+     }
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/LegacyActivityStarterInternalImpl.kt b/packages/SystemUI/src/com/android/systemui/statusbar/phone/LegacyActivityStarterInternalImpl.kt
+index 516d955f4cb2..9e5b70245f02 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/LegacyActivityStarterInternalImpl.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/LegacyActivityStarterInternalImpl.kt
+@@ -776,8 +776,12 @@ constructor(
+     }
+ 
+     /** Retrieves the current user handle to start the Activity. */
+-    private fun getActivityUserHandle(intent: Intent): UserHandle {
+-        return if (currentShadeContext.packageName == intent.component?.packageName) {
++    private fun getActivityUserHandle(intent: Intent?): UserHandle {
++        if (intent == null) {
++            Log.w(TAG, "getActivityUserHandle called with a null intent")
++        }
++        return if (intent != null &&
++            currentShadeContext.packageName == intent.component?.packageName) {
+             UserHandle(UserHandle.myUserId())
+         } else {
+             userTracker.userHandle
