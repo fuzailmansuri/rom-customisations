@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rmp22 <195054967+rmp22@users.noreply.github.com>
+Date: Sun, 6 Sep 2026 17:33:22 +0800
+Subject: [PATCH 128/140] SystemUI: Skip redundant blur updates
+
+Change-Id: Ib8f3a281c2808365c2de4b05590d39c63130bde4
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/3c9e3ee6274dd500eb4ef1a370c5f29fe082ccdc
+
+---
+ .../stack/ui/viewmodel/NotificationScrollViewModel.kt            | 1 +
+ .../stack/ui/viewmodel/SharedNotificationContainerViewModel.kt   | 1 +
+ 2 files changed, 2 insertions(+)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewmodel/NotificationScrollViewModel.kt b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewmodel/NotificationScrollViewModel.kt
+index 01e8732de105..a96ae7723569 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewmodel/NotificationScrollViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewmodel/NotificationScrollViewModel.kt
+@@ -367,6 +367,7 @@ constructor(
+         ) { fraction, maxRadius ->
+             fraction * maxRadius
+         }
++            .distinctUntilChanged()
+ 
+     private val brightnessMirrorShowing: Flow<Boolean> =
+         if (SceneContainerFlag.isEnabled) {
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewmodel/SharedNotificationContainerViewModel.kt b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewmodel/SharedNotificationContainerViewModel.kt
+index 64c73185d2e5..041b800e02a0 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewmodel/SharedNotificationContainerViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewmodel/SharedNotificationContainerViewModel.kt
+@@ -871,6 +871,7 @@ constructor(
+             primaryBouncerTransitions
+                 .map { transition -> transition.notificationBlurRadius }
+                 .merge()
++                .distinctUntilChanged()
+                 .dumpWhileCollecting("blurRadius")
+         }
+     /**
