@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Arman-ATI <altafiarman5@gmail.com>
+Date: Mon, 7 Sep 2026 16:16:04 +0330
+Subject: [PATCH 103/140] SystemUI: fix NPE in RemoteSelectionToolbar on cached
+ reshow
+
+09-05 18:57:29.172 31784 32192 E AndroidRuntime: FATAL EXCEPTION: SelectionToolbarRenderService
+09-05 18:57:29.172 31784 32192 E AndroidRuntime: Process: com.android.systemui, PID: 31784
+09-05 18:57:29.172 31784 32192 E AndroidRuntime: java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.Class java.lang.Object.getClass()' on a null object reference
+09-05 18:57:29.172 31784 32192 E AndroidRuntime: 	at com.android.systemui.selectiontoolbar.app.ui.RemoteSelectionToolbar.setPanelsStatesAtRestingPosition(go/retraceme eede7791a2e67cde5040eee737ca41a442937577b596ccf718926ad54c7f1bec:208)
+09-05 18:57:29.172 31784 32192 E AndroidRuntime: 	at com.android.systemui.selectiontoolbar.app.ui.RemoteSelectionToolbar.preparePopupContent(go/retraceme eede7791a2e67cde5040eee737ca41a442937577b596ccf718926ad54c7f1bec:38)
+09-05 18:57:29.172 31784 32192 E AndroidRuntime: 	at com.android.systemui.selectiontoolbar.app.ui.RemoteSelectionToolbar.show(go/retraceme eede7791a2e67cde5040eee737ca41a442937577b596ccf718926ad54c7f1bec:888)
+09-05 18:57:29.172 31784 32192 E AndroidRuntime: 	at com.android.systemui.selectiontoolbar.app.service.SysUiSelectionToolbarRenderService.onShow(go/retraceme eede7791a2e67cde5040eee737ca41a442937577b596ccf718926ad54c7f1bec:626)
+09-05 18:57:29.172 31784 32192 E AndroidRuntime: 	at android.service.selectiontoolbar.SelectionToolbarRenderService$1.lambda$onShow$2(SelectionToolbarRenderService.java:107)
+09-05 18:57:29.172 31784 32192 E AndroidRuntime: 	at android.service.selectiontoolbar.SelectionToolbarRenderService$1.$r8$lambda$_kqh3VvdyrETp_JmOAVptquS16M(SelectionToolbarRenderService.java:0)
+09-05 18:57:29.172 31784 32192 E AndroidRuntime: 	at android.service.selectiontoolbar.SelectionToolbarRenderService$1$$ExternalSyntheticLambda0.run(D8$$SyntheticClass:0)
+09-05 18:57:29.172 31784 32192 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:1095)
+09-05 18:57:29.172 31784 32192 E AndroidRuntime: 	at android.os.Handler.dispatchMessageImpl(Handler.java:135)
+09-05 18:57:29.172 31784 32192 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:125)
+09-05 18:57:29.172 31784 32192 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:296)
+09-05 18:57:29.172 31784 32192 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:397)
+09-05 18:57:29.172 31784 32192 E AndroidRuntime: 	at android.os.HandlerThread.run(HandlerThread.java:139)
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/6106d98f2aa8575762144c1c5c93cf1097a737e9
+
+---
+ .../selectiontoolbar/app/ui/RemoteSelectionToolbar.kt      | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/selectiontoolbar/app/ui/RemoteSelectionToolbar.kt b/packages/SystemUI/src/com/android/systemui/selectiontoolbar/app/ui/RemoteSelectionToolbar.kt
+index 0074cb322ff9..dc500feee956 100644
+--- a/packages/SystemUI/src/com/android/systemui/selectiontoolbar/app/ui/RemoteSelectionToolbar.kt
++++ b/packages/SystemUI/src/com/android/systemui/selectiontoolbar/app/ui/RemoteSelectionToolbar.kt
+@@ -379,7 +379,7 @@ class RemoteSelectionToolbar(
+         menuItems = transformMenuItems(context, showInfo.menuItems)
+         viewPortOnScreen.set(showInfo.viewPortOnScreen)
+ 
+-        if (showInfo.layoutRequired) {
++        if (showInfo.layoutRequired || mainPanelSize == null) {
+             layoutMenuItems(menuItems!!, showInfo.suggestedWidth)
+         }
+ 
+@@ -746,6 +746,11 @@ class RemoteSelectionToolbar(
+      * stopped.
+      */
+     private fun setPanelsStatesAtRestingPosition() {
++        if (mainPanelSize == null && overflowPanelSize == null) {
++            Log.w(TAG, "setPanelsStatesAtRestingPosition function was called before panels were measured")
++            return
++        }
++
+         overflowButton.isEnabled = true
+         overflowPanel.awakenScrollBars()
+ 
