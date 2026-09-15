@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Quince <quinceroms@gmail.com>
+Date: Tue, 15 Sep 2026 10:59:14 +0200
+Subject: [PATCH 105/140] SettingsProvider: Check JobScheduler availability
+ before fetching its wrapper
+
+SettingsProvider can write settings before JobSchedulerService is
+published during system startup. Looking up the manager at that point
+reports a missing system service even though the caller handles null.
+
+Check the service registration before requesting the manager, preserving
+the existing null guard and fallback-file job scheduling.
+
+Signed-off-by: Quince <quinceroms@gmail.com>
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/415bdd9c4623a14339180913dbc5185ed16c8aeb
+
+---
+ .../src/com/android/providers/settings/SettingsProvider.java | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java b/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
+index b56fd2796d93..971bdab6ed73 100644
+--- a/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
++++ b/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
+@@ -3287,11 +3287,14 @@ public class SettingsProvider extends ContentProvider {
+      * Schedule the job service to make a copy of all the settings files.
+      */
+     public void scheduleWriteFallbackFilesJob() {
++        // SettingsProvider starts before JobSchedulerService is published.
++        if (ServiceManager.checkService(Context.JOB_SCHEDULER_SERVICE) == null) {
++            return;
++        }
+         final Context context = getContext();
+         JobScheduler jobScheduler =
+                 (JobScheduler) context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+         if (jobScheduler == null) {
+-            // Might happen: SettingsProvider is created before JobSchedulerService in system server
+             return;
+         }
+         jobScheduler = jobScheduler.forNamespace(SETTINGS_PROVIDER_JOBS_NS);
