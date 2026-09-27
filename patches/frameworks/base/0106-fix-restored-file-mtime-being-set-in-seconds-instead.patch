@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Artem Smirnov <artem@smirnov.page>
+Date: Sun, 27 Sep 2026 14:17:05 +0300
+Subject: [PATCH 106/140] fix restored file mtime being set in seconds instead
+ of milliseconds
+
+The tar header stores mtime in seconds, but File.setLastModified() takes milliseconds, so restored files got January 1970 timestamps.
+
+Signed-off-by: Artem Smirnov <artem@smirnov.page>
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/4ee74d6119762879e77a1d192d360a33a3601780
+
+---
+ core/java/android/app/backup/FullBackup.java    |  3 ++-
+ .../src/android/app/backup/FullBackupTest.java  | 17 +++++++++++++++++
+ 2 files changed, 19 insertions(+), 1 deletion(-)
+
+diff --git a/core/java/android/app/backup/FullBackup.java b/core/java/android/app/backup/FullBackup.java
+index 7ba4d07fa2ec..1e4a7ac06de8 100644
+--- a/core/java/android/app/backup/FullBackup.java
++++ b/core/java/android/app/backup/FullBackup.java
+@@ -55,6 +55,7 @@ import java.util.Map;
+ import java.util.Objects;
+ import java.util.Optional;
+ import java.util.Set;
++import java.util.concurrent.TimeUnit;
+ 
+ /**
+  * Global constant definitions et cetera related to the full-backup-to-fd binary format. Nothing in
+@@ -294,7 +295,7 @@ public class FullBackup {
+             } catch (ErrnoException e) {
+                 e.rethrowAsIOException();
+             }
+-            outFile.setLastModified(mtime);
++            outFile.setLastModified(TimeUnit.SECONDS.toMillis(mtime));
+         }
+     }
+ 
+diff --git a/core/tests/coretests/src/android/app/backup/FullBackupTest.java b/core/tests/coretests/src/android/app/backup/FullBackupTest.java
+index 2759c7b1d7d0..c061974a3600 100644
+--- a/core/tests/coretests/src/android/app/backup/FullBackupTest.java
++++ b/core/tests/coretests/src/android/app/backup/FullBackupTest.java
+@@ -31,6 +31,7 @@ import static org.junit.Assume.assumeTrue;
+ import android.app.backup.FullBackup.BackupScheme.PathWithRequiredFlags;
+ import android.app.backup.FullBackup.BackupScheme.PlatformSpecificParams;
+ import android.content.Context;
++import android.os.ParcelFileDescriptor;
+ import android.platform.test.annotations.DisableFlags;
+ import android.platform.test.annotations.EnableFlags;
+ import android.platform.test.flag.junit.SetFlagsRule;
+@@ -707,4 +708,20 @@ public class FullBackupTest {
+                                 includeMap,
+                                 mPlatformSpecificParamsMap));
+     }
++
++    @Test
++    public void testRestoreFile_setsMtimeFromUnixSeconds() throws Exception {
++        File outFile = new File(mContext.getCacheDir(), "restoreFileMtime");
++        ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
++        pipe[1].close();
++        try {
++            FullBackup.restoreFile(
++                    pipe[0], 0, BackupAgent.TYPE_FILE, 0600, 1_700_000_000L, outFile);
++
++            assertEquals(1_700_000_000_000L, outFile.lastModified());
++        } finally {
++            pipe[0].close();
++            outFile.delete();
++        }
++    }
+ }
