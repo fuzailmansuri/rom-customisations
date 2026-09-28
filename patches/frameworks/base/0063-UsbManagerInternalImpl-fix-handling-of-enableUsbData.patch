@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Mon, 28 Sep 2026 06:37:08 +0000
+Subject: [PATCH 063/140] UsbManagerInternalImpl: fix handling of
+ enableUsbDataInternal() value
+
+Counterintuitively, enableUsbDataInternal() returns whether the caller has to call
+IUsbOperationInternal.waitForOperationComplete().
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/caf8dbec3cb583e3f40940389927fdc8d6bcf524
+
+---
+ .../com/android/server/usb/UsbService.java    | 33 ++++++++-----------
+ 1 file changed, 13 insertions(+), 20 deletions(-)
+
+diff --git a/services/usb/java/com/android/server/usb/UsbService.java b/services/usb/java/com/android/server/usb/UsbService.java
+index ce7ae67f7508..d8a1ef2e214d 100644
+--- a/services/usb/java/com/android/server/usb/UsbService.java
++++ b/services/usb/java/com/android/server/usb/UsbService.java
+@@ -2077,29 +2077,22 @@ public class UsbService extends IUsbManager.Stub {
+                 UsbOperationInternal opCallback =
+                         mUsbOperationInternalProvider.getUsbOperationInternal(
+                                 operationId, port.getId());
+-                boolean success =
+-                        enableUsbDataInternal(
++                boolean wait = enableUsbDataInternal(
+                                 port.getId(), enable, operationId, opCallback, disableReason, true);
+-                if (!success) {
+-                    Slog.e(
+-                            TAG,
+-                            "enableUsbDataInternal failed to change USB port "
+-                                    + port.getId()
+-                                    + "state to "
+-                                    + enable);
+-                    // We continue to the next port even if the current port fails to change.
+-                    result = false;
+-                } else {
++                if (wait) {
+                     opCallback.waitForOperationComplete();
+-                    int callbackStatus = opCallback.getStatus();
+-                    Slog.i(
+-                            TAG,
+-                            "enableUsbDataInternal change for portId: "
+-                                    + port.getId()
+-                                    + " result: "
+-                                    + Integer.toString(callbackStatus));
+-                    result &= callbackStatus == UsbOperationInternal.USB_OPERATION_SUCCESS;
+                 }
++                int callbackStatus = opCallback.getStatus();
++                String logMsg = "enableUsbDataInternal change for portId: "
++                                + port.getId()
++                                + " result: "
++                                + Integer.toString(callbackStatus);
++                if (callbackStatus == UsbOperationInternal.USB_OPERATION_SUCCESS) {
++                    Slog.i(TAG, logMsg);
++                } else {
++                    Slog.e(TAG, logMsg);
++                }
++                result &= callbackStatus == UsbOperationInternal.USB_OPERATION_SUCCESS;
+             }
+             return result;
+         }
