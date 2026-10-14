@@ -1,0 +1,105 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Carson Elias <carson.elias@gm.com>
+Date: Wed, 14 Oct 2026 09:01:40 -0400
+Subject: [PATCH 004/140] WM Shell: Guard merge with missing track
+
+ActiveTransition.getTrack() returns -1 when TransitionInfo is
+unavailable. If both transitions have no track, onMerged() treats
+them as belonging to the same track and indexes mTracks with -1,
+causing an IndexOutOfBoundsException.
+
+Return before accessing mTracks when the playing transition has no
+valid track. Add a regression test for the missing-info state.
+
+Originally observed as a SystemUI crash on Android 16 during
+power-mode transitions.
+
+Bug: 567864977
+Test: atest ShellTransitionTests on Android 16; new test fails without this change and passes with it
+Change-Id: I5b1d1bf9ceb86067bface39870b583f2ae8d20f8
+Signed-off-by: Carson Elias <carson.elias@gm.com>
+
+Source: https://android-review.googlesource.com/c/platform/frameworks/base/+/4506633
+
+---
+ .../wm/shell/transition/Transitions.java      |  9 ++++--
+ .../transition/ShellTransitionTests.java      | 28 +++++++++++++++++++
+ 2 files changed, 35 insertions(+), 2 deletions(-)
+
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/transition/Transitions.java b/libs/WindowManager/Shell/src/com/android/wm/shell/transition/Transitions.java
+index 77d45a1de146..b4a6a70e2370 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/transition/Transitions.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/transition/Transitions.java
+@@ -1005,12 +1005,17 @@ public class Transitions implements RemoteCallable<Transitions>,
+             return;
+         }
+ 
+-        if (playing.getTrack() != merged.getTrack()) {
++        final int trackId = playing.getTrack();
++        if (trackId < 0) {
++            Log.e(TAG, "Skipping merge for transition with no track: " + playing);
++            return;
++        }
++        if (trackId != merged.getTrack()) {
+             throw new IllegalStateException("Can't merge across tracks: " + merged + " into "
+                     + playing);
+         }
+ 
+-        final Track track = mTracks.get(playing.getTrack());
++        final Track track = mTracks.get(trackId);
+         ProtoLog.v(WM_SHELL_TRANSITIONS, "Transition was merged: %s into %s",
+                 merged, playing);
+         int readyIdx = 0;
+diff --git a/libs/WindowManager/Shell/tests/unittest/src/com/android/wm/shell/transition/ShellTransitionTests.java b/libs/WindowManager/Shell/tests/unittest/src/com/android/wm/shell/transition/ShellTransitionTests.java
+index c79d7726d03a..174768c3e034 100644
+--- a/libs/WindowManager/Shell/tests/unittest/src/com/android/wm/shell/transition/ShellTransitionTests.java
++++ b/libs/WindowManager/Shell/tests/unittest/src/com/android/wm/shell/transition/ShellTransitionTests.java
+@@ -132,6 +132,8 @@ import org.junit.runner.RunWith;
+ import org.mockito.Answers;
+ import org.mockito.InOrder;
+ 
++import java.lang.reflect.InvocationTargetException;
++import java.lang.reflect.Method;
+ import java.util.ArrayList;
+ import java.util.function.Function;
+ 
+@@ -800,6 +802,16 @@ public class ShellTransitionTests extends ShellTestCase {
+         assertEquals(0, mDefaultHandler.activeCount());
+     }
+ 
++    @Test
++    public void testOnMerged_pendingTransitionsWithoutInfo_doesNotCrash() throws Exception {
++        Transitions transitions = createTestTransitions();
++        IBinder playingToken = transitions.startTransition(
++                TRANSIT_OPEN, new WindowContainerTransaction(), null /* handler */);
++        IBinder mergedToken = transitions.startTransition(
++                TRANSIT_OPEN, new WindowContainerTransaction(), null /* handler */);
++
++        invokeOnMerged(transitions, playingToken, mergedToken);
++    }
+ 
+     @Test
+     public void testTransitionMergingOnFinish() {
+@@ -1943,6 +1955,22 @@ public class ShellTransitionTests extends ShellTestCase {
+                 new StubTransaction(), new StubTransaction());
+     }
+ 
++    private static void invokeOnMerged(Transitions transitions, IBinder playingToken,
++            IBinder mergedToken) throws Exception {
++        Method onMerged = Transitions.class.getDeclaredMethod(
++                "onMerged", IBinder.class, IBinder.class);
++        onMerged.setAccessible(true);
++        try {
++            onMerged.invoke(transitions, playingToken, mergedToken);
++        } catch (InvocationTargetException e) {
++            Throwable cause = e.getCause();
++            if (cause instanceof Exception) {
++                throw (Exception) cause;
++            }
++            throw e;
++        }
++    }
++
+     private static TransitionInfo createTransitionInfo() {
+         return new TransitionInfoBuilder(TRANSIT_OPEN)
+                 .addChange(TRANSIT_OPEN).addChange(TRANSIT_CLOSE).build();
