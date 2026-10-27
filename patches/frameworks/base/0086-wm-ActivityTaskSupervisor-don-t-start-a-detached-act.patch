@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Joey <joey@evolution-x.org>
+Date: Tue, 27 Oct 2026 05:58:58 +0000
+Subject: [PATCH 086/140] wm: ActivityTaskSupervisor: don't start a detached
+ activity in realStart
+
+realStartActivityLocked() dereferences r.getTask() right away, but the
+record can already be detached from its task by the time it gets here.
+This happens when a pause completes (or times out) after the activity
+that was about to be resumed had its task removed in the meantime, for
+example when an AppLocker unlock finishes the locker activity and
+relaunches the protected app. system_server then dies with a
+NullPointerException from Task.pauseActivityIfNeeded() and the device
+soft reboots.
+
+Bail out when the record has no task anymore, since there is nothing
+left to start.
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/050bfb34551848314df9a334308138355ed2e74a
+
+---
+ .../java/com/android/server/wm/ActivityTaskSupervisor.java  | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/services/core/java/com/android/server/wm/ActivityTaskSupervisor.java b/services/core/java/com/android/server/wm/ActivityTaskSupervisor.java
+index aa0c5b2e1607..afbf614a0e90 100644
+--- a/services/core/java/com/android/server/wm/ActivityTaskSupervisor.java
++++ b/services/core/java/com/android/server/wm/ActivityTaskSupervisor.java
+@@ -820,6 +820,12 @@ public class ActivityTaskSupervisor implements RecentTasks.Callbacks {
+         }
+ 
+         final Task task = r.getTask();
++        if (task == null) {
++            // The record was detached from its task while the pause was in flight (e.g. the
++            // task was removed or the activity finished), so there is nothing left to start.
++            Slog.w(TAG, "realStartActivityLocked: " + r + " is no longer attached to a task");
++            return false;
++        }
+         if (andResume) {
+             // Try pausing the existing resumed activity in the Task if any.
+             if (task.pauseActivityIfNeeded(r, "realStart")) {
