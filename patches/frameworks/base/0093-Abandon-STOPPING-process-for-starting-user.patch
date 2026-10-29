@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jacob Keeler <jkeeler5@ford.com>
+Date: Thu, 29 Oct 2026 10:06:17 -0400
+Subject: [PATCH 093/140] Abandon STOPPING process for starting user
+
+Currently, if a user is both stopped (in the background) and started
+(in the foreground) at nearly the same time, there is the possibility
+of a race condition where the stopping user completes the shutdown
+while the user is still booting. This can result in the user being
+technically in the foreground, but with the boot process interrupted
+the user is never unlocked resulting in a broken state for the main
+display.
+
+This issue did not occur in A14 because all of this logic was handled
+on a single thread, now that the process is completed via a handler
+thread, we need to abort the stopping process earlier to ensure that
+the state always remains consistent. This change moves logic that would
+be executed later in continueStartUserInternal (updateStateStopping).
+
+Bug: 571870922
+Change-Id: I24189729fc9c5d7c48bbb72e9c3a7836764ece2e
+Signed-off-by: Jacob Keeler <jkeeler5@ford.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/5182a184e485a26ff9f756377af46bdf36eb5e1a
+
+---
+ .../java/com/android/server/am/UserController.java     | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/services/core/java/com/android/server/am/UserController.java b/services/core/java/com/android/server/am/UserController.java
+index 84ac643a63c3..2a2cfcd9287a 100644
+--- a/services/core/java/com/android/server/am/UserController.java
++++ b/services/core/java/com/android/server/am/UserController.java
+@@ -2204,6 +2204,16 @@ class UserController implements Handler.Callback {
+                             autoStopUserInSecs, unlockListener));
+                     t.traceEnd(); // updateStartedUserArrayStarting
+                     return true;
++                } else if (uss.state == UserState.STATE_STOPPING) {
++                    // Cancel the stop while still holding mLock, so a pending
++                    // finishUserStopping() doesn't continue to shutdown while racing
++                    // continueStartUserInternal() on the handler thread.
++                    Slogf.i(TAG, "User #" + userId
++                            + " is stopping - aborting the stop process to start it");
++                    uss.setState(uss.lastState);
++                    updateStartedUserArrayLU();
++                    needStart = true;
++                    updateUmState = true;
+                 }
+             }
+ 
