@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: shunkawakami <shun_kawakami_gst@jp.honda>
+Date: Mon, 2 Nov 2026 16:06:06 +0900
+Subject: [PATCH 091/140] Fix NumberPicker onValueChanged triggered multiple
+ times.
+
+When dragging or scrolling the NumberPicker selector wheel, onValueChanged
+could be invoked multiple times incorrectly due to improper threshold calculation.
+Calculate the distance using half of the selector element height and ensure
+layout recalculation on text size changes.
+
+Bug: 457904172
+Change-Id: I54738171800453ba37e48697065e02055a721498
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/b461794d0dbe788511bdee96896064d55eb0025b
+
+---
+ core/java/android/widget/NumberPicker.java | 10 ++++++----
+ 1 file changed, 6 insertions(+), 4 deletions(-)
+
+diff --git a/core/java/android/widget/NumberPicker.java b/core/java/android/widget/NumberPicker.java
+index 89c15c2105bf..b7e0b5e36f61 100644
+--- a/core/java/android/widget/NumberPicker.java
++++ b/core/java/android/widget/NumberPicker.java
+@@ -278,7 +278,7 @@ public class NumberPicker extends LinearLayout {
+      * The height of the text.
+      */
+     @UnsupportedAppUsage(maxTargetSdk = Build.VERSION_CODES.R, trackingBug = 170729553)
+-    private final int mTextSize;
++    private int mTextSize;
+ 
+     /**
+      * The height of the gap between text elements if the selector wheel.
+@@ -1182,7 +1182,8 @@ public class NumberPicker extends LinearLayout {
+             return;
+         }
+         mCurrentScrollOffset += y;
+-        while (mCurrentScrollOffset - mInitialScrollOffset > mSelectorTextGapHeight) {
++        int valueChangeDistance = mSelectorElementHeight / 2;
++        while (mCurrentScrollOffset - mInitialScrollOffset > valueChangeDistance) {
+             mCurrentScrollOffset -= mSelectorElementHeight;
+             decrementSelectorIndices(selectorIndices);
+             setValueInternal(selectorIndices[SELECTOR_MIDDLE_ITEM_INDEX], true);
+@@ -1190,7 +1191,7 @@ public class NumberPicker extends LinearLayout {
+                 mCurrentScrollOffset = mInitialScrollOffset;
+             }
+         }
+-        while (mCurrentScrollOffset - mInitialScrollOffset < -mSelectorTextGapHeight) {
++        while (mCurrentScrollOffset - mInitialScrollOffset < -valueChangeDistance) {
+             mCurrentScrollOffset += mSelectorElementHeight;
+             incrementSelectorIndices(selectorIndices);
+             setValueInternal(selectorIndices[SELECTOR_MIDDLE_ITEM_INDEX], true);
+@@ -1755,7 +1756,8 @@ public class NumberPicker extends LinearLayout {
+     public void setTextSize(@FloatRange(from = 0.0, fromInclusive = false) float size) {
+         mSelectorWheelPaint.setTextSize(size);
+         mInputText.setTextSize(TypedValue.COMPLEX_UNIT_PX, size);
+-        invalidate();
++        mTextSize = (int) size;
++        requestLayout();
+     }
+ 
+     /**
