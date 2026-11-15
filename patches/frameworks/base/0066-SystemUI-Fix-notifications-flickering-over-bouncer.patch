@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pranav Vashi <neobuddy89@gmail.com>
+Date: Mon, 16 Nov 2026 03:49:43 +0530
+Subject: [PATCH 066/140] SystemUI: Fix notifications flickering over bouncer
+
+* The bouncer background is semi-transparent and fades in over the whole
+  transition, so notifications must reach full transparency almost
+  immediately when showing it, or they flash through the not-yet-opaque
+  background on the first few frames.
+* Fade notifications out instantly on bouncer reveal, but keep the
+  gradual fade-in on dismiss so the unlock transition stays smooth.
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/f319b352e4abe8487325c8aa100dbecc7e11aebb
+
+---
+ .../SharedNotificationContainerViewModel.kt   | 24 +++++++++++++++----
+ 1 file changed, 20 insertions(+), 4 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewmodel/SharedNotificationContainerViewModel.kt b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewmodel/SharedNotificationContainerViewModel.kt
+index 021f237e1aff..64c73185d2e5 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewmodel/SharedNotificationContainerViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewmodel/SharedNotificationContainerViewModel.kt
+@@ -662,11 +662,15 @@ constructor(
+             .logAlphaForTable(columnName = "alphaForShadeAndQsExpansion")
+             .dumpWhileCollecting("alphaForShadeAndQsExpansion")
+ 
+-    private fun alphaForBouncerExpansion(bouncerExpansion: Float): Float {
++    private fun alphaForBouncerExpansion(
++        bouncerExpansion: Float,
++        transitioningToBouncer: Boolean,
++    ): Float {
+         // The shade content fades out faster than the bouncer comes in.
+         // See lockscreenToOverlayTransition for the definition of how
+         // the rest of the content behaves during the transition.
+-        return maxOf(0f, 1f - bouncerExpansion * 5f)
++        val multiplier = if (transitioningToBouncer) 20f else 5f
++        return maxOf(0f, 1f - bouncerExpansion * multiplier)
+     }
+ 
+     val panelAlpha = keyguardInteractor.panelAlpha
+@@ -694,7 +698,19 @@ constructor(
+                     sceneInteractor.transitionStateFlow
+                         .map { it is ObservableTransitionState.Idle }
+                         .distinctUntilChanged(),
+-                ) { bouncerExpansion, isNotificationsExpanded, inLockscreenTransition, isIdle ->
++                    sceneInteractor.transitionStateFlow
++                        .map { state ->
++                            state is ObservableTransitionState.Transition &&
++                                state.toContent == Overlays.Bouncer
++                        }
++                        .distinctUntilChanged(),
++                ) {
++                    bouncerExpansion,
++                    isNotificationsExpanded,
++                    inLockscreenTransition,
++                    isIdle,
++                    transitioningToBouncer,
++                    ->
+                     if (isNotificationsExpanded) {
+                         // While the notifications Shade is expanded, always keep the shade opaque.
+                         // This is expected during the transition to bouncer and as long the bouncer
+@@ -709,7 +725,7 @@ constructor(
+                         // keyguard states on the lockscreen scene). Otherwise, let any other
+                         // relevant transition values declare the alpha if necessary.
+                         if (inLockscreenTransition) {
+-                            emit(alphaForBouncerExpansion(bouncerExpansion))
++                            emit(alphaForBouncerExpansion(bouncerExpansion, transitioningToBouncer))
+                         }
+                     } else if (isIdle) {
+                         // Once bouncer is fully gone *and* the system is at rest, emit 1 to make
