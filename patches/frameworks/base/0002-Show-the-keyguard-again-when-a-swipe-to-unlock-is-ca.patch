@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pioush Garg <pioushkumar1992@gmail.com>
+Date: Mon, 16 Nov 2026 14:26:12 +0530
+Subject: [PATCH 002/140] Show the keyguard again when a swipe to unlock is
+ cancelled early
+
+When a swipe on the lock screen passes the dismiss threshold,
+KeyguardUnlockAnimationController asks for the surface behind the
+keyguard, isKeyguardGoingAway becomes true and
+FromLockscreenTransitionInteractor starts LOCKSCREEN->GONE. If the
+swipe is then cancelled (for example the fling is rejected by the
+falsing classifiers), hideSurfaceBehindKeyguard() and
+fadeOutSurfaceBehind() run. Normally the keyguard appearing transition
+is merged into the going-away transition that is still animating,
+KeyguardService cancels the exit animation and
+handleCancelKeyguardExitAnimation() calls
+finishSurfaceBehindRemoteAnimation(true), which starts GONE->LOCKSCREEN
+through KeyguardInteractor.showKeyguard().
+
+If fadeOutSurfaceBehind() runs before the first frame of the fade-in,
+surfaceBehindAlphaAnimator.cancel() ends the animator while
+surfaceBehindAlpha is still 0f and the end listener calls
+finishSurfaceBehindRemoteAnimation(false). The remote animation is
+finished with showKeyguard=false, the appearing transition is no longer
+merged, and nothing starts GONE->LOCKSCREEN. LOCKSCREEN->GONE runs to
+FINISHED while the keyguard is still showing, so the lock screen shows
+only the wallpaper.
+
+Pass showKeyguard=true from the end listener when the keyguard is still
+showing and the exit animation has not been finished yet.
+
+Bug: 586346592
+Test: Android 17 emulator (sdk_phone64_x86_64 CE2A.260420.051.A3,
+      Pixel Tablet profile, screen lock Swipe): sleep, wake, then
+      "input swipe 1152 1280 1501 912 107", a fling that the
+      falsing classifiers reject; repeat. 2 of 8 cancelled swipes
+      left the lock screen showing only the wallpaper. Logs, video
+      and bugreport are on the bug.
+Change-Id: I176b79f88a59afd72a6909942e2c9403a2257f45
+Signed-off-by: Pioush Garg <pioushkumar1992@gmail.com>
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/18ae5e6a306e10764a64a1e0260e3e14ada99721
+
+---
+ .../keyguard/KeyguardUnlockAnimationController.kt    | 12 +++++++++++-
+ 1 file changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardUnlockAnimationController.kt b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardUnlockAnimationController.kt
+index 2e1ae2ffbe3e..32919d6065ec 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardUnlockAnimationController.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardUnlockAnimationController.kt
+@@ -356,9 +356,19 @@ constructor(
+                             surfacesBehind = null
+                             openingWallpapers = null
+                             closingWallpapers = null
++                            // If the exit animation is still running while the keyguard is
++                            // showing, the swipe was cancelled before the exit animation runner
++                            // could be cancelled. Ask for the keyguard to be shown again,
++                            // otherwise the LOCKSCREEN->GONE transition started by
++                            // keyguardGoingAway finishes while the keyguard is still showing.
++                            val showKeyguard =
++                                keyguardStateController.isShowing &&
++                                    keyguardViewMediator
++                                        .get()
++                                        .isAnimatingBetweenKeyguardAndSurfaceBehind
+                             keyguardViewMediator
+                                 .get()
+-                                .finishSurfaceBehindRemoteAnimation(false /* cancelled */)
++                                .finishSurfaceBehindRemoteAnimation(showKeyguard)
+                         } else {
+                             Log.d(
+                                 TAG,
