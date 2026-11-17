@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pranav Vashi <neobuddy89@gmail.com>
+Date: Tue, 17 Nov 2026 16:14:33 +0530
+Subject: [PATCH 092/140] display: Don't update flicker refresh rate votes
+ while display is off
+
+When the default display turns off or dozes, brightness drops to 0. On
+devices with a refresh-rate brightness zone configured, that falls inside
+the low zone, so BrightnessObserver locks the panel to a single physical
+rate (e.g. [120,120]) right after it powers off. SurfaceFlinger then
+switches modes on the powered-off panel, which hangs the display stack
+on some hardware (e.g. vayu: 30Hz -> 120Hz after power mode 0, then a
+sleep of death).
+
+Keep the current flicker votes while the display is not on, and
+re-evaluate them when it returns to STATE_ON. Battery saver and the
+refresh-rate setting still revoke the votes as before.
+
+Fixes: https://github.com/crdroidandroid/issue_tracker/issues/1216
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/47e48a960a300f93392bdab0e406e863c78dc283
+
+---
+ .../server/display/mode/DisplayModeDirector.java   | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/services/core/java/com/android/server/display/mode/DisplayModeDirector.java b/services/core/java/com/android/server/display/mode/DisplayModeDirector.java
+index a6335473b40b..506125e507a2 100644
+--- a/services/core/java/com/android/server/display/mode/DisplayModeDirector.java
++++ b/services/core/java/com/android/server/display/mode/DisplayModeDirector.java
+@@ -2543,6 +2543,14 @@ public class DisplayModeDirector {
+                 return;
+             }
+ 
++            if (mDefaultDisplayState != Display.STATE_UNKNOWN && !isDeviceActive()) {
++                if (mLoggingEnabled) {
++                    Slog.d(TAG, "Display not on (state=" + mDefaultDisplayState
++                            + "), keeping flicker refresh rate votes");
++                }
++                return;
++            }
++
+             boolean insideLowZone = hasValidLowZone() && isInsideLowZone(mBrightness, mAmbientLux);
+             if (insideLowZone) {
+                 if (hasLowLightVrrConfig()) {
+@@ -2620,6 +2628,12 @@ public class DisplayModeDirector {
+             if (mDefaultDisplayState != state) {
+                 mDefaultDisplayState = state;
+                 updateSensorStatus();
++                if (isDeviceActive()) {
++                    // Votes are frozen while the display is not on; refresh them now.
++                    synchronized (mLock) {
++                        updateFlickerRefreshRateVotes();
++                    }
++                }
+             }
+         }
+ 
