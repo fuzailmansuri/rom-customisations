@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pranav Vashi <neobuddy89@gmail.com>
+Date: Tue, 24 Nov 2026 02:47:15 +0530
+Subject: [PATCH 067/140] biometrics: Handle HIDL fingerprint HAL death on
+ scheduler handler
+
+HidlToAidlSensorAdapter.serviceDied() is invoked on a HwBinder thread,
+but it calls onBinderDied() -> BiometricScheduler.reset() directly,
+mutating mCurrentOperation and mPendingOperations off the scheduler
+handler. This races with BiometricScheduler's onClientFinished()
+lambda running on FingerprintHandler and crashes system_server when a
+HIDL fingerprint HAL keeps dying (e.g. sensor absent/disconnected):
+
+  *** FATAL EXCEPTION IN SYSTEM PROCESS: FingerprintHandler
+  java.lang.NullPointerException: Attempt to invoke virtual method
+  'int com.android.server.biometrics.sensors.BiometricSchedulerOperation.getProtoEnum()'
+  on a null object reference
+    at com.android.server.biometrics.sensors.BiometricScheduler$1.lambda$onClientFinished$0(BiometricScheduler.java:220)
+    at android.os.Handler.handleCallback(Handler.java:1095)
+    at android.os.Looper.loop(Looper.java:397)
+    at android.os.HandlerThread.run(HandlerThread.java:139)
+
+  java.util.NoSuchElementException
+    at java.util.ArrayDeque.getFirst(ArrayDeque.java:408)
+    at com.android.server.biometrics.sensors.BiometricScheduler.checkCurrentUserAndStartNextOperation(BiometricScheduler.java:326)
+    at com.android.server.biometrics.sensors.BiometricScheduler$1.lambda$onClientFinished$0(BiometricScheduler.java:223)
+
+Post the cleanup to the scheduler handler, matching the AIDL path in
+FingerprintProvider.binderDied().
+
+Partly fixes: https://github.com/crdroidandroid/issue_tracker/issues/1269
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/aacb0b7e20a47af852c4a8fd21dde9e19738d3eb
+
+---
+ .../fingerprint/hidl/HidlToAidlSensorAdapter.java      | 10 ++++++----
+ 1 file changed, 6 insertions(+), 4 deletions(-)
+
+diff --git a/services/core/java/com/android/server/biometrics/sensors/fingerprint/hidl/HidlToAidlSensorAdapter.java b/services/core/java/com/android/server/biometrics/sensors/fingerprint/hidl/HidlToAidlSensorAdapter.java
+index 98fc293d495c..afa85aaff68f 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/fingerprint/hidl/HidlToAidlSensorAdapter.java
++++ b/services/core/java/com/android/server/biometrics/sensors/fingerprint/hidl/HidlToAidlSensorAdapter.java
+@@ -125,10 +125,12 @@ public class HidlToAidlSensorAdapter extends Sensor implements IHwBinder.DeathRe
+     @Override
+     public void serviceDied(long cookie) {
+         Slog.d(TAG, "Fingerprint HAL died.");
+-        mSession = null;
+-        mDaemon = null;
+-        mCurrentUserId = UserHandle.USER_NULL;
+-        onBinderDied();
++        getHandler().post(() -> {
++            mSession = null;
++            mDaemon = null;
++            mCurrentUserId = UserHandle.USER_NULL;
++            onBinderDied();
++        });
+     }
+ 
+     @Override
