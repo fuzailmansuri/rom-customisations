@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SagarMakhar <makharsagar@gmail.com>
+Date: Fri, 27 Nov 2026 15:35:25 +0000
+Subject: [PATCH 069/140] Fix crash when moving floating app to split screen
+
+Change-Id: Ifa109313c4a9f58fec0f7ea41952177776e98350
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/2472049d5b167c093e5ec28b76d78b4819d2067c
+
+---
+ .../com/android/wm/shell/splitscreen/StageCoordinator.java  | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
+index 16dc38dc848f..2584b9fa9efe 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
+@@ -2238,6 +2238,12 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+ 
+         updateSurfaceBounds(mSplitLayout, finishT, false /* applyResizingOffset */);
+         finishT.show(mRootTaskLeash);
++        if (enableFlexibleSplit()) {
++            runForActiveStages(stage -> finishT.show(stage.getRootLeash()));
++        } else {
++            finishT.show(mMainStage.getRootLeash());
++            finishT.show(mSideStage.getRootLeash());
++        }
+         setSplitsVisible(true);
+         mIsDropEnteringSplitInvisible = false;
+         mIsDropEnteringSplitVisible = false;
