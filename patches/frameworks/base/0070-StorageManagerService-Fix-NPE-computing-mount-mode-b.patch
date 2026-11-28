@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pranav Vashi <neobuddy89@gmail.com>
+Date: Sat, 28 Nov 2026 11:48:29 +0530
+Subject: [PATCH 070/140] StorageManagerService: Fix NPE computing mount mode
+ before services are ready
+
+NotificationManagerService can bind listener services during its init,
+before servicesReady() has set up the package manager and app ops handles,
+so starting the hosting process crashes. Fetch them on demand.
+
+  E ActivityManager: Failure starting process org.lunaris.dolby
+  E ActivityManager: java.lang.NullPointerException: Attempt to invoke interface method
+    'java.lang.String[] android.content.pm.IPackageManager.getPackagesForUid(int)' on a null object reference
+  E ActivityManager:   at ...StorageManagerService.getMountModeInternal(StorageManagerService.java:4599)
+  E ActivityManager:   at ...StorageManagerService$StorageManagerInternalImpl.getExternalStorageMountMode(StorageManagerService.java:4951)
+  E ActivityManager:   at ...ProcessList.startProcessLocked(ProcessList.java:1882)
+  E ActivityManager:   at ...ActiveServices.bindServiceLocked(ActiveServices.java:4472)
+  E ActivityManager:   at ...ManagedServices.rebindServices(ManagedServices.java:1741)
+  E ActivityManager:   at ...NotificationManagerService.init(NotificationManagerService.java:3179)
+  E ActivityManager:   at ...SystemServer.startOtherServices(SystemServer.java:2425)
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/3a1415e1ffbd128e27f1383384a552a2fb21c145
+
+---
+ .../java/com/android/server/StorageManagerService.java   | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/services/core/java/com/android/server/StorageManagerService.java b/services/core/java/com/android/server/StorageManagerService.java
+index c7d9893a3fb0..754077cf67aa 100644
+--- a/services/core/java/com/android/server/StorageManagerService.java
++++ b/services/core/java/com/android/server/StorageManagerService.java
+@@ -4587,6 +4587,15 @@ class StorageManagerService extends IStorageManager.Stub
+                 return StorageManager.MOUNT_MODE_EXTERNAL_NONE;
+             }
+ 
++            // Processes may be started before servicesReady().
++            if (mIPackageManager == null) {
++                mPmInternal = LocalServices.getService(PackageManagerInternal.class);
++                mIPackageManager = IPackageManager.Stub.asInterface(
++                        ServiceManager.getService("package"));
++                mIAppOpsService = IAppOpsService.Stub.asInterface(
++                        ServiceManager.getService(Context.APP_OPS_SERVICE));
++            }
++
+             final String[] packagesForUid = mIPackageManager.getPackagesForUid(uid);
+             if (ArrayUtils.isEmpty(packagesForUid)) {
+                 // It's possible the package got uninstalled already, so just ignore.
