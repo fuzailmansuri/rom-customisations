@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pranav Vashi <neobuddy89@gmail.com>
+Date: Thu, 3 Dec 2026 12:35:24 +0530
+Subject: [PATCH 120/140] SystemUI: Open the calendar when tapping the shade
+ header date
+
+Tapping the date in the shade header now launches the default calendar
+app, as the clock does for alarms, in every shade layout and expansion
+state.
+
+Closes: crdroidandroid/issue_tracker#1280
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/6c979b0e31f241dc621fc0a9f1062aa9ab988542
+
+---
+ .../android/systemui/shade/ShadeHeaderController.kt    | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/ShadeHeaderController.kt b/packages/SystemUI/src/com/android/systemui/shade/ShadeHeaderController.kt
+index 15bb93fade32..4d2c10d1f1e2 100644
+--- a/packages/SystemUI/src/com/android/systemui/shade/ShadeHeaderController.kt
++++ b/packages/SystemUI/src/com/android/systemui/shade/ShadeHeaderController.kt
+@@ -428,6 +428,7 @@ constructor(
+             v.pivotY = v.height.toFloat() / 2
+         }
+         clock.setOnClickListener { launchClockActivity() }
++        date.setOnClickListener { launchCalendarActivity() }
+ 
+         dumpManager.registerDumpable(this)
+         configurationController.addCallback(configurationControllerListener)
+@@ -441,6 +442,7 @@ constructor(
+ 
+     override fun onViewDetached() {
+         clock.setOnClickListener(null)
++        date.setOnClickListener(null)
+         privacyIconsController.chipVisibilityListener = null
+         dumpManager.unregisterDumpable(this::class.java.simpleName)
+         configurationController.removeCallback(configurationControllerListener)
+@@ -482,6 +484,14 @@ constructor(
+         }
+     }
+ 
++    private fun launchCalendarActivity() {
++        val intent =
++            Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR)
++        if (intent.resolveActivity(context.packageManager) != null) {
++            activityStarter.postStartActivityDismissingKeyguard(intent, 0 /* delay */)
++        }
++    }
++
+     private fun loadConstraints() {
+         // Use resources.getXml instead of passing the resource id due to bug b/205018300
+         header
