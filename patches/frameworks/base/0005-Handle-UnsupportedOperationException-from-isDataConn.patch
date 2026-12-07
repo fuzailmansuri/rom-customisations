@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hm_oyama_yo <yoshiyuki_oyama@jp.honda>
+Date: Mon, 7 Dec 2026 20:12:46 +0900
+Subject: [PATCH 005/140] Handle UnsupportedOperationException from
+ isDataConnectionAllowed in SystemUI
+
+MobileConnectionRepositoryImpl reads TelephonyManager.isDataConnectionAllowed
+when building the dataEnabled flow. On devices without telephony data
+support (for example automotive builds), TelephonyManager can throw
+UnsupportedOperationException, which crashes SystemUI while the mobile
+connection repository is being created.
+
+Catch UnsupportedOperationException and treat it as "data not allowed",
+the same way the cdmaRoaming flow already handles the exception from
+getCdmaEnhancedRoamingIndicatorDisplayNumber().
+
+Bug: 596678747
+Test: atest SystemUITests:com.android.systemui.statusbar.pipeline.mobile.data.repository.prod.MobileConnectionRepositoryImplTest
+Test: atest SystemUITests:com.android.systemui.statusbar.pipeline.mobile.data.repository.prod.MobileConnectionRepositoryKairosAdapterTest
+(120/120 passed on sdk_car_x86_64 emulator)
+
+Change-Id: I77533294a7addd77684a6d0a803e7c40143556c5
+
+Source: https://android-review.googlesource.com/c/platform/frameworks/base/+/4513992
+
+---
+ .../repository/prod/MobileConnectionRepositoryImpl.kt     | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/mobile/data/repository/prod/MobileConnectionRepositoryImpl.kt b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/mobile/data/repository/prod/MobileConnectionRepositoryImpl.kt
+index 8598f6862414..5e8c7453f26d 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/mobile/data/repository/prod/MobileConnectionRepositoryImpl.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/mobile/data/repository/prod/MobileConnectionRepositoryImpl.kt
+@@ -416,7 +416,13 @@ class MobileConnectionRepositoryImpl(
+             .stateIn(scope, SharingStarted.Eagerly, defaultNetworkName)
+ 
+     override val dataEnabled = run {
+-        val initial = telephonyManager.isDataConnectionAllowed
++        val initial =
++            try {
++                telephonyManager.isDataConnectionAllowed
++            } catch (e: UnsupportedOperationException) {
++                // Handles the same as a function call failure
++                false
++            }
+         callbackEvents
+             .mapNotNull { it.onDataEnabledChanged }
+             .map { it.enabled }
