@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: xin liu <liu.xin53@zte.com.cn>
+Date: Sun, 6 Dec 2026 18:33:23 -0800
+Subject: [PATCH 003/140] fix NPE from concurrent access to dateFormat
+
+intentReceiver and updateClock run on different threads, and both
+access the dateFormat member field without synchronization: the
+receiver resets it while updateClock formats with it, so updateClock
+can see a null (or partially replaced) instance and throw NPE.
+
+Change-Id: I1cbf42fb63ecddd44a89a0c2b9f431168a899543
+
+Source: https://android-review.googlesource.com/c/platform/frameworks/base/+/4493381
+
+---
+ .../systemui/statusbar/policy/VariableDateViewController.kt     | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/policy/VariableDateViewController.kt b/packages/SystemUI/src/com/android/systemui/statusbar/policy/VariableDateViewController.kt
+index 9f8759c58d8a..6445ab256376 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/policy/VariableDateViewController.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/policy/VariableDateViewController.kt
+@@ -127,7 +127,7 @@ class VariableDateViewController(
+                         Intent.ACTION_TIMEZONE_CHANGED == action
+                 ) {
+                     // need to get a fresh date format
+-                    dateFormat = null
++                    post { dateFormat = null }
+                     shadeLogger.d(
+                         "VariableDateViewController received intent to refresh date format"
+                     )
