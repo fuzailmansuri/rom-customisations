@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Tue, 8 Dec 2026 03:03:45 +0000
+Subject: [PATCH 010/140] SystemUI: fix one-handed mode background color
+ underflow
+
+Channels below 10 wrapped around, e.g. into bright red with the Bright color style.
+
+Change-Id: I59d176908fda6a482fc121f73f3dfcf8a579cae4
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/2bb12d2c76cae5e3c924c4dcdc1065b2e8904fdd
+
+---
+ .../wm/shell/onehanded/BackgroundWindowManager.java  | 12 ++++++------
+ 1 file changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/onehanded/BackgroundWindowManager.java b/libs/WindowManager/Shell/src/com/android/wm/shell/onehanded/BackgroundWindowManager.java
+index 422656c6d387..e71ab55add92 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/onehanded/BackgroundWindowManager.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/onehanded/BackgroundWindowManager.java
+@@ -215,14 +215,14 @@ public final class BackgroundWindowManager extends WindowlessWindowManager {
+ 
+     int getThemeColorForBackground() {
+         final int origThemeColor = getThemeColor();
+-        return android.graphics.Color.argb(Color.alpha(origThemeColor),
+-                Color.red(origThemeColor) - THEME_COLOR_OFFSET,
+-                Color.green(origThemeColor) - THEME_COLOR_OFFSET,
+-                Color.blue(origThemeColor) - THEME_COLOR_OFFSET);
++        return Color.argb(Color.alpha(origThemeColor),
++                adjustColor(Color.red(origThemeColor)),
++                adjustColor(Color.green(origThemeColor)),
++                adjustColor(Color.blue(origThemeColor)));
+     }
+ 
+-    private float adjustColor(int origColor) {
+-        return Math.max(origColor - THEME_COLOR_OFFSET, 0) / 255.0f;
++    private static int adjustColor(int origColor) {
++        return Math.max(origColor - THEME_COLOR_OFFSET, 0);
+     }
+ 
+     void dump(@NonNull PrintWriter pw) {
