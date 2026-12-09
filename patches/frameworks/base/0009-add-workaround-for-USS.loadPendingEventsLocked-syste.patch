@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Wed, 9 Dec 2026 13:09:25 +0000
+Subject: [PATCH 009/140] add workaround for USS.loadPendingEventsLocked
+ system_server crash
+
+Change-Id: Ief11a47ff65cee171c71708770c4b7ad4306ae56
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/b4e6e3b7e89cc44d36fb9a345968cdd922e5b68c
+
+---
+ .../java/com/android/server/usage/UsageStatsService.java      | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/services/usage/java/com/android/server/usage/UsageStatsService.java b/services/usage/java/com/android/server/usage/UsageStatsService.java
+index 2d67a667674b..e86cefa5b880 100644
+--- a/services/usage/java/com/android/server/usage/UsageStatsService.java
++++ b/services/usage/java/com/android/server/usage/UsageStatsService.java
+@@ -953,10 +953,10 @@ public class UsageStatsService extends SystemService implements
+                 }
+                 // only add to the pending events if the read was successful
+                 pendingEvents.addAll(tmpEvents);
+-            } catch (Exception e) {
++            } catch (Exception|OutOfMemoryError e) {
+                 // Most likely trying to read a corrupted file - log the failure and continue
+                 // reading the other pending event files.
+-                Slog.e(TAG, "Could not read " + pendingEventsFiles[i] + " for user " + userId);
++                Slog.e(TAG, "Could not read " + pendingEventsFiles[i] + " for user " + userId, e);
+             }
+         }
+     }
