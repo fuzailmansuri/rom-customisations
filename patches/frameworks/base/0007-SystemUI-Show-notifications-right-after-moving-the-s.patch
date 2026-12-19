@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LuK1337 <priv.luk@gmail.com>
+Date: Sat, 19 Dec 2026 01:05:35 +0100
+Subject: [PATCH 007/140] SystemUI: Show notifications right after moving the
+ shade
+
+When a status bar touch moves the shade window to another display, an
+expansion intent is set, so the shade is expanded again after the move.
+The notification stack, hidden while rows rebind for the new display,
+was only shown again after waiting for that expansion to fully finish,
+making notifications appear ~600ms late.
+
+Show the stack as soon as rebinding is done, before expanding the
+shade.
+
+Assisted-by: LLM
+Change-Id: I5362c6d3fb14e22bf8ac72af9beaa5970a575c6b
+
+Source: https://review.lineageos.org/c/LineageOS/android_frameworks_base/+/522888
+
+---
+ .../shade/domain/interactor/ShadeDisplaysInteractor.kt        | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/domain/interactor/ShadeDisplaysInteractor.kt b/packages/SystemUI/src/com/android/systemui/shade/domain/interactor/ShadeDisplaysInteractor.kt
+index 0d5a210ffb37..b5ca29915119 100644
+--- a/packages/SystemUI/src/com/android/systemui/shade/domain/interactor/ShadeDisplaysInteractor.kt
++++ b/packages/SystemUI/src/com/android/systemui/shade/domain/interactor/ShadeDisplaysInteractor.kt
+@@ -221,7 +221,6 @@ constructor(
+             // Let's make sure a frame has been drawn with the new configuration before expanding
+             // the shade again, otherwise we might end up having a flicker.
+             waitForNextFrameDrawn(newDisplayId)
+-            nextExpandedElement?.expand(reason = COLLAPSE_EXPAND_REASON)
+         }
+         if (notificationStackHidden) {
+             if (hasActiveNotifications) {
+@@ -232,6 +231,9 @@ constructor(
+             }
+             notificationStackRebindingHider.setVisible(visible = true, animated = true)
+         }
++        if (needsToCollapseThenExpand) {
++            nextExpandedElement?.expand(reason = COLLAPSE_EXPAND_REASON)
++        }
+     }
+ 
+     private suspend fun waitForOnMovedToDisplayDispatchedToView(newDisplayId: Int) {
