@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LuK1337 <priv.luk@gmail.com>
+Date: Sun, 20 Dec 2026 11:52:00 +0100
+Subject: [PATCH 008/140] WindowState: Move shade to new DisplayPolicy on
+ display change
+
+When the notification shade window gets reparented to another display,
+only the DisplayPolicy of the original display keeps tracking it.
+InsetsPolicy of the new display then doesn't recognize the focused
+shade, so transient navigation bars shown by the swipe that opened the
+shade are never aborted and the shade receives the navigation bar as
+invisible, laying out QS footer actions underneath it.
+
+Move the window between the display policies when its display changes.
+
+Assisted-by: LLM
+Change-Id: I641e08bbac80ab359b50ad17f00a90ab2dd68593
+
+Source: https://review.lineageos.org/c/LineageOS/android_frameworks_base/+/523242
+
+---
+ services/core/java/com/android/server/wm/WindowState.java | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/services/core/java/com/android/server/wm/WindowState.java b/services/core/java/com/android/server/wm/WindowState.java
+index da4da6a4eaff..e3ffedb353ba 100644
+--- a/services/core/java/com/android/server/wm/WindowState.java
++++ b/services/core/java/com/android/server/wm/WindowState.java
+@@ -1628,6 +1628,14 @@ class WindowState extends WindowContainer<WindowState> implements WindowManagerP
+                     mDisplayContent.setImeInputTarget(null /* target */);
+                 }
+             }
++
++            if (mAttrs.type == TYPE_NOTIFICATION_SHADE) {
++                // The notification shade can be moved between displays, make sure that the
++                // policies of both displays know where it currently lives. Otherwise, e.g.
++                // transient system bars won't be aborted when the shade gains focus.
++                mDisplayContent.getDisplayPolicy().removeWindowLw(this);
++                dc.getDisplayPolicy().addWindowLw(this, mAttrs);
++            }
+         }
+         updateClientHardwareRendererOutputState(mDisplayContent, dc);
+         updateClientRenderingLimitationsState(mDisplayContent, dc);
