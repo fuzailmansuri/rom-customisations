@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Joey <joey@evolution-x.org>
+Date: Sun, 20 Dec 2026 21:59:28 +0800
+Subject: [PATCH 139/140] hwui: Stop retrying to store an oversized Vulkan
+ pipeline cache
+
+store() rejects a pipeline cache over the value size limit without
+clearing mTryToStorePipelineCache, so the following frames get the
+whole cache from the driver again, just to reject it. On marble the
+cache of SystemUI is 2.19 MB, and a log of the first minute after boot
+has 751 of these with the old 2 MB limit.
+
+Stop trying until a new shader is stored if it is too big.
+
+neobuddy89: Adapted to our bumped shader cache limits.
+
+Change-Id: I502b63772a6727faa4cbd53447b3d08404898e5c
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/2a8b355fb6b8745aff15d58910670c758d6812b3
+
+---
+ libs/hwui/pipeline/skia/ShaderCache.cpp | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/libs/hwui/pipeline/skia/ShaderCache.cpp b/libs/hwui/pipeline/skia/ShaderCache.cpp
+index 9167a73c089a..b9c17fd7a982 100644
+--- a/libs/hwui/pipeline/skia/ShaderCache.cpp
++++ b/libs/hwui/pipeline/skia/ShaderCache.cpp
+@@ -203,6 +203,11 @@ void ShaderCache::store(const SkData& key, const SkData& data, const SkString& /
+     size_t keySize = key.size();
+     if (keySize == 0 || valueSize == 0 || valueSize >= maxValueSize) {
+         ALOGW("ShaderCache::store: sizes %d %d not allowed", (int)keySize, (int)valueSize);
++        if (mInStoreVkPipelineInProgress) {
++            // Don't fetch the pipeline cache again on every flush, it only grows. The next
++            // shader that gets stored triggers another try.
++            mTryToStorePipelineCache = false;
++        }
+         return;
+     }
+ 
