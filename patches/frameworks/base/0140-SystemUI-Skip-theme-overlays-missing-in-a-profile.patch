@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pranav Vashi <neobuddy89@gmail.com>
+Date: Tue, 22 Dec 2026 08:04:48 +0530
+Subject: [PATCH 140/140] SystemUI: Skip theme overlays missing in a profile
+
+Overlays installed as user apps may not exist in a clone, work or
+private profile. Enabling one there fails the whole transaction and
+leaves the main user unthemed.
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/b94e0ef2fb753646c6d490075a1dc83c36457494
+
+---
+ .../src/com/android/systemui/theme/ThemeOverlayApplier.java  | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/theme/ThemeOverlayApplier.java b/packages/SystemUI/src/com/android/systemui/theme/ThemeOverlayApplier.java
+index 5f0c55e788e2..14f81bab0fd1 100644
+--- a/packages/SystemUI/src/com/android/systemui/theme/ThemeOverlayApplier.java
++++ b/packages/SystemUI/src/com/android/systemui/theme/ThemeOverlayApplier.java
+@@ -306,6 +306,11 @@ public class ThemeOverlayApplier implements Dumpable {
+         }
+ 
+         for (UserHandle userHandle : managedProfiles) {
++            // One missing overlay fails the whole transaction.
++            if (!pendingCreation
++                    && mOverlayManager.getOverlayInfo(identifier, userHandle) == null) {
++                continue;
++            }
+             transaction.setEnabled(identifier, enabled, userHandle.getIdentifier());
+         }
+     }
