@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <130100626+fuzailmansuri@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 13:06:37 +0000
+Subject: [PATCH 026/140] QS: Provide LocalQsPanels/LocalQsPanelStyle in
+ QuickSettingsScene and unhide OneUI/Lunaris
+
+Change-Id: Ib69fd902164c66444764b2937774c6e6a2805821
+
+---
+ .../qs/ui/composable/QuickSettingsScene.kt        | 15 +++++++++++++++
+ .../systemui/qs/shared/style/QsPanelStyle.kt      |  7 ++++---
+ 2 files changed, 19 insertions(+), 3 deletions(-)
+
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsScene.kt b/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsScene.kt
+index 368292350a61..0d689b75b6fa 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsScene.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsScene.kt
+@@ -39,6 +39,8 @@ import androidx.compose.foundation.overscroll
+ import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.foundation.verticalScroll
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.derivedStateOf
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.remember
+@@ -82,6 +84,11 @@ import com.android.systemui.notifications.intelligence.rules.shared.NmContextual
+ import com.android.systemui.notifications.intelligence.rules.ui.viewmodel.NotificationRulesParentViewModel
+ import com.android.systemui.notifications.ui.composable.HeadsUpNotificationPlaceholder
+ import com.android.systemui.notifications.ui.composable.ScrollingNotificationPanel
++import com.android.systemui.penguin.LocalQsPanels
++import com.android.systemui.penguin.QsPanels
++import com.android.systemui.qs.shared.style.LocalQsPanelStyle
++import com.android.systemui.qs.shared.style.QsPanelStyleRepository
++import java.util.Optional
+ import com.android.systemui.qs.composefragment.ui.GridAnchor
+ import com.android.systemui.qs.footer.ui.compose.FooterActionsWithAnimatedVisibility
+ import com.android.systemui.qs.panels.ui.compose.EditMode
+@@ -118,6 +125,8 @@ constructor(
+     private val contentViewModelFactory: QuickSettingsSceneContentViewModel.Factory,
+     private val notificationRulesParentViewModelFactory: NotificationRulesParentViewModel.Factory,
+     private val jankMonitor: InteractionJankMonitor,
++    private val qsPanels: Optional<QsPanels>,
++    private val qsPanelStyleRepository: QsPanelStyleRepository,
+ ) : ExclusiveActivatable(), Scene {
+     override val key = Scenes.QuickSettings
+ 
+@@ -264,6 +273,11 @@ private fun ContentScope.QuickSettingsScene(
+             }
+         }
+ 
++        val panelStyle by qsPanelStyleRepository.style.collectAsState()
++        CompositionLocalProvider(
++            LocalQsPanels provides qsPanels.orElse(null),
++            LocalQsPanelStyle provides panelStyle,
++        ) {
+         NestedSceneTransitionLayout(
+             state = sceneState,
+             debugName = "QuickSettingsScene",
+@@ -295,6 +309,7 @@ private fun ContentScope.QuickSettingsScene(
+                 }
+             }
+         }
++        }
+ 
+         val shadeHorizontalPadding =
+             dimensionResource(id = R.dimen.notification_panel_margin_horizontal)
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyle.kt b/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyle.kt
+index 8439b530234b..3b5f8cded100 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyle.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyle.kt
+@@ -46,12 +46,13 @@ enum class QsPanelStyle(val value: Int) {
+         /** The style used when none is set: AOSP's own panel, called Default in Laboratory. */
+         val DEFAULT = Stock
+ 
+-        // The older Default and the Lunaris styles are not offered for now; both read as Stock.
+-        private val HIDDEN = setOf(0, 7)
++        // Keep only the older legacy Default (0) hidden; expose all ported styles including
++        // OneUi (4) and Lunaris (7).
++        private val HIDDEN = setOf(0)
+ 
+         fun fromValue(value: Int): QsPanelStyle =
+             if (value in HIDDEN) DEFAULT
+-            else entries.firstOrNull { it.value == value && it != OneUi } ?: DEFAULT
++            else entries.firstOrNull { it.value == value } ?: DEFAULT
+ 
+         fun effective(chosen: Int, oneUi: Boolean): QsPanelStyle =
+             if (oneUi) OneUi else fromValue(chosen)

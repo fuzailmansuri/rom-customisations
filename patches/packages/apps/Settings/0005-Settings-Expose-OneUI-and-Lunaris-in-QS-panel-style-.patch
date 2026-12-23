@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <130100626+fuzailmansuri@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 13:06:37 +0000
+Subject: [PATCH 5/9] Settings: Expose OneUI and Lunaris in QS panel style
+ picker
+
+Change-Id: I5240e53bf922b704c8316c3337bd688be8c95549
+
+---
+ res/values/liquid_glass_arrays.xml  | 4 ++++
+ res/values/liquid_glass_strings.xml | 2 ++
+ 2 files changed, 6 insertions(+)
+
+diff --git a/res/values/liquid_glass_arrays.xml b/res/values/liquid_glass_arrays.xml
+index 583b97f07e0..935ccb7575c 100644
+--- a/res/values/liquid_glass_arrays.xml
++++ b/res/values/liquid_glass_arrays.xml
+@@ -10,6 +10,8 @@
+         <item>@string/qs_panel_style_penguin</item>
+         <item>@string/qs_panel_style_myui</item>
+         <item>@string/qs_panel_style_harmony</item>
++        <item>@string/qs_panel_style_oneui</item>
++        <item>@string/qs_panel_style_lunaris</item>
+     </string-array>
+ 
+     <string-array name="qs_panel_style_values" translatable="false">
+@@ -18,5 +20,7 @@
+         <item>1</item>
+         <item>2</item>
+         <item>3</item>
++        <item>4</item>
++        <item>7</item>
+     </string-array>
+ </resources>
+diff --git a/res/values/liquid_glass_strings.xml b/res/values/liquid_glass_strings.xml
+index 94d2e9709dd..cfb3e27c878 100644
+--- a/res/values/liquid_glass_strings.xml
++++ b/res/values/liquid_glass_strings.xml
+@@ -14,6 +14,8 @@
+     <string name="qs_panel_style_penguin">Penguin</string>
+     <string name="qs_panel_style_myui">MyUI</string>
+     <string name="qs_panel_style_harmony">Harmony</string>
++    <string name="qs_panel_style_oneui">OneUI</string>
++    <string name="qs_panel_style_lunaris">Lunaris</string>
+     <string name="liquid_glass_dual_tone_title">Dual-tone tiles</string>
+     <string name="liquid_glass_dual_tone_summary">Use distinct contrast between active and inactive glass tiles</string>
+     <string name="liquid_glass_shade_title">Glass shade background</string>

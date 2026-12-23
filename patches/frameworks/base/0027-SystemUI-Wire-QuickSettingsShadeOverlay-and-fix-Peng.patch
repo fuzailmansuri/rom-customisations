@@ -1,0 +1,821 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <130100626+fuzailmansuri@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 13:18:39 +0000
+Subject: [PATCH 027/140] SystemUI: Wire QuickSettingsShadeOverlay and fix
+ Penguin QS editor bugs
+
+- Expand QsPanels interface and wire QuickSettingsShadeOverlay to OverlayHost/OverlayTop/OverlayEditor/OverlayBody.
+- PenguinGridEditor: match grip hit bounds to prevent simultaneous drag+resize, read live metrics inside detectDragGestures, paginate optimistic commit & preview, update largeTiles before commit, remove dragged/deleted items by spec, route AddControlSheet through commit().
+- PenguinGridContent: close empty expanded media sheet when mediaShown clears; track lastTarget in animateHeightUnclipped.
+- PenguinEditMode: clear dropTarget when dragging onto empty space.
+- HarmonyEditMode: read live cell metrics, revert order on cancel, match dragged by spec, guard empty order.
+- OneUiTogglesEditor: read live cell metrics, revert order on cancel, guard empty order.
+- ColorOsEditor: keep callbacks fresh via rememberUpdatedState, revert order on cancel, guard empty specs.
+
+Change-Id: Idc31965d202037daa6a077cb8c3766f2c5d7896c
+
+---
+ .../composable/QuickSettingsShadeOverlay.kt   | 187 +++++++++++++-----
+ .../com/android/systemui/penguin/QsPanels.kt  |  68 +++++++
+ .../systemui/penguin/qs/PenguinQsPanels.kt    |   2 +
+ .../qs/composefragment/ColorOsEditor.kt       |  21 +-
+ .../qs/panels/ui/compose/HarmonyEditMode.kt   |  24 ++-
+ .../qs/panels/ui/compose/PenguinEditMode.kt   |   2 +-
+ .../qs/ui/composable/OneUiTogglesEditor.kt    |  23 ++-
+ .../qs/ui/composable/PenguinGridContent.kt    |  14 +-
+ .../qs/ui/composable/PenguinGridEditor.kt     |  83 +++++---
+ 9 files changed, 321 insertions(+), 103 deletions(-)
+
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsShadeOverlay.kt b/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsShadeOverlay.kt
+index 7758a7063e98..25f4fd36f16a 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsShadeOverlay.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsShadeOverlay.kt
+@@ -42,6 +42,7 @@ import androidx.compose.material3.IconButtonDefaults
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.ReadOnlyComposable
++import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.derivedStateOf
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+@@ -91,6 +92,8 @@ import com.android.systemui.lifecycle.rememberViewModel
+ import com.android.systemui.media.remedia.ui.compose.Media
+ import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
+ import com.android.systemui.notifications.ui.composable.SnoozableHeadsUpNotificationPlaceholder
++import com.android.systemui.penguin.LocalQsPanels
++import com.android.systemui.penguin.QsPanels
+ import com.android.systemui.qs.composefragment.ui.GridAnchor
+ import com.android.systemui.qs.flags.QsDetailedView
+ import com.android.systemui.qs.panels.ui.compose.EditMode
+@@ -98,6 +101,8 @@ import com.android.systemui.qs.panels.ui.compose.TileDetails
+ import com.android.systemui.qs.panels.ui.compose.TileGrid
+ import com.android.systemui.qs.panels.ui.compose.toolbar.Toolbar
+ import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
++import com.android.systemui.qs.shared.style.LocalQsPanelStyle
++import com.android.systemui.qs.shared.style.QsPanelStyleRepository
+ import com.android.systemui.qs.tiles.dialog.AudioDetailsViewModel
+ import com.android.systemui.qs.ui.composable.QuickSettingsShade.systemGestureExclusionInShade
+ import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
+@@ -120,6 +125,7 @@ import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.Au
+ import com.android.systemui.volume.panel.component.volume.ui.composable.VolumeSlider
+ import com.android.systemui.volume.panel.component.volume.ui.composable.VolumeSliderDimensions
+ import dagger.Lazy
++import java.util.Optional
+ import javax.inject.Inject
+ import kotlin.math.roundToInt
+ import kotlinx.coroutines.flow.Flow
+@@ -133,6 +139,8 @@ constructor(
+     private val quickSettingsContainerViewModelFactory: QuickSettingsContainerViewModel.Factory,
+     private val notificationStackScrollView: Lazy<NotificationScrollView>,
+     private val notificationsPlaceholderViewModelFactory: NotificationsPlaceholderViewModel.Factory,
++    private val qsPanels: Optional<QsPanels>,
++    private val qsPanelStyleRepository: QsPanelStyleRepository,
+ ) : Overlay {
+ 
+     override val key = Overlays.QuickSettingsShade
+@@ -192,52 +200,85 @@ constructor(
+ 
+         LaunchedEffectWithLifecycle(key1 = Unit) { contentViewModel.detectShadeModeChanges() }
+ 
+-        Box(
+-            modifier =
+-                modifier
+-                    .graphicsLayer { alpha = contentAlphaFromBrightnessMirror }
+-                    .blur(with(LocalDensity.current) { animatedBlurRadiusPx.toDp() })
+-                    .thenIf(showBrightnessMirror) { Modifier.gesturesDisabled() }
++        val styledPanels = qsPanels.orElse(null)
++        val panelStyle by qsPanelStyleRepository.style.collectAsState()
++        DisposableEffectWithLifecycle(styledPanels, quickSettingsContainerViewModel) {
++            styledPanels?.container = quickSettingsContainerViewModel
++            onDispose {
++                if (styledPanels?.container === quickSettingsContainerViewModel) {
++                    styledPanels.container = null
++                }
++            }
++        }
++
++        CompositionLocalProvider(
++            LocalQsPanels provides styledPanels,
++            LocalQsPanelStyle provides panelStyle,
+         ) {
+-            OverlayShade(
+-                panelElement = QuickSettingsShade.Elements.Panel,
+-                alignmentOnWideScreens = Alignment.End,
+-                statusBarHeightPx = contentViewModel.statusBarHeightPx,
+-                enableTransparency = contentViewModel.isTransparencyEnabled,
+-                onScrimClicked = contentViewModel::onScrimClicked,
+-                onBackgroundPlaced = { bounds, topCornerRadius, bottomCornerRadius ->
+-                    contentViewModel.onShadeOverlayBoundsChanged(bounds)
+-                    contentViewModel.onPanelShapeInWindowChanged(
+-                        ShadeScrimShape(
+-                            bounds = ShadeScrimBounds(bounds),
+-                            topRadius = topCornerRadius.roundToInt(),
+-                            bottomRadius = bottomCornerRadius.roundToInt(),
++            Box(
++                modifier =
++                    modifier
++                        .graphicsLayer { alpha = contentAlphaFromBrightnessMirror }
++                        .blur(with(LocalDensity.current) { animatedBlurRadiusPx.toDp() })
++                        .thenIf(showBrightnessMirror) { Modifier.gesturesDisabled() }
++            ) {
++                OverlayShade(
++                    panelElement = QuickSettingsShade.Elements.Panel,
++                    alignmentOnWideScreens = Alignment.End,
++                    statusBarHeightPx = contentViewModel.statusBarHeightPx,
++                    enableTransparency = contentViewModel.isTransparencyEnabled,
++                    onScrimClicked = {
++                        if (styledPanels?.onScrimClicked() != true) {
++                            contentViewModel.onScrimClicked()
++                        }
++                    },
++                    onBackgroundPlaced = { bounds, topCornerRadius, bottomCornerRadius ->
++                        contentViewModel.onShadeOverlayBoundsChanged(bounds)
++                        contentViewModel.onPanelShapeInWindowChanged(
++                            ShadeScrimShape(
++                                bounds = ShadeScrimBounds(bounds),
++                                topRadius = topCornerRadius.roundToInt(),
++                                bottomRadius = bottomCornerRadius.roundToInt(),
++                            )
+                         )
+-                    )
+-                },
+-                header = {
+-                    if (contentViewModel.showHeader) {
+-                        val headerViewModel = quickSettingsContainerViewModel.shadeHeaderViewModel
+-                        OverlayShadeHeader(
+-                            viewModel = headerViewModel,
+-                            notificationsHighlight = headerViewModel.inactiveChipHighlight,
+-                            quickSettingsHighlight = ChipHighlightModel.Strong,
+-                            showClock = true,
+-                            modifier = Modifier.element(QuickSettingsShade.Elements.StatusBar),
++                    },
++                    header = {
++                        if (
++                            contentViewModel.showHeader &&
++                                styledPanels?.showsOverlayStatusBar(
++                                    quickSettingsContainerViewModel
++                                ) != false
++                        ) {
++                            val headerViewModel =
++                                quickSettingsContainerViewModel.shadeHeaderViewModel
++                            OverlayShadeHeader(
++                                viewModel = headerViewModel,
++                                notificationsHighlight = headerViewModel.inactiveChipHighlight,
++                                quickSettingsHighlight = ChipHighlightModel.Strong,
++                                showClock = true,
++                                modifier = Modifier.element(QuickSettingsShade.Elements.StatusBar),
++                            )
++                        }
++                    },
++                ) {
++                    val containerContent: @Composable () -> Unit = {
++                        QuickSettingsContainer(
++                            contentViewModel = contentViewModel,
++                            containerViewModel = quickSettingsContainerViewModel,
+                         )
+                     }
+-                },
+-            ) {
+-                QuickSettingsContainer(
+-                    contentViewModel = contentViewModel,
+-                    containerViewModel = quickSettingsContainerViewModel,
++                    if (styledPanels != null) {
++                        with(styledPanels) { OverlayHost(containerContent) }
++                    } else {
++                        containerContent()
++                    }
++                }
++                SnoozableHeadsUpNotificationPlaceholder(
++                    tag = "QSShadeOverlay",
++                    stackScrollView = notificationStackScrollView.get(),
++                    viewModel = hunPlaceholderViewModel,
+                 )
+             }
+-            SnoozableHeadsUpNotificationPlaceholder(
+-                tag = "QSShadeOverlay",
+-                stackScrollView = notificationStackScrollView.get(),
+-                viewModel = hunPlaceholderViewModel,
+-            )
+         }
+     }
+ }
+@@ -305,16 +346,33 @@ private fun ContentScope.QuickSettingsContainer(
+     ) { state ->
+         when (state) {
+             ShadeBodyState.Editing -> {
+-                EditMode(
+-                    viewModel = containerViewModel.editModeViewModel,
+-                    modifier =
+-                        modifier
+-                            .fillMaxWidth()
+-                            .padding(
+-                                horizontal = QuickSettingsShade.Dimensions.HorizontalPadding,
+-                                vertical = QuickSettingsShade.Dimensions.VerticalPadding,
+-                            ),
+-                )
++                val styledPanels = LocalQsPanels.current
++                val handledByStyled =
++                    styledPanels != null &&
++                        with(styledPanels) {
++                            OverlayEditor(
++                                viewModel = containerViewModel,
++                                modifier =
++                                    modifier
++                                        .fillMaxWidth()
++                                        .padding(
++                                            horizontal =
++                                                QuickSettingsShade.Dimensions.HorizontalPadding
++                                        ),
++                            )
++                        }
++                if (!handledByStyled) {
++                    EditMode(
++                        viewModel = containerViewModel.editModeViewModel,
++                        modifier =
++                            modifier
++                                .fillMaxWidth()
++                                .padding(
++                                    horizontal = QuickSettingsShade.Dimensions.HorizontalPadding,
++                                    vertical = QuickSettingsShade.Dimensions.VerticalPadding,
++                                ),
++                    )
++                }
+             }
+ 
+             ShadeBodyState.TileDetails -> {
+@@ -351,10 +409,19 @@ private fun ContentScope.QuickSettingsLayout(
+     audioDetailsViewModelFactory: AudioDetailsViewModel.Factory,
+     modifier: Modifier = Modifier,
+ ) {
++    val styledPanels = LocalQsPanels.current
++    val panelStyle = LocalQsPanelStyle.current
+     Column(
+         horizontalAlignment = Alignment.CenterHorizontally,
+         modifier = modifier.padding(horizontal = QuickSettingsShade.Dimensions.HorizontalPadding),
+     ) {
++        val toolbarViewModel =
++            rememberViewModel("QuickSettingsLayout") { toolbarViewModelFactory.create() }
++        val handledTop =
++            styledPanels != null &&
++                !panelStyle.stockLayout &&
++                with(styledPanels) { OverlayTop(qsContainerViewModel, toolbarViewModel) }
++        if (!handledTop) {
+         if (LocalSceneContainerPreloadedResources.current.isFullWidthShade) {
+             QuickSettingsOverlayPrivacyChip(qsContainerViewModel.shadeHeaderViewModel)
+             VerticalSeparator(QuickSettingsShade.Dimensions.ShortPadding)
+@@ -372,9 +439,6 @@ private fun ContentScope.QuickSettingsLayout(
+             )
+         }
+ 
+-        val toolbarViewModel =
+-            rememberViewModel("QuickSettingsLayout") { toolbarViewModelFactory.create() }
+-
+         Toolbar(
+             modifier =
+                 Modifier.fillMaxWidth()
+@@ -385,6 +449,23 @@ private fun ContentScope.QuickSettingsLayout(
+         )
+ 
+         VerticalSeparator(QuickSettingsShade.Dimensions.ToolbarBottomPadding)
++        }
++
++        if (styledPanels != null && !panelStyle.stockLayout) {
++            val buildNumberViewModel =
++                rememberViewModel("QuickSettingsShadeOverlay.BuildNumber") {
++                    buildNumberViewModelFactory.create()
++                }
++            with(styledPanels) {
++                OverlayBody(qsContainerViewModel) {
++                    BuildNumber(
++                        viewModel = buildNumberViewModel,
++                        modifier = Modifier.align(Alignment.Start),
++                    )
++                }
++            }
++            return@Column
++        }
+ 
+         Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+             Media(
+diff --git a/packages/SystemUI/src/com/android/systemui/penguin/QsPanels.kt b/packages/SystemUI/src/com/android/systemui/penguin/QsPanels.kt
+index 1e8e8a234282..09f020776f0f 100644
+--- a/packages/SystemUI/src/com/android/systemui/penguin/QsPanels.kt
++++ b/packages/SystemUI/src/com/android/systemui/penguin/QsPanels.kt
+@@ -5,14 +5,22 @@
+ 
+ package com.android.systemui.penguin
+ 
++import androidx.compose.foundation.layout.ColumnScope
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.compositionLocalOf
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.unit.Density
++import androidx.compose.ui.unit.Dp
+ import com.android.compose.animation.scene.ContentScope
++import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
+ import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
++import com.android.systemui.shade.ui.viewmodel.ShadeSceneContentViewModel
+ 
+ /** Hook interface allowing styled QS layouts (ColorOS split, Penguin, etc.) to replace stock. */
+ interface QsPanels {
++    /** Active container ViewModel while the QS overlay is composed. */
++    var container: QuickSettingsContainerViewModel?
++
+     @Composable
+     fun ContentScope.Content(
+         viewModel: QuickSettingsContainerViewModel,
+@@ -20,6 +28,66 @@ interface QsPanels {
+         modifier: Modifier,
+         mediaSquishiness: () -> Float,
+     )
++
++    @Composable
++    fun ContentScope.ShadeHeader(
++        viewModel: ShadeSceneContentViewModel,
++        mediaInRow: Boolean,
++        horizontalPadding: Dp,
++        visualOffset: Density.() -> Int,
++    ) {}
++
++    @Composable
++    fun ContentScope.OverlayBody(
++        viewModel: QuickSettingsContainerViewModel,
++        buildNumber: @Composable ColumnScope.() -> Unit,
++    ) {}
++
++    @Composable
++    fun ContentScope.OverlayEditor(
++        viewModel: QuickSettingsContainerViewModel,
++        modifier: Modifier,
++    ): Boolean = false
++
++    @Composable
++    fun ContentScope.OverlayHost(content: @Composable () -> Unit) {
++        content()
++    }
++
++    @Composable
++    fun ContentScope.OverlayTop(
++        viewModel: QuickSettingsContainerViewModel,
++        toolbarViewModel: ToolbarViewModel,
++    ): Boolean = false
++
++    @Composable
++    fun showsOverlayStatusBar(viewModel: QuickSettingsContainerViewModel): Boolean = true
++
++    @Composable
++    fun FooterAction(viewModel: QuickSettingsContainerViewModel) {}
++
++    @Composable
++    fun wideOverlay(viewModel: QuickSettingsContainerViewModel): Boolean = false
++
++    @Composable
++    fun overlayPanelWidth(viewModel: QuickSettingsContainerViewModel): Dp? = null
++
++    @Composable
++    fun stockOverlay(viewModel: QuickSettingsContainerViewModel): Boolean = true
++
++    @Composable
++    fun ContentScope.Host(content: @Composable () -> Unit) {
++        content()
++    }
++
++    val editMode: QsEditMode
++
++    @Composable fun tileStyle(): QsTileStyle? = null
++
++    @Composable
++    fun cosPanel(viewModel: QuickSettingsContainerViewModel): Boolean = false
++
++    fun onScrimClicked(): Boolean = false
+ }
+ 
+ val LocalQsPanels = compositionLocalOf<QsPanels?> { null }
+diff --git a/packages/SystemUI/src/com/android/systemui/penguin/qs/PenguinQsPanels.kt b/packages/SystemUI/src/com/android/systemui/penguin/qs/PenguinQsPanels.kt
+index abdc5bf6ef63..560eb3d588e0 100644
+--- a/packages/SystemUI/src/com/android/systemui/penguin/qs/PenguinQsPanels.kt
++++ b/packages/SystemUI/src/com/android/systemui/penguin/qs/PenguinQsPanels.kt
+@@ -64,6 +64,8 @@ constructor(
+     activityStarter: ActivityStarter,
+ ) : QsPanels {
+ 
++    override var container: QuickSettingsContainerViewModel? = null
++
+     init {
+         PenguinQsStyle.repository = styleRepository
+         TilePanels.activityStarter = activityStarter
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/ColorOsEditor.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/ColorOsEditor.kt
+index 022cc363d6c2..f57aa65b66d8 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/ColorOsEditor.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/ColorOsEditor.kt
+@@ -166,6 +166,10 @@ fun ColorOsEditor(editViewModel: EditModeViewModel, modifier: Modifier = Modifie
+                 dragging = null
+                 commit(order)
+             },
++            onDragCancel = {
++                dragging = null
++                order = gridTiles.map { it.tileSpec }
++            },
+             badge = { tile ->
+                 if (tile.isRemovable) {
+                     EditorBadgeIcon(Icons.Rounded.Remove) { editViewModel.removeTile(tile.tileSpec) }
+@@ -189,6 +193,7 @@ fun ColorOsEditor(editViewModel: EditModeViewModel, modifier: Modifier = Modifie
+                 onDragStart = null,
+                 onMove = { _, _ -> },
+                 onDragEnd = {},
++                onDragCancel = {},
+                 badge = { tile ->
+                     EditorBadgeIcon(Icons.Rounded.Add) { editViewModel.addTile(tile.tileSpec) }
+                 },
+@@ -207,11 +212,16 @@ private fun EditorGrid(
+     onDragStart: ((TileSpec) -> Unit)?,
+     onMove: (Int, Int) -> Unit,
+     onDragEnd: () -> Unit,
++    onDragCancel: () -> Unit,
+     badge: @Composable (EditTileViewModel) -> Unit,
+     onTap: ((EditTileViewModel) -> Unit)?,
+ ) {
+     val density = LocalDensity.current
+     val haptics = LocalHapticFeedback.current
++    val latestOnDragStart by androidx.compose.runtime.rememberUpdatedState(onDragStart)
++    val latestOnMove by androidx.compose.runtime.rememberUpdatedState(onMove)
++    val latestOnDragEnd by androidx.compose.runtime.rememberUpdatedState(onDragEnd)
++    val latestOnDragCancel by androidx.compose.runtime.rememberUpdatedState(onDragCancel)
+     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+         val columns = (maxWidth / EditorCellMin).toInt().coerceIn(4, 8)
+         val cellW = maxWidth / columns
+@@ -266,9 +276,12 @@ private fun EditorGrid(
+                                                 )
+                                                 dragOrigin = slotOf(latestIndex)
+                                                 dragOffset = Offset.Zero
+-                                                onDragStart(spec)
++                                                latestOnDragStart?.invoke(spec)
+                                             },
+                                             onDrag = { change, amount ->
++                                                if (latestSpecs.isEmpty()) {
++                                                    return@detectDragGesturesAfterLongPress
++                                                }
+                                                 change.consume()
+                                                 dragOffset += amount
+                                                 val center =
+@@ -282,14 +295,14 @@ private fun EditorGrid(
+                                                     (row * columns + col)
+                                                         .coerceIn(0, latestSpecs.lastIndex)
+                                                 if (target != latestIndex) {
+-                                                    onMove(latestIndex, target)
++                                                    latestOnMove(latestIndex, target)
+                                                     haptics.performHapticFeedback(
+                                                         HapticFeedbackType.TextHandleMove
+                                                     )
+                                                 }
+                                             },
+-                                            onDragEnd = onDragEnd,
+-                                            onDragCancel = onDragEnd,
++                                            onDragEnd = { latestOnDragEnd() },
++                                            onDragCancel = { latestOnDragCancel() },
+                                         )
+                                     }
+                                 } else Modifier
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/HarmonyEditMode.kt b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/HarmonyEditMode.kt
+index e9d5782aa46d..abc8bc7ad0f4 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/HarmonyEditMode.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/HarmonyEditMode.kt
+@@ -187,15 +187,18 @@ private fun ReorderGrid(
+     var dragOffset by remember { mutableStateOf(Offset.Zero) }
+     LaunchedEffect(tiles) { if (dragged < 0) order = tiles }
+     val commit by rememberUpdatedState(onCommit)
++    val latestTiles by rememberUpdatedState(tiles)
+ 
+     BoxWithConstraints(Modifier.fillMaxWidth()) {
+         val density = LocalDensity.current
+         val cellWidthDp = maxWidth / Columns
+         val cellWidth = with(density) { cellWidthDp.toPx() }
+         val cellHeight = with(density) { CellHeight.toPx() }
++        val latestCellWidth by rememberUpdatedState(cellWidth)
++        val latestCellHeight by rememberUpdatedState(cellHeight)
+         val rows = (order.size + Columns - 1) / Columns
+         fun origin(index: Int) =
+-            Offset((index % Columns) * cellWidth, (index / Columns) * cellHeight)
++            Offset((index % Columns) * latestCellWidth, (index / Columns) * latestCellHeight)
+ 
+         Box(Modifier.fillMaxWidth().height(CellHeight * rows.coerceAtLeast(1))) {
+             order.forEachIndexed { index, tile ->
+@@ -221,21 +224,24 @@ private fun ReorderGrid(
+                                 .pointerInput(tile.tileSpec) {
+                                     detectDragGesturesAfterLongPress(
+                                         onDragStart = {
+-                                            dragged = order.indexOf(tile)
++                                            dragged =
++                                                order.indexOfFirst { it.tileSpec == tile.tileSpec }
+                                             dragOffset = Offset.Zero
+                                         },
+                                         onDrag = { change, amount ->
+                                             change.consume()
+                                             val from = dragged
+-                                            if (from < 0) return@detectDragGesturesAfterLongPress
++                                            if (from < 0 || order.isEmpty()) {
++                                                return@detectDragGesturesAfterLongPress
++                                            }
+                                             dragOffset += amount
++                                            val cw = latestCellWidth
++                                            val ch = latestCellHeight
+                                             val centre =
+-                                                origin(from) +
+-                                                    dragOffset +
+-                                                    Offset(cellWidth / 2, cellHeight / 2)
++                                                origin(from) + dragOffset + Offset(cw / 2, ch / 2)
+                                             val column =
+-                                                (centre.x / cellWidth).toInt().coerceIn(0, Columns - 1)
+-                                            val row = (centre.y / cellHeight).toInt().coerceAtLeast(0)
++                                                (centre.x / cw).toInt().coerceIn(0, Columns - 1)
++                                            val row = (centre.y / ch).toInt().coerceAtLeast(0)
+                                             val to =
+                                                 (row * Columns + column).coerceIn(0, order.size - 1)
+                                             if (to != from) {
+@@ -255,7 +261,7 @@ private fun ReorderGrid(
+                                         onDragCancel = {
+                                             dragged = -1
+                                             dragOffset = Offset.Zero
+-                                            commit(order.map { it.tileSpec })
++                                            order = latestTiles
+                                         },
+                                     )
+                                 },
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/PenguinEditMode.kt b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/PenguinEditMode.kt
+index c39a07ef6792..18b72b1172d1 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/PenguinEditMode.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/PenguinEditMode.kt
+@@ -215,7 +215,7 @@ fun PenguinEditMode(
+                                     key != spec && key in order && rect.contains(pointer)
+                                 }
+                                 ?.key
+-                        if (target != null) dropTarget = target
++                        dropTarget = target
+                     },
+                     onDragEnd = {
+                         val spec = dragged
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/ui/composable/OneUiTogglesEditor.kt b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/OneUiTogglesEditor.kt
+index b1c9052cc38b..2f400fcedd98 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/ui/composable/OneUiTogglesEditor.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/OneUiTogglesEditor.kt
+@@ -120,18 +120,21 @@ fun OneUiTogglesEditor(viewModel: QuickSettingsContainerViewModel, modifier: Mod
+                 val cellWidth = maxWidth / Columns
+                 val cellPx = with(density) { cellWidth.toPx() }
+                 val rowPx = with(density) { CellHeight.toPx() }
++                val latestCellPx by rememberUpdatedState(cellPx)
++                val latestRowPx by rememberUpdatedState(rowPx)
++                val latestLoose by rememberUpdatedState(model.loose)
+                 val rows = ((order.size + Columns - 1) / Columns).coerceAtLeast(1)
+                 val haptics = LocalHapticFeedback.current
+                 var dragOffset by remember { mutableStateOf(Offset.Zero) }
+                 fun slot(index: Int) =
+-                    Offset((index % Columns) * cellPx, (index / Columns) * rowPx)
++                    Offset((index % Columns) * latestCellPx, (index / Columns) * latestRowPx)
+ 
+                 Box(
+                     Modifier.fillMaxWidth().height(CellHeight * rows).pointerInput(Unit) {
+                         detectDragGesturesAfterLongPress(
+                             onDragStart = { down ->
+-                                val column = (down.x / cellPx).toInt().coerceIn(0, Columns - 1)
+-                                val row = (down.y / rowPx).toInt()
++                                val column = (down.x / latestCellPx).toInt().coerceIn(0, Columns - 1)
++                                val row = (down.y / latestRowPx).toInt()
+                                 val index = row * Columns + column
+                                 val spec = order.getOrNull(index) ?: return@detectDragGesturesAfterLongPress
+                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+@@ -142,17 +145,21 @@ fun OneUiTogglesEditor(viewModel: QuickSettingsContainerViewModel, modifier: Mod
+                                 if (dragged != null) commit(order)
+                                 dragged = null
+                             },
+-                            onDragCancel = { dragged = null },
++                            onDragCancel = {
++                                dragged = null
++                                order = latestLoose
++                            },
+                         ) { change, amount ->
+                             val spec = dragged ?: return@detectDragGesturesAfterLongPress
++                            if (order.isEmpty()) return@detectDragGesturesAfterLongPress
+                             change.consume()
+                             dragOffset += amount
+-                            val center = dragOffset + Offset(cellPx / 2, rowPx / 2)
+-                            val column = (center.x / cellPx).toInt().coerceIn(0, Columns - 1)
+-                            val row = (center.y / rowPx).toInt().coerceAtLeast(0)
++                            val center = dragOffset + Offset(latestCellPx / 2, latestRowPx / 2)
++                            val column = (center.x / latestCellPx).toInt().coerceIn(0, Columns - 1)
++                            val row = (center.y / latestRowPx).toInt().coerceAtLeast(0)
+                             val to = (row * Columns + column).coerceIn(0, order.lastIndex)
+                             val from = order.indexOf(spec)
+-                            if (to != from) {
++                            if (from >= 0 && to != from) {
+                                 order = order.toMutableList().apply { add(to, removeAt(from)) }
+                             }
+                         }
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/ui/composable/PenguinGridContent.kt b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/PenguinGridContent.kt
+index 7666d6051f93..bfcedbfee1ba 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/ui/composable/PenguinGridContent.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/PenguinGridContent.kt
+@@ -694,6 +694,11 @@ private fun ExpandedSheet(
+         sliderSheet = PenguinSliderSheet.None
+         tilePanel = PenguinTilePanelExpansion.spec
+     }
++    LaunchedEffect(showingMedia, mediaShown) {
++        if (showingMedia && !mediaShown && PenguinMediaExpansion.expanded) {
++            PenguinMediaExpansion.expanded = false
++        }
++    }
+ 
+     Box(Modifier.fillMaxWidth()) {
+         Box(
+@@ -1134,12 +1139,17 @@ private const val EdgeFadeEnd = 0.2f
+ @Composable
+ private fun Modifier.animateHeightUnclipped(): Modifier {
+     val height = remember { arrayOfNulls<Animatable<Int, AnimationVector1D>>(1) }
++    val lastTarget = remember { intArrayOf(-1) }
+     val scope = rememberCoroutineScope()
+     return layout { measurable, constraints ->
+         val placeable = measurable.measure(constraints)
+         val target = placeable.height
+-        val anim = height[0] ?: Animatable(target, Int.VectorConverter).also { height[0] = it }
+-        if (anim.targetValue != target) {
++        val anim = height[0] ?: Animatable(target, Int.VectorConverter).also {
++            height[0] = it
++            lastTarget[0] = target
++        }
++        if (lastTarget[0] != target) {
++            lastTarget[0] = target
+             scope.launch {
+                 anim.animateTo(
+                     target,
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/ui/composable/PenguinGridEditor.kt b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/PenguinGridEditor.kt
+index 66c46e7dfef3..7572f8b9b3d8 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/ui/composable/PenguinGridEditor.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/PenguinGridEditor.kt
+@@ -284,7 +284,7 @@ private fun ContentScope.PenguinGridEditorContent(
+             }
+         }
+         val cleaned = merged.filterIndexed { index, page -> index == 0 || page.isNotEmpty() }
+-        optimistic = next.map(PenguinGrid::compact)
++        optimistic = PenguinGrid.paginate(next.map(PenguinGrid::compact), flavor.maxRows)
+         Settings.Secure.putString(resolver, flavor.setting, PenguinGrid.serialize(cleaned))
+     }
+ 
+@@ -386,15 +386,12 @@ private fun ContentScope.PenguinGridEditorContent(
+                         added = label
+                         return@AddControlSheet
+                     }
++                    if (pages.isEmpty()) return@AddControlSheet
+                     val index = pagerState.currentPage.coerceIn(0, pages.lastIndex)
+                     val next = pages.map { it.toMutableList() }
+                     next[index] += PenguinGrid.firstFree(next[index], spec, 1, 1)
+-                    Settings.Secure.putString(
+-                        resolver,
+-                        flavor.setting,
+-                        PenguinGrid.serialize(expand(next)),
+-                    )
+                     if (spec !in model.loose) editViewModel.addTile(spec)
++                    commit(next)
+                     adding = false
+                     added = label
+                 },
+@@ -444,12 +441,22 @@ private fun ContentScope.PenguinGridEditorContent(
+                     val original = sized?.let { target -> page.firstOrNull { it.spec == target.spec } }
+                     if (activeDrag == null && sized != null && original != null) {
+                         PenguinGrid.place(page, original, original.x, original.y, sized.w, sized.h)
++                            .let { placed ->
++                                if (flavor == PenguinGrid.Flavor.ControlCentre) {
++                                    PenguinGrid.paginate(listOf(placed), maxRows).first()
++                                } else {
++                                    placed
++                                }
++                            }
+                     } else if (activeDrag == null) {
+                         page
+                     } else {
+                         val without =
+-                            if (index == activeDrag.fromPage) page.filter { it != activeDrag.item }
+-                            else page
++                            if (index == activeDrag.fromPage) {
++                                page.filter { it.spec != activeDrag.item.spec }
++                            } else {
++                                page
++                            }
+                         val settled = activeDrag.settled
+                         if (index == targetPage && !overToggles && settled?.first == index) {
+                             dropOnto(without, activeDrag.item, settled.second, settled.third)
+@@ -604,7 +611,9 @@ private fun ContentScope.PenguinGridEditorContent(
+                                         IntOffset(letGo.x.roundToInt(), letGo.y.roundToInt())
+                                     val next = currentPages.map { it.toMutableList() }.toMutableList()
+                                     while (next.size <= target) next.add(mutableListOf())
+-                                    next[held.fromPage].remove(held.item)
++                                    if (held.fromPage in next.indices) {
++                                        next[held.fromPage].removeAll { it.spec == held.item.spec }
++                                    }
+                                     val toggles =
+                                         next[target].firstOrNull {
+                                             it.spec == PenguinGrid.ONEUI_TOGGLES_SPEC
+@@ -666,8 +675,9 @@ private fun ContentScope.PenguinGridEditorContent(
+                                 },
+                             dropFrom = dropFrom,
+                             onRemove = { item ->
++                                dropFrom.remove(item.spec)
+                                 val next = pages.map { it.toMutableList() }
+-                                next.getOrNull(index)?.remove(item)
++                                next.getOrNull(index)?.removeAll { it.spec == item.spec }
+                                 commit(next)
+                                 if (!PenguinGrid.isModule(item.spec) && !oneUi) {
+                                     editViewModel.removeTile(item.spec)
+@@ -678,6 +688,7 @@ private fun ContentScope.PenguinGridEditorContent(
+                             },
+                             onResize = { spec, w, h ->
+                                 resizing = null
++                                dropFrom.remove(spec)
+                                 val latest = currentPages
+                                 val item = latest.getOrNull(index)?.firstOrNull { it.spec == spec }
+                                 if (item != null && (item.w != w || item.h != h)) {
+@@ -685,8 +696,9 @@ private fun ContentScope.PenguinGridEditorContent(
+                                     next[index] =
+                                         PenguinGrid.place(next[index], item, item.x, item.y, w, h)
+                                             .toMutableList()
+-                                    commit(next)
++                                    // Update largeTiles before commit so resolve() won't snap back for a frame.
+                                     if (!PenguinGrid.isModule(spec)) resizeTile(spec, w > 1)
++                                    commit(next)
+                                 }
+                             },
+                         ) { item, height ->
+@@ -875,13 +887,27 @@ private class CellMetrics(
+             page.any {
+                 val origin = origin(it)
+                 val size = size(it.w, it.h)
+-                val grip =
+-                    when (gripFor(it, flavor)) {
+-                        Grip.Side -> origin + Offset(size.width, size.height / 2)
+-                        Grip.Bottom -> origin + Offset(size.width / 2, size.height)
+-                        else -> origin + Offset(size.width, size.height)
++                val badgeCenter = origin
++                val grip = gripFor(it, flavor)
++                val inGrip =
++                    when (grip) {
++                        null -> false
++                        Grip.Side -> {
++                            val center = origin + Offset(size.width + badge * 0.54f, size.height / 2)
++                            kotlin.math.abs(position.x - center.x) <= badge * 0.7f &&
++                                kotlin.math.abs(position.y - center.y) <= badge * 1.0f
++                        }
++                        Grip.Bottom -> {
++                            val center = origin + Offset(size.width / 2, size.height + badge * 0.54f)
++                            kotlin.math.abs(position.x - center.x) <= badge * 1.2f &&
++                                kotlin.math.abs(position.y - center.y) <= badge * 0.7f
++                        }
++                        Grip.Corner -> {
++                            val center = origin + Offset(size.width + badge * 0.23f, size.height + badge * 0.23f)
++                            (position - center).getDistance() <= badge * 1.05f
++                        }
+                     }
+-                (position - origin).getDistance() < badge || (position - grip).getDistance() < badge
++                (position - badgeCenter).getDistance() < badge || inGrip
+             }
+         if (onControl) return null
+         return page.firstOrNull {
+@@ -1136,20 +1162,24 @@ private fun ResizeHandle(
+                     var start = current
+                     var from = Offset.Zero
+                     var target = start.w to start.h
+-                    val m = currentMetrics
+-                    val smallest = sizes.fold(Size(Float.MAX_VALUE, Float.MAX_VALUE)) { acc, (w, h) ->
+-                        val size = m.size(w, h)
+-                        Size(minOf(acc.width, size.width), minOf(acc.height, size.height))
+-                    }
+-                    val largest = sizes.fold(Size.Zero) { acc, (w, h) ->
+-                        val size = m.size(w, h)
+-                        Size(maxOf(acc.width, size.width), maxOf(acc.height, size.height))
+-                    }
++                    var smallest = Size.Zero
++                    var largest = Size.Zero
+                     detectDragGestures(
+                         onDragStart = { position ->
+                             start = current
+                             from = coordinates?.localToRoot(position) ?: position
+                             target = start.w to start.h
++                            val m = currentMetrics
++                            smallest =
++                                sizes.fold(Size(Float.MAX_VALUE, Float.MAX_VALUE)) { acc, (w, h) ->
++                                    val size = m.size(w, h)
++                                    Size(minOf(acc.width, size.width), minOf(acc.height, size.height))
++                                }
++                            largest =
++                                sizes.fold(Size.Zero) { acc, (w, h) ->
++                                    val size = m.size(w, h)
++                                    Size(maxOf(acc.width, size.width), maxOf(acc.height, size.height))
++                                }
+                         },
+                         onDragEnd = {
+                             currentOnLive(null)
+@@ -1161,6 +1191,7 @@ private fun ResizeHandle(
+                         },
+                     ) { change, _ ->
+                         change.consume()
++                        val m = currentMetrics
+                         val now = coordinates?.localToRoot(change.position) ?: return@detectDragGestures
+                         val total = now - from
+                         val base = m.size(start.w, start.h)

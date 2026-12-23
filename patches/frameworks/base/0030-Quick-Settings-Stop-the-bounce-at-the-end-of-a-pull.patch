@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <130100626+fuzailmansuri@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH 030/140] Quick Settings: Stop the bounce at the end of a pull
+
+---
+ .../systemui/qs/ui/composable/QuickSettingsScene.kt        | 6 +++++-
+ .../android/systemui/shade/ui/composable/OverlayShade.kt   | 7 ++++++-
+ 2 files changed, 11 insertions(+), 2 deletions(-)
+
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsScene.kt b/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsScene.kt
+index 411d9a79b6fa..8465247fc9b9 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsScene.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsScene.kt
+@@ -416,10 +416,14 @@ private fun ContentScope.QuickSettingsContent(
+         // ############# Media ###############
+         val mediaInRow = viewModel.qsContainerViewModel.showMediaInRow
+ 
++        // Styled panels stop where they land instead of stretching and springing back.
++        val overscrolls = LocalQsPanels.current == null || LocalQsPanelStyle.current.stockLayout
+         Column(
+             horizontalAlignment = Alignment.CenterHorizontally,
+             modifier =
+-                Modifier.fillMaxSize().overscroll(verticalOverscrollEffect).padding(navBarInsets),
++                Modifier.fillMaxSize()
++                    .thenIf(overscrolls) { Modifier.overscroll(verticalOverscrollEffect) }
++                    .padding(navBarInsets),
+         ) {
+             Box(modifier = Modifier.fillMaxSize().weight(1f)) {
+                 Column(
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/OverlayShade.kt b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/OverlayShade.kt
+index d6a576279b2f..a9d81b73cbdb 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/OverlayShade.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/OverlayShade.kt
+@@ -53,6 +53,8 @@ import com.android.mechanics.behavior.VerticalExpandContainerSpec
+ import com.android.mechanics.behavior.verticalExpandContainerBackground
+ import com.android.mechanics.compose.modifier.motionDriver
+ import com.android.systemui.qs.ui.composable.TileRevealFlag
++import com.android.systemui.penguin.LocalQsPanels
++import com.android.systemui.qs.shared.style.LocalQsPanelStyle
+ import com.android.systemui.res.R
+ import com.android.systemui.scene.ui.composable.LocalSceneContainerPreloadedResources
+ import com.android.systemui.shade.ui.ShadeColors.shadePanel
+@@ -87,6 +89,9 @@ fun ContentScope.OverlayShade(
+             else -> Alignment.TopStart
+         }
+ 
++    // Styled Quick Settings panels stop where they land: pulling past the end neither stretches
++    // them nor springs them back. LocalQsPanels is only provided inside Quick Settings.
++    val overscrolls = LocalQsPanels.current == null || LocalQsPanelStyle.current.stockLayout
+     Box(modifier) {
+         OverlayScrim(showBackgroundColor = enableTransparency, onClicked = onScrimClicked)
+ 
+@@ -100,7 +105,7 @@ fun ContentScope.OverlayShade(
+                 enableTransparency = enableTransparency,
+                 spec = panelSpec,
+                 modifier =
+-                    Modifier.overscroll(verticalOverscrollEffect)
++                    Modifier.thenIf(overscrolls) { Modifier.overscroll(verticalOverscrollEffect) }
+                         .element(panelElement)
+                         .thenIf(TileRevealFlag.isEnabled) {
+                             Modifier.motionDriver(

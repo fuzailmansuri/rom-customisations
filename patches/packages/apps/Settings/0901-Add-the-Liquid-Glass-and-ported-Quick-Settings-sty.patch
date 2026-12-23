@@ -1,0 +1,569 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Saikiran <bjsaikiran@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add the Liquid Glass and ported Quick Settings styles
+
+Penguin, Harmony, MyUI, OneUI, ColorOS and Lunaris layouts from PenguinOS, with tiles that can be resized, options for each style and the settings page to choose them.
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: redducc <sushmit718@gmail.com>
+Co-authored-by: Ghosuto <clash.raja10@gmail.com>
+Co-authored-by: grepfox <grepfox@tutamail.com>
+Co-authored-by: TwistedVision518 <pranavpraveen0@gmail.com>
+Co-authored-by: Joey <joey@evolution-x.org>
+Source: https://github.com/Project-PenguinOS/penguin_packages_apps_PenguinSystemUI/tree/celerity
+Source: https://github.com/Project-PenguinOS/penguin_packages_apps_PenguinLaboratory/tree/celerity
+Source: https://github.com/Project-PenguinOS/frameworks_base/tree/celerity
+---
+
+diff --git a/res/drawable/liquid_glass_flow_preview.xml b/res/drawable/liquid_glass_flow_preview.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..d700986813954bb72d4fe42ff2db6d3b6e20f8a4
+--- /dev/null
++++ b/res/drawable/liquid_glass_flow_preview.xml
+@@ -0,0 +1,87 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: The LineageOS Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="412dp"
++    android:height="236dp"
++    android:viewportWidth="412"
++    android:viewportHeight="236">
++    <path
++        android:fillColor="?android:attr/textColorSecondary"
++        android:fillAlpha="0.24"
++        android:pathData="M54,20h134a14,14 0 0 1 14,14v4a14,14 0 0 1 -14,14h-134a14,14 0 0 1 -14,-14v-4a14,14 0 0 1 14,-14z" />
++    <path
++        android:fillColor="?android:attr/colorPrimary"
++        android:pathData="M54,20h82a14,14 0 0 1 14,14v4a14,14 0 0 1 -14,14h-82a14,14 0 0 1 -14,-14v-4a14,14 0 0 1 14,-14z" />
++    <path
++        android:fillColor="?android:attr/textColorSecondary"
++        android:fillAlpha="0.24"
++        android:pathData="M224,20h134a14,14 0 0 1 14,14v4a14,14 0 0 1 -14,14h-134a14,14 0 0 1 -14,-14v-4a14,14 0 0 1 14,-14z" />
++    <path
++        android:fillColor="?android:attr/colorPrimary"
++        android:pathData="M224,20h42a14,14 0 0 1 14,14v4a14,14 0 0 1 -14,14h-42a14,14 0 0 1 -14,-14v-4a14,14 0 0 1 14,-14z" />
++    <path
++        android:fillColor="?android:attr/colorPrimary"
++        android:pathData="M58,60h126a18,18 0 0 1 18,18v44a18,18 0 0 1 -18,18h-126a18,18 0 0 1 -18,-18v-44a18,18 0 0 1 18,-18z" />
++    <path
++        android:fillColor="?android:attr/colorBackground"
++        android:pathData="M63,72h0a9,9 0 0 1 9,9v0a9,9 0 0 1 -9,9h-0a9,9 0 0 1 -9,-9v-0a9,9 0 0 1 9,-9z" />
++    <path
++        android:fillColor="?android:attr/colorBackground"
++        android:fillAlpha="0.5"
++        android:pathData="M173,72h8a9,9 0 0 1 9,9v0a9,9 0 0 1 -9,9h-8a9,9 0 0 1 -9,-9v-0a9,9 0 0 1 9,-9z" />
++    <path
++        android:fillColor="?android:attr/colorBackground"
++        android:pathData="M58,106h62a4,4 0 0 1 4,4v0a4,4 0 0 1 -4,4h-62a4,4 0 0 1 -4,-4v-0a4,4 0 0 1 4,-4z" />
++    <path
++        android:fillColor="?android:attr/colorBackground"
++        android:fillAlpha="0.7"
++        android:pathData="M57,120h32a3,3 0 0 1 3,3v0a3,3 0 0 1 -3,3h-32a3,3 0 0 1 -3,-3v-0a3,3 0 0 1 3,-3z" />
++    <path
++        android:fillColor="?android:attr/textColorSecondary"
++        android:fillAlpha="0.24"
++        android:pathData="M248,60h1a38,38 0 0 1 38,38v4a38,38 0 0 1 -38,38h-1a38,38 0 0 1 -38,-38v-4a38,38 0 0 1 38,-38z" />
++    <path
++        android:fillColor="?android:attr/textColorSecondary"
++        android:pathData="M248,91h0a9,9 0 0 1 9,9v0a9,9 0 0 1 -9,9h-0a9,9 0 0 1 -9,-9v-0a9,9 0 0 1 9,-9z" />
++    <path
++        android:fillColor="?android:attr/textColorSecondary"
++        android:fillAlpha="0.24"
++        android:pathData="M333,60h1a38,38 0 0 1 38,38v4a38,38 0 0 1 -38,38h-1a38,38 0 0 1 -38,-38v-4a38,38 0 0 1 38,-38z" />
++    <path
++        android:fillColor="?android:attr/textColorSecondary"
++        android:pathData="M333,91h0a9,9 0 0 1 9,9v0a9,9 0 0 1 -9,9h-0a9,9 0 0 1 -9,-9v-0a9,9 0 0 1 9,-9z" />
++    <path
++        android:fillColor="?android:attr/textColorSecondary"
++        android:fillAlpha="0.24"
++        android:pathData="M78,148h1a38,38 0 0 1 38,38v4a38,38 0 0 1 -38,38h-1a38,38 0 0 1 -38,-38v-4a38,38 0 0 1 38,-38z" />
++    <path
++        android:fillColor="?android:attr/textColorSecondary"
++        android:pathData="M78,179h0a9,9 0 0 1 9,9v0a9,9 0 0 1 -9,9h-0a9,9 0 0 1 -9,-9v-0a9,9 0 0 1 9,-9z" />
++    <path
++        android:fillColor="?android:attr/colorPrimary"
++        android:pathData="M143,148h126a18,18 0 0 1 18,18v44a18,18 0 0 1 -18,18h-126a18,18 0 0 1 -18,-18v-44a18,18 0 0 1 18,-18z" />
++    <path
++        android:fillColor="?android:attr/colorBackground"
++        android:pathData="M148,160h0a9,9 0 0 1 9,9v0a9,9 0 0 1 -9,9h-0a9,9 0 0 1 -9,-9v-0a9,9 0 0 1 9,-9z" />
++    <path
++        android:fillColor="?android:attr/colorBackground"
++        android:fillAlpha="0.5"
++        android:pathData="M258,160h8a9,9 0 0 1 9,9v0a9,9 0 0 1 -9,9h-8a9,9 0 0 1 -9,-9v-0a9,9 0 0 1 9,-9z" />
++    <path
++        android:fillColor="?android:attr/colorBackground"
++        android:pathData="M143,194h62a4,4 0 0 1 4,4v0a4,4 0 0 1 -4,4h-62a4,4 0 0 1 -4,-4v-0a4,4 0 0 1 4,-4z" />
++    <path
++        android:fillColor="?android:attr/colorBackground"
++        android:fillAlpha="0.7"
++        android:pathData="M142,208h32a3,3 0 0 1 3,3v0a3,3 0 0 1 -3,3h-32a3,3 0 0 1 -3,-3v-0a3,3 0 0 1 3,-3z" />
++    <path
++        android:fillColor="?android:attr/textColorSecondary"
++        android:fillAlpha="0.24"
++        android:pathData="M333,148h1a38,38 0 0 1 38,38v4a38,38 0 0 1 -38,38h-1a38,38 0 0 1 -38,-38v-4a38,38 0 0 1 38,-38z" />
++    <path
++        android:fillColor="?android:attr/textColorSecondary"
++        android:pathData="M333,179h0a9,9 0 0 1 9,9v0a9,9 0 0 1 -9,9h-0a9,9 0 0 1 -9,-9v-0a9,9 0 0 1 9,-9z" />
++</vector>
+diff --git a/res/values/liquid_glass_arrays.xml b/res/values/liquid_glass_arrays.xml
+index 9b6f2761d8026389bfab7ea842d30dc90c648220..741124362b53bcaf1a96e249792d0da57a27977c 100644
+--- a/res/values/liquid_glass_arrays.xml
++++ b/res/values/liquid_glass_arrays.xml
+@@ -17,6 +17,7 @@
+ 
+     <string-array name="qs_panel_style_values" translatable="false">
+         <item>6</item>
++        <item>9</item>
+         <item>5</item>
+         <item>1</item>
+         <item>2</item>
+@@ -24,6 +25,8 @@
+         <item>4</item>
+         <item>7</item>
+         <item>8</item>
++        <item>10</item>
++        <item>11</item>
+     </string-array>
+ 
+     <!-- ChromeFinish and ChromeCorners in SystemUI, in order. -->
+@@ -52,4 +55,47 @@
+         <item>1</item>
+         <item>2</item>
+     </string-array>
++
++    <!-- Options stored as the index of the entry. QsAccent in SystemUI, in order. in SystemUI, in order. -->
++    <string-array name="qs_chrome_accent_entries" translatable="false">
++        <item>@string/qs_chrome_accent_wallpaper</item>
++        <item>@string/qs_chrome_accent_blue</item>
++        <item>@string/qs_chrome_accent_green</item>
++        <item>@string/qs_chrome_accent_orange</item>
++        <item>@string/qs_chrome_accent_pink</item>
++        <item>@string/qs_chrome_accent_purple</item>
++    </string-array>
++
++    <string-array name="qs_style_columns" translatable="false">
++        <item>3</item>
++        <item>4</item>
++        <item>5</item>
++    </string-array>
++
++    <string-array name="qs_style_rows" translatable="false">
++        <item>1</item>
++        <item>2</item>
++        <item>3</item>
++        <item>4</item>
++        <item>5</item>
++    </string-array>
++
++    <string-array name="qs_chrome_gap_entries" translatable="false">
++        <item>@string/qs_chrome_gap_tight</item>
++        <item>@string/qs_chrome_gap_normal</item>
++        <item>@string/qs_chrome_gap_wide</item>
++    </string-array>
++
++    <string-array name="qs_style_columns_harmony" translatable="false">
++        <item>3</item>
++        <item>4</item>
++        <item>5</item>
++        <item>6</item>
++    </string-array>
++
++    <string-array name="qs_style_icon_entries" translatable="false">
++        <item>@string/qs_style_icon_small</item>
++        <item>@string/qs_style_icon_normal</item>
++        <item>@string/qs_style_icon_large</item>
++    </string-array>
+ </resources>
+diff --git a/res/values/liquid_glass_strings.xml b/res/values/liquid_glass_strings.xml
+index dca06902899cff13519256646cc0814542fa70f2..21af404658e1cbe447583e2cfb94d8e7dd466304 100644
+--- a/res/values/liquid_glass_strings.xml
++++ b/res/values/liquid_glass_strings.xml
+@@ -8,6 +8,8 @@
+     <string name="liquid_glass_summary">Frosted glass surfaces, split Quick Settings tiles, and rim lighting</string>
+ 
+     <string name="liquid_glass_qs_category_title">Quick Settings</string>
++    <string name="qs_style_options_title">This layout</string>
++    <string name="qs_glass_category_title">Quick Settings glass</string>
+     <string name="qs_panel_style_title">Quick Settings layout</string>
+     <string name="qs_panel_style_stock">Stock (AOSP)</string>
+     <string name="qs_panel_style_coloros">ColorOS (split glass tiles)</string>
+@@ -26,10 +28,37 @@
+     <string name="qs_chrome_corners_round">Round</string>
+     <string name="qs_chrome_corners_squircle">Squircle</string>
+     <string name="qs_chrome_corners_square">Square</string>
++    <string name="qs_chrome_accent_title">Tile colour</string>
++    <string name="qs_style_accent_own">The style\'s own</string>
++    <string name="qs_chrome_accent_wallpaper">From wallpaper</string>
++    <string name="qs_chrome_accent_blue">Blue</string>
++    <string name="qs_chrome_accent_green">Green</string>
++    <string name="qs_chrome_accent_orange">Orange</string>
++    <string name="qs_chrome_accent_pink">Pink</string>
++    <string name="qs_chrome_accent_purple">Purple</string>
++    <string name="qs_chrome_accent_unused">Used by the Tint and Material finishes</string>
++    <string name="qs_chrome_columns_title">Tile columns</string>
++    <string name="qs_chrome_rows_title">Tile rows per page</string>
++    <string name="qs_chrome_gap_title">Tile spacing</string>
++    <string name="qs_chrome_gap_tight">Tight</string>
++    <string name="qs_chrome_gap_normal">Normal</string>
++    <string name="qs_chrome_gap_wide">Wide</string>
++    <string name="qs_chrome_names_title">Names under small tiles</string>
++    <string name="qs_chrome_media_title">Media card</string>
++    <string name="qs_chrome_sliders_title">Brightness and volume sliders</string>
++    <string name="qs_chrome_sliders_summary">Turning this off also hides brightness from the panel</string>
++    <string name="qs_style_icon_title">Icon size</string>
++    <string name="qs_style_icon_small">Small</string>
++    <string name="qs_style_icon_normal">Normal</string>
++    <string name="qs_style_icon_large">Large</string>
++    <string name="qs_style_cards_title">Connection cards</string>
++    <string name="qs_style_cards_summary">Turn off to keep Wi-Fi, Bluetooth and the like as tiles that you can resize</string>
++    <string name="qs_style_resize_title">Tile sizes and order</string>
++    <string name="qs_style_resize_summary">Tap the pencil in Quick Settings, then drag or tap a tile\'s corner to resize it</string>
+     <string name="liquid_glass_dual_tone_title">Dual-tone tiles</string>
+     <string name="liquid_glass_dual_tone_summary">Use distinct contrast between active and inactive glass tiles</string>
+-    <string name="liquid_glass_shade_title">Glass shade background</string>
+-    <string name="liquid_glass_shade_summary">Apply frosted glass styling to the pull-down shade</string>
++    <string name="liquid_glass_shade_title">Glass in Quick Settings</string>
++    <string name="liquid_glass_shade_summary">For the tiles, sliders and the shade behind them</string>
+     <string name="liquid_glass_qs_blur_title">Tile blur strength</string>
+     <string name="liquid_glass_qs_tint_title">Tile tint opacity</string>
+     <string name="liquid_glass_qs_frost_title">Frost intensity</string>
+@@ -41,18 +70,16 @@
+     <string name="liquid_glass_notif_tint_title">Notification tint opacity</string>
+ 
+     <string name="liquid_glass_system_category_title">System Surfaces</string>
+-    <string name="liquid_glass_clock_title">Glass lock screen clock</string>
+-    <string name="liquid_glass_clock_summary">Render the lock screen clock with translucent glass depth</string>
+     <string name="liquid_glass_folders_title">Glass folders</string>
+-    <string name="liquid_glass_folders_summary">Apply liquid glass behind home screen folders</string>
+-    <string name="liquid_glass_search_title">Glass search pill</string>
+-    <string name="liquid_glass_search_summary">Apply liquid glass behind the search bar</string>
+-    <string name="liquid_glass_tab_bars_title">Glass tab bars</string>
+-    <string name="liquid_glass_tab_bars_summary">Apply floating glass styling to supported app tab bars</string>
++    <string name="liquid_glass_folders_summary">Shows the blurred wallpaper behind home screen folders</string>
++    <string name="liquid_glass_search_title">Glass search bar</string>
++    <string name="liquid_glass_search_summary">Shows the blurred wallpaper behind the home screen search bar</string>
++    <string name="liquid_glass_tab_bars_title">Glass tab bar in Phone</string>
++    <string name="liquid_glass_tab_bars_summary">Lists scroll under the floating bar. Reopen Phone to see it</string>
+ 
+-    <string name="liquid_glass_rim_category_title">Rim Lighting</string>
+-    <string name="liquid_glass_tint_override_title">Custom tint override</string>
+-    <string name="liquid_glass_tint_override_summary">Override default material tints across glass surfaces</string>
++    <string name="liquid_glass_rim_category_title">Pop-ups</string>
++    <string name="liquid_glass_tint_override_title">Tint pop-ups</string>
++    <string name="liquid_glass_tint_override_summary">Adds your wallpaper’s color to dialogs and toasts</string>
+     <string name="liquid_glass_rim_angle_title">Light angle (degrees)</string>
+-    <string name="liquid_glass_rim_intensity_title">Rim intensity</string>
++    <string name="liquid_glass_rim_intensity_title">Edge light strength</string>
+ </resources>
+diff --git a/res/xml/liquid_glass_settings.xml b/res/xml/liquid_glass_settings.xml
+index 5caddc1de0f26f0191bd2603b4dda4a05aed487e..01c6a6abd844f1c9658fd242294718df20989143 100644
+--- a/res/xml/liquid_glass_settings.xml
++++ b/res/xml/liquid_glass_settings.xml
+@@ -5,6 +5,7 @@
+ -->
+ <PreferenceScreen
+     xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:app="http://schemas.android.com/apk/res-auto"
+     android:key="liquid_glass_settings"
+     android:title="@string/liquid_glass_title">
+ 
+@@ -25,6 +26,13 @@
+             android:entryValues="@array/qs_panel_style_values"
+             android:defaultValue="6" />
+ 
++    </PreferenceCategory>
++
++    <!-- LiquidGlassSettings fills this with the options of the chosen layout. -->
++    <PreferenceCategory
++        android:key="qs_style_options_category"
++        android:title="@string/qs_style_options_title">
++
+         <com.android.settings.display.glass.SecureSettingListPreference
+             android:key="qs_chrome_finish"
+             android:title="@string/qs_chrome_finish_title"
+@@ -41,6 +49,12 @@
+             android:entryValues="@array/qs_chrome_corners_values"
+             android:defaultValue="0" />
+ 
++    </PreferenceCategory>
++
++    <PreferenceCategory
++        android:key="qs_glass_category"
++        android:title="@string/qs_glass_category_title">
++
+         <com.android.settings.display.glass.SecureSettingSwitchPreference
+             android:key="penguin_liquid_glass_dual_tone"
+             android:title="@string/liquid_glass_dual_tone_title"
+@@ -58,7 +72,7 @@
+         <com.android.settings.display.glass.SecureSettingSeekBarPreference
+             android:key="penguin_liquid_glass_qs_blur"
+             android:title="@string/liquid_glass_qs_blur_title"
+-            android:min="0"
++            app:min="0"
+             android:max="100"
+             android:defaultValue="55"
+             android:dependency="penguin_liquid_glass" />
+@@ -66,7 +80,7 @@
+         <com.android.settings.display.glass.SecureSettingSeekBarPreference
+             android:key="penguin_liquid_glass_qs_tint"
+             android:title="@string/liquid_glass_qs_tint_title"
+-            android:min="0"
++            app:min="0"
+             android:max="100"
+             android:defaultValue="35"
+             android:dependency="penguin_liquid_glass" />
+@@ -74,7 +88,7 @@
+         <com.android.settings.display.glass.SecureSettingSeekBarPreference
+             android:key="penguin_liquid_glass_qs_frost"
+             android:title="@string/liquid_glass_qs_frost_title"
+-            android:min="0"
++            app:min="0"
+             android:max="100"
+             android:defaultValue="40"
+             android:dependency="penguin_liquid_glass" />
+@@ -82,7 +96,7 @@
+         <com.android.settings.display.glass.SecureSettingSeekBarPreference
+             android:key="penguin_liquid_glass_qs_highlight"
+             android:title="@string/liquid_glass_qs_highlight_title"
+-            android:min="0"
++            app:min="0"
+             android:max="100"
+             android:defaultValue="50"
+             android:dependency="penguin_liquid_glass" />
+@@ -90,7 +104,7 @@
+         <com.android.settings.display.glass.SecureSettingSeekBarPreference
+             android:key="penguin_liquid_glass_qs_dim"
+             android:title="@string/liquid_glass_qs_dim_title"
+-            android:min="0"
++            app:min="0"
+             android:max="100"
+             android:defaultValue="20"
+             android:dependency="penguin_liquid_glass" />
+@@ -104,7 +118,7 @@
+         <com.android.settings.display.glass.SecureSettingSeekBarPreference
+             android:key="penguin_liquid_glass_notif_blur"
+             android:title="@string/liquid_glass_notif_blur_title"
+-            android:min="0"
++            app:min="0"
+             android:max="100"
+             android:defaultValue="50"
+             android:dependency="penguin_liquid_glass" />
+@@ -112,7 +126,7 @@
+         <com.android.settings.display.glass.SecureSettingSeekBarPreference
+             android:key="penguin_liquid_glass_notif_tint"
+             android:title="@string/liquid_glass_notif_tint_title"
+-            android:min="0"
++            app:min="0"
+             android:max="100"
+             android:defaultValue="30"
+             android:dependency="penguin_liquid_glass" />
+@@ -123,13 +137,6 @@
+         android:key="liquid_glass_system_category"
+         android:title="@string/liquid_glass_system_category_title">
+ 
+-        <com.android.settings.display.glass.SecureSettingSwitchPreference
+-            android:key="lock_screen_clock_glass"
+-            android:title="@string/liquid_glass_clock_title"
+-            android:summary="@string/liquid_glass_clock_summary"
+-            android:defaultValue="false"
+-            android:dependency="penguin_liquid_glass" />
+-
+         <com.android.settings.display.glass.SecureSettingSwitchPreference
+             android:key="penguin_liquid_glass_folders"
+             android:title="@string/liquid_glass_folders_title"
+@@ -167,7 +174,7 @@
+         <com.android.settings.display.glass.SecureSettingSeekBarPreference
+             android:key="ax_blur_rim_light_angle"
+             android:title="@string/liquid_glass_rim_angle_title"
+-            android:min="0"
++            app:min="0"
+             android:max="360"
+             android:defaultValue="135"
+             android:dependency="penguin_liquid_glass" />
+@@ -175,7 +182,7 @@
+         <com.android.settings.display.glass.SecureSettingSeekBarPreference
+             android:key="ax_blur_rim_light_intensity"
+             android:title="@string/liquid_glass_rim_intensity_title"
+-            android:min="0"
++            app:min="0"
+             android:max="100"
+             android:defaultValue="65"
+             android:dependency="penguin_liquid_glass" />
+diff --git a/src/com/android/settings/display/glass/LiquidGlassSettings.java b/src/com/android/settings/display/glass/LiquidGlassSettings.java
+index 2ce443344dc0c2620a7cbd6b42b71437f2a383f6..0a38cde7a11575a23d8428b6d659fa9919e75d71 100644
+--- a/src/com/android/settings/display/glass/LiquidGlassSettings.java
++++ b/src/com/android/settings/display/glass/LiquidGlassSettings.java
+@@ -5,17 +5,146 @@
+ 
+ package com.android.settings.display.glass;
+ 
++import android.content.ContentResolver;
++import android.os.Bundle;
++import android.provider.Settings;
++import android.widget.Toast;
++
++import androidx.preference.ListPreference;
++import androidx.preference.Preference;
++import androidx.preference.PreferenceCategory;
++
+ import android.app.settings.SettingsEnums;
+ 
+ import com.android.settings.R;
+ import com.android.settings.dashboard.DashboardFragment;
+ import com.android.settings.search.BaseSearchIndexProvider;
+ import com.android.settingslib.search.SearchIndexable;
++import com.android.settingslib.widget.IllustrationPreference;
++
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Set;
+ 
+ @SearchIndexable
+ public class LiquidGlassSettings extends DashboardFragment {
+     private static final String TAG = "LiquidGlassSettings";
+ 
++
++    /** The preferences added for the chosen layout. */
++    private final List<Preference> mStyleOptions = new ArrayList<>();
++
++        switch (style) {
++            case "5" -> { // ColorOs
++                addGrid("qs_coloros_", R.array.qs_style_columns, 4, 3);
++                addSwitch("qs_coloros_names", R.string.qs_chrome_names_title, 0, true);
++                addCards("qs_coloros_");
++                addColour("qs_coloros_", false);
++            }
++            case "2" -> { // MyUi
++                addGrid("qs_myui_", R.array.qs_style_columns, 4, 3);
++                addSwitch("qs_myui_names", R.string.qs_chrome_names_title, 0, true);
++                addCards("qs_myui_");
++                addMedia("qs_myui_");
++                addColour("qs_myui_", false);
++            }
++            case "3" -> { // Harmony
++                addGrid("qs_harmony_", R.array.qs_style_columns_harmony, 5, 1);
++                addSwitch("qs_harmony_names", R.string.qs_chrome_names_title, 0, false);
++                addCards("qs_harmony_");
++                addMedia("qs_harmony_");
++                addColour("qs_harmony_", false);
++            }
++            case "4" -> { // OneUi
++                addNumber("qs_oneui_columns", R.string.qs_chrome_columns_title,
++                        R.array.qs_style_columns, 4);
++                addIconSize("qs_oneui_");
++                addColour("qs_oneui_", false);
++            }
++            case "7" -> { // Lunaris
++                addGrid("qs_lunaris_", R.array.qs_style_columns, 4, 4);
++                addSwitch("qs_lunaris_names", R.string.qs_chrome_names_title, 0, false);
++                addCards("qs_lunaris_");
++                addColour("qs_lunaris_", false);
++            }
++
++    private void addGrid(String prefix, int columnValues, int columns, int rows) {
++        addNumber(prefix + "columns", R.string.qs_chrome_columns_title, columnValues, columns);
++        addNumber(prefix + "rows", R.string.qs_chrome_rows_title, R.array.qs_style_rows, rows);
++        addChoice(prefix + "gap", R.string.qs_chrome_gap_title,
++                entries(R.array.qs_chrome_gap_entries), 1);
++        addIconSize(prefix);
++    }
++
++    private void addIconSize(String prefix) {
++        addChoice(prefix + "icon", R.string.qs_style_icon_title,
++                entries(R.array.qs_style_icon_entries), 1);
++    }
++
++    private void addCards(String prefix) {
++        addSwitch(prefix + "cards", R.string.qs_style_cards_title,
++                R.string.qs_style_cards_summary, true);
++    }
++
++    private void addMedia(String prefix) {
++        addSwitch(prefix + "media", R.string.qs_chrome_media_title, 0, true);
++    }
++
++    private void addSliders(String prefix) {
++        addSwitch(prefix + "sliders", R.string.qs_chrome_sliders_title,
++                R.string.qs_chrome_sliders_summary, true);
++    }
++
++    private void addColour(String prefix, boolean fromWallpaper) {
++        final CharSequence[] entries = entries(R.array.qs_chrome_accent_entries);
++        if (!fromWallpaper) entries[0] = getText(R.string.qs_style_accent_own);
++        addChoice(prefix + "accent", R.string.qs_chrome_accent_title, entries, 0);
++    }
++
++    private CharSequence[] entries(int array) {
++        return getResources().getTextArray(array);
++    }
++
++    /** A choice stored as the index of its entry. */
++    private void addChoice(String key, int title, CharSequence[] entries, int defaultIndex) {
++        final CharSequence[] values = new CharSequence[entries.length];
++        for (int i = 0; i < values.length; i++) values[i] = String.valueOf(i);
++        addList(key, title, entries, values, defaultIndex);
++    }
++
++    private void addNumber(String key, int title, int numbers, int defaultNumber) {
++        addList(key, title, entries(numbers), entries(numbers), defaultNumber);
++    }
++
++    private void addList(String key, int title, CharSequence[] entries, CharSequence[] values,
++            int defaultValue) {
++        final ListPreference list = new SecureSettingListPreference(requireContext(), null);
++        list.setKey(key);
++        list.setTitle(title);
++        list.setDialogTitle(title);
++        list.setSummary("%s");
++        list.setEntries(entries);
++        list.setEntryValues(values);
++        list.setDefaultValue(String.valueOf(defaultValue));
++        add(list);
++    }
++
++    private void addSwitch(String key, int title, int summary, boolean defaultValue) {
++        final SecureSettingSwitchPreference toggle =
++                new SecureSettingSwitchPreference(requireContext(), null);
++        toggle.setKey(key);
++        toggle.setTitle(title);
++        if (summary != 0) toggle.setSummary(summary);
++        toggle.setDefaultValue(defaultValue);
++        add(toggle);
++    }
++
++    private void add(Preference preference) {
++        final PreferenceCategory category = findPreference("qs_style_options_category");
++        category.addPreference(preference);
++        mStyleOptions.add(preference);
++    }
++
+     @Override
+     protected int getPreferenceScreenResId() {
+         return R.xml.liquid_glass_settings;
+diff --git a/src/com/android/settings/display/glass/SecureSettingSeekBarPreference.java b/src/com/android/settings/display/glass/SecureSettingSeekBarPreference.java
+index 90611abbe6cf652e9cb03a3d2f6935aee9466de5..7dea898476d796437c468e74df0652318983a24e 100644
+--- a/src/com/android/settings/display/glass/SecureSettingSeekBarPreference.java
++++ b/src/com/android/settings/display/glass/SecureSettingSeekBarPreference.java
+@@ -8,12 +8,14 @@ package com.android.settings.display.glass;
+ import android.content.Context;
+ import android.util.AttributeSet;
+ 
+-import androidx.preference.SeekBarPreference;
++import com.android.settingslib.widget.SliderPreference;
+ 
+-public class SecureSettingSeekBarPreference extends SeekBarPreference {
++public class SecureSettingSeekBarPreference extends SliderPreference {
+     public SecureSettingSeekBarPreference(Context context, AttributeSet attrs) {
+         super(context, attrs);
+         setPreferenceDataStore(new SecureSettingsDataStore(context.getContentResolver()));
+-        setShowSeekBarValue(true);
++        setSliderIncrement(1);
++        setTickVisible(false);
++        setShowSliderValue(true);
+     }
+ }

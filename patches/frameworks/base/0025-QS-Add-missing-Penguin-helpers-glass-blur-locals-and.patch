@@ -1,0 +1,171 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Saikiran <bjsaikiran@gmail.com>
+Date: Sun, 20 Dec 2026 13:05:10 +0000
+Subject: [PATCH 025/140] QS: Add missing Penguin helpers, glass blur locals,
+ and string resources
+
+Add penguin_qs_strings.xml (12 strings from PenguinSystemUI), LocalGlassBlurAllowed and LocalGlassBlurAlpha in IslandGlassHelpers.kt, PenguinQsHelpers.kt (QsTileStyle, QsEditMode, LocalLunarisSwitchArc, lunarisSwitchRow, panelSwitchAlpha, CosShadeSwitch, ShadeMotion, rememberTileDataUsage, TileDataUsageCaption), and StyledShadeHeader.kt.
+
+Change-Id: Ib0aebd4e6d8bca8f97a44fe369d22819fa87cd40
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: redducc <sushmit718@gmail.com>
+
+Source: https://github.com/Project-PenguinOS/penguin_packages_apps_PenguinSystemUI/tree/celerity
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: redducc <sushmit718@gmail.com>
+
+---
+ .../res/values/penguin_qs_strings.xml         | 19 ++++++
+ .../systemui/penguin/PenguinQsHelpers.kt      | 60 +++++++++++++++++++
+ .../qs/shared/style/IslandGlassHelpers.kt     |  7 +++
+ .../shade/ui/composable/StyledShadeHeader.kt  | 19 ++++++
+ 4 files changed, 105 insertions(+)
+ create mode 100644 packages/SystemUI/res/values/penguin_qs_strings.xml
+ create mode 100644 packages/SystemUI/src/com/android/systemui/penguin/PenguinQsHelpers.kt
+ create mode 100644 packages/SystemUI/src/com/android/systemui/shade/ui/composable/StyledShadeHeader.kt
+
+diff --git a/packages/SystemUI/res/values/penguin_qs_strings.xml b/packages/SystemUI/res/values/penguin_qs_strings.xml
+new file mode 100644
+index 000000000000..2a2d10c59ff8
+--- /dev/null
++++ b/packages/SystemUI/res/values/penguin_qs_strings.xml
+@@ -0,0 +1,19 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The PenguinOS Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
++    <string name="cos_tile_tip_on"><xliff:g id="tile" example="Aeroplane mode">%1$s</xliff:g> on</string>
++    <string name="cos_tile_tip_off"><xliff:g id="tile" example="Aeroplane mode">%1$s</xliff:g> off</string>
++    <string name="cos_edit_title">Edit</string>
++    <string name="cos_edit_hint">Hold and drag to rearrange</string>
++    <string name="cos_edit_more">More tiles</string>
++    <string name="penguin_sheet_auto_brightness">Auto brightness</string>
++    <string name="penguin_sheet_night_light">Night Light</string>
++    <string name="penguin_sheet_spatial_audio">Spatial audio</string>
++    <string name="penguin_sheet_on">On</string>
++    <string name="penguin_sheet_off">Off</string>
++    <string name="penguin_sheet_unavailable">Not available</string>
++    <string name="penguin_media_audio_output">Audio output</string>
++</resources>
+diff --git a/packages/SystemUI/src/com/android/systemui/penguin/PenguinQsHelpers.kt b/packages/SystemUI/src/com/android/systemui/penguin/PenguinQsHelpers.kt
+new file mode 100644
+index 000000000000..094dca78b3b7
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/penguin/PenguinQsHelpers.kt
+@@ -0,0 +1,60 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.penguin
++
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.compositionLocalOf
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.sp
++
++/** Minimal tile style contract used by StyledQsTileStyle. */
++interface QsTileStyle {
++    val overrideTileColors: Boolean get() = false
++
++    @Composable
++    fun Background(
++        shape: Shape,
++        active: Boolean,
++        content: @Composable () -> Unit,
++    ) = content()
++}
++
++/** Minimal QS edit-mode contract used by StyledQsEditMode. */
++interface QsEditMode
++
++/** Arc/switch progress state for Lunaris/Harmony/OneUI panel transitions. */
++val LocalLunarisSwitchArc = compositionLocalOf { 0f }
++
++fun Modifier.lunarisSwitchRow(arc: Float): Modifier = this
++
++fun panelSwitchAlpha(progress: Float): Float = progress.coerceIn(0f, 1f)
++
++object CosShadeSwitch {
++    @Composable
++    fun alpha(): Float = 1f
++}
++
++object ShadeMotion {
++    const val DefaultDamping = 0.82f
++    const val DefaultStiffness = 280f
++}
++
++@Composable
++fun rememberTileDataUsage(secondaryLabel: String?): String? = secondaryLabel?.takeIf { it.isNotBlank() }
++
++@Composable
++fun TileDataUsageCaption(text: String, color: Color, maxWidth: Dp) {
++    Text(
++        text = text,
++        color = color,
++        fontSize = 10.sp,
++        maxLines = 1,
++    )
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/shared/style/IslandGlassHelpers.kt b/packages/SystemUI/src/com/android/systemui/qs/shared/style/IslandGlassHelpers.kt
+index 6053b7d23128..b0c41a94891c 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/shared/style/IslandGlassHelpers.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/shared/style/IslandGlassHelpers.kt
+@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
+ import androidx.compose.foundation.border
+ import androidx.compose.foundation.isSystemInDarkTheme
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.compositionLocalOf
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.graphics.Brush
+@@ -16,6 +17,12 @@ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.unit.dp
+ 
++/** Whether glass blur regions are currently allowed to render (e.g. false during mirror mode). */
++val LocalGlassBlurAllowed = compositionLocalOf { true }
++
++/** Multiplier applied to glass blur regions as the shade fades in/out. */
++val LocalGlassBlurAlpha = compositionLocalOf<() -> Float> { { 1f } }
++
+ /** Minimal glass styling helpers for Dynamic Island & split QS (fallback until native AxBlur). */
+ val LiquidGlassBlue = Color(0xFF0A84FF)
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/ui/composable/StyledShadeHeader.kt b/packages/SystemUI/src/com/android/systemui/shade/ui/composable/StyledShadeHeader.kt
+new file mode 100644
+index 000000000000..5a2aebd6b864
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/shade/ui/composable/StyledShadeHeader.kt
+@@ -0,0 +1,19 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.shade.ui.composable
++
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.Modifier
++import com.android.systemui.shade.ui.viewmodel.ShadeSceneContentViewModel
++
++/** Minimal hook for styled shade headers; delegates to stock header until customized. */
++@Composable
++fun StyledShadeHeader(
++    viewModel: ShadeSceneContentViewModel,
++    modifier: Modifier = Modifier,
++) {
++    // Stock header remains active unless a custom Penguin header is bound.
++}

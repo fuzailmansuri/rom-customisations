@@ -1,0 +1,103 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <130100626+fuzailmansuri@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH 031/140] Quick Settings: Drag sliders the right way in
+ right-to-left languages
+
+---
+ .../qs/composefragment/OneUiQuickSettings.kt  | 10 +++++---
+ .../systemui/qs/composefragment/QsSliders.kt  | 23 ++++++++++++++++---
+ 2 files changed, 27 insertions(+), 6 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/OneUiQuickSettings.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/OneUiQuickSettings.kt
+index e218e0340cc8..62fbb5c6ace1 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/OneUiQuickSettings.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/OneUiQuickSettings.kt
+@@ -456,8 +456,12 @@ private fun OneUiMediaVolumeSlider(modifier: Modifier = Modifier) {
+     val (audioManager, audio) = rememberAudioState()
+     var dragged by remember { mutableIntStateOf(-1) }
+     val volume = if (dragged >= 0) dragged else audio.volume
++    val rtl =
++        androidx.compose.ui.platform.LocalLayoutDirection.current ==
++            androidx.compose.ui.unit.LayoutDirection.Rtl
+     fun setFrom(x: Float, width: Int) {
+-        val target = ((x / width).coerceIn(0f, 1f) * audio.max).roundToInt()
++        val along = (x / width).coerceIn(0f, 1f).let { if (rtl) 1f - it else it }
++        val target = (along * audio.max).roundToInt()
+         dragged = target
+         if (target != audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)) {
+             audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+@@ -469,8 +473,8 @@ private fun OneUiMediaVolumeSlider(modifier: Modifier = Modifier) {
+                 .clip(RoundedCornerShape(OneUiPillCorner))
+                 .background(oneUiOff())
+                 .glassRim(RoundedCornerShape(OneUiPillCorner))
+-                .pointerInput(audio.max) { detectTapGestures { setFrom(it.x, size.width) } }
+-                .pointerInput(audio.max) {
++                .pointerInput(audio.max, rtl) { detectTapGestures { setFrom(it.x, size.width) } }
++                .pointerInput(audio.max, rtl) {
+                     detectHorizontalDragGestures(
+                         onDragEnd = { dragged = -1 },
+                         onDragCancel = { dragged = -1 },
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QsSliders.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QsSliders.kt
+index b0e261a125f3..b08e5531d599 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QsSliders.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QsSliders.kt
+@@ -759,6 +759,9 @@ fun HorizontalSlider(
+ ) {
+     val iconSize = 22.dp
+     val iconStartPadding = 14.dp
++    val rtl =
++        androidx.compose.ui.platform.LocalLayoutDirection.current ==
++            androidx.compose.ui.unit.LayoutDirection.Rtl
+     BoxWithConstraints(
+         modifier =
+             modifier
+@@ -775,6 +778,7 @@ fun HorizontalSlider(
+                         onValueChangeFinished,
+                         onLongPress,
+                         onTap,
++                        rtl,
+                     )
+                 },
+         contentAlignment = Alignment.CenterStart,
+@@ -808,8 +812,17 @@ fun Modifier.sliderGesturesHorizontal(
+     onValueChangeFinished: (Float) -> Unit,
+     onLongPress: () -> Unit,
+     onTap: () -> Unit = onLongPress,
++    rtl: Boolean = false,
+ ): Modifier =
+-    sliderPointer(scope, vertical = false, onValueChanged, onValueChangeFinished, onLongPress, onTap)
++    sliderPointer(
++        scope,
++        vertical = false,
++        onValueChanged,
++        onValueChangeFinished,
++        onLongPress,
++        onTap,
++        rtl,
++    )
+ 
+ fun Modifier.sliderGestures(
+     scope: CoroutineScope,
+@@ -828,7 +841,8 @@ private fun Modifier.sliderPointer(
+     onValueChangeFinished: (Float) -> Unit,
+     onLongPress: () -> Unit,
+     onTap: () -> Unit,
+-): Modifier = pointerInput(Unit) {
++    rtl: Boolean = false,
++): Modifier = pointerInput(rtl) {
+     awaitEachGesture {
+         val down = awaitFirstDown(requireUnconsumed = false)
+         down.consume()
+@@ -861,7 +875,10 @@ private fun Modifier.sliderPointer(
+                 if (dragged) {
+                     lastProgress =
+                         if (vertical) (1f - change.position.y / size.height).coerceIn(0f, 1f)
+-                        else (change.position.x / size.width).coerceIn(0f, 1f)
++                        else
++                            (change.position.x / size.width).coerceIn(0f, 1f).let {
++                                if (rtl) 1f - it else it
++                            }
+                     onValueChanged(lastProgress)
+                 }
+             }

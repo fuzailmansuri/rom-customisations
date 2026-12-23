@@ -1,0 +1,1538 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ghosuto <clash.raja10@gmail.com>
+Date: Sun, 20 Dec 2026 13:02:12 +0000
+Subject: [PATCH 4/9] Settings: Add Liquid Glass and split QS style page
+
+Port AxBlurCustomization and AxBlurRimPainter from Project-PenguinOS/penguin_packages_apps_PenguinLaboratory@celerity, add LiquidGlassSettings DashboardFragment with Settings.Secure PreferenceDataStore wrappers, QS panel style picker, blur/tint/frost/highlight/dim sliders, system surface toggles, and rim lighting controls. Linked from Display settings.
+
+Change-Id: I3c36316106f97408de947f059fdddafcc39a7d79
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: Saikiran <bjsaikiran@gmail.com>
+Co-authored-by: redducc <sushmit718@gmail.com>
+Co-authored-by: Joey <joey@evolution-x.org>
+
+Source: https://github.com/Project-PenguinOS/penguin_packages_apps_PenguinLaboratory/tree/celerity
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: Saikiran <bjsaikiran@gmail.com>
+Co-authored-by: redducc <sushmit718@gmail.com>
+Co-authored-by: Joey <joey@evolution-x.org>
+
+---
+ res/values/liquid_glass_arrays.xml            |  22 +
+ res/values/liquid_glass_strings.xml           |  46 ++
+ res/xml/display_settings.xml                  |   6 +
+ res/xml/liquid_glass_settings.xml             | 169 +++++
+ .../display/glass/LiquidGlassSettings.java    |  36 +
+ .../glass/SecureSettingListPreference.java    |  18 +
+ .../SecureSettingMainSwitchPreference.java    |  18 +
+ .../glass/SecureSettingSeekBarPreference.java |  19 +
+ .../glass/SecureSettingSwitchPreference.java  |  18 +
+ .../glass/SecureSettingsDataStore.java        |  52 ++
+ .../glass/rim/AxBlurCustomization.java        | 371 ++++++++++
+ .../display/glass/rim/AxBlurRimPainter.java   | 638 ++++++++++++++++++
+ 12 files changed, 1413 insertions(+)
+ create mode 100644 res/values/liquid_glass_arrays.xml
+ create mode 100644 res/values/liquid_glass_strings.xml
+ create mode 100644 res/xml/liquid_glass_settings.xml
+ create mode 100644 src/com/android/settings/display/glass/LiquidGlassSettings.java
+ create mode 100644 src/com/android/settings/display/glass/SecureSettingListPreference.java
+ create mode 100644 src/com/android/settings/display/glass/SecureSettingMainSwitchPreference.java
+ create mode 100644 src/com/android/settings/display/glass/SecureSettingSeekBarPreference.java
+ create mode 100644 src/com/android/settings/display/glass/SecureSettingSwitchPreference.java
+ create mode 100644 src/com/android/settings/display/glass/SecureSettingsDataStore.java
+ create mode 100644 src/com/android/settings/display/glass/rim/AxBlurCustomization.java
+ create mode 100644 src/com/android/settings/display/glass/rim/AxBlurRimPainter.java
+
+diff --git a/res/values/liquid_glass_arrays.xml b/res/values/liquid_glass_arrays.xml
+new file mode 100644
+index 00000000000..583b97f07e0
+--- /dev/null
++++ b/res/values/liquid_glass_arrays.xml
+@@ -0,0 +1,22 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: The PenguinOS Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <string-array name="qs_panel_style_entries" translatable="false">
++        <item>@string/qs_panel_style_stock</item>
++        <item>@string/qs_panel_style_coloros</item>
++        <item>@string/qs_panel_style_penguin</item>
++        <item>@string/qs_panel_style_myui</item>
++        <item>@string/qs_panel_style_harmony</item>
++    </string-array>
++
++    <string-array name="qs_panel_style_values" translatable="false">
++        <item>6</item>
++        <item>5</item>
++        <item>1</item>
++        <item>2</item>
++        <item>3</item>
++    </string-array>
++</resources>
+diff --git a/res/values/liquid_glass_strings.xml b/res/values/liquid_glass_strings.xml
+new file mode 100644
+index 00000000000..94d2e9709dd
+--- /dev/null
++++ b/res/values/liquid_glass_strings.xml
+@@ -0,0 +1,46 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: The PenguinOS Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <string name="liquid_glass_title">Liquid Glass</string>
++    <string name="liquid_glass_summary">Frosted glass surfaces, split Quick Settings tiles, and rim lighting</string>
++
++    <string name="liquid_glass_qs_category_title">Quick Settings</string>
++    <string name="qs_panel_style_title">Quick Settings layout</string>
++    <string name="qs_panel_style_stock">Stock (AOSP)</string>
++    <string name="qs_panel_style_coloros">ColorOS (split glass tiles)</string>
++    <string name="qs_panel_style_penguin">Penguin</string>
++    <string name="qs_panel_style_myui">MyUI</string>
++    <string name="qs_panel_style_harmony">Harmony</string>
++    <string name="liquid_glass_dual_tone_title">Dual-tone tiles</string>
++    <string name="liquid_glass_dual_tone_summary">Use distinct contrast between active and inactive glass tiles</string>
++    <string name="liquid_glass_shade_title">Glass shade background</string>
++    <string name="liquid_glass_shade_summary">Apply frosted glass styling to the pull-down shade</string>
++    <string name="liquid_glass_qs_blur_title">Tile blur strength</string>
++    <string name="liquid_glass_qs_tint_title">Tile tint opacity</string>
++    <string name="liquid_glass_qs_frost_title">Frost intensity</string>
++    <string name="liquid_glass_qs_highlight_title">Specular highlight</string>
++    <string name="liquid_glass_qs_dim_title">Backdrop dim</string>
++
++    <string name="liquid_glass_notifications_category_title">Notifications</string>
++    <string name="liquid_glass_notif_blur_title">Notification blur strength</string>
++    <string name="liquid_glass_notif_tint_title">Notification tint opacity</string>
++
++    <string name="liquid_glass_system_category_title">System Surfaces</string>
++    <string name="liquid_glass_clock_title">Glass lock screen clock</string>
++    <string name="liquid_glass_clock_summary">Render the lock screen clock with translucent glass depth</string>
++    <string name="liquid_glass_folders_title">Glass folders</string>
++    <string name="liquid_glass_folders_summary">Apply liquid glass behind home screen folders</string>
++    <string name="liquid_glass_search_title">Glass search pill</string>
++    <string name="liquid_glass_search_summary">Apply liquid glass behind the search bar</string>
++    <string name="liquid_glass_tab_bars_title">Glass tab bars</string>
++    <string name="liquid_glass_tab_bars_summary">Apply floating glass styling to supported app tab bars</string>
++
++    <string name="liquid_glass_rim_category_title">Rim Lighting</string>
++    <string name="liquid_glass_tint_override_title">Custom tint override</string>
++    <string name="liquid_glass_tint_override_summary">Override default material tints across glass surfaces</string>
++    <string name="liquid_glass_rim_angle_title">Light angle (degrees)</string>
++    <string name="liquid_glass_rim_intensity_title">Rim intensity</string>
++</resources>
+diff --git a/res/xml/display_settings.xml b/res/xml/display_settings.xml
+index 93800fbfe7a..a6cafd2fc5d 100644
+--- a/res/xml/display_settings.xml
++++ b/res/xml/display_settings.xml
+@@ -297,5 +297,11 @@
+             android:title="@string/dynamic_island_title"
+             android:summary="@string/dynamic_island_summary"
+             android:fragment="com.android.settings.display.DynamicIslandSettings"/>
++
++        <Preference
++            android:key="liquid_glass_settings"
++            android:title="@string/liquid_glass_title"
++            android:summary="@string/liquid_glass_summary"
++            android:fragment="com.android.settings.display.glass.LiquidGlassSettings"/>
+     </PreferenceCategory>
+ </PreferenceScreen>
+diff --git a/res/xml/liquid_glass_settings.xml b/res/xml/liquid_glass_settings.xml
+new file mode 100644
+index 00000000000..7a97c08015d
+--- /dev/null
++++ b/res/xml/liquid_glass_settings.xml
+@@ -0,0 +1,169 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: The PenguinOS Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<PreferenceScreen
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    android:key="liquid_glass_settings"
++    android:title="@string/liquid_glass_title">
++
++    <com.android.settings.display.glass.SecureSettingMainSwitchPreference
++        android:key="penguin_liquid_glass"
++        android:title="@string/liquid_glass_title"
++        android:defaultValue="false" />
++
++    <PreferenceCategory
++        android:key="liquid_glass_qs_category"
++        android:title="@string/liquid_glass_qs_category_title">
++
++        <com.android.settings.display.glass.SecureSettingListPreference
++            android:key="qs_panel_style"
++            android:title="@string/qs_panel_style_title"
++            android:summary="%s"
++            android:entries="@array/qs_panel_style_entries"
++            android:entryValues="@array/qs_panel_style_values"
++            android:defaultValue="5" />
++
++        <com.android.settings.display.glass.SecureSettingSwitchPreference
++            android:key="penguin_liquid_glass_dual_tone"
++            android:title="@string/liquid_glass_dual_tone_title"
++            android:summary="@string/liquid_glass_dual_tone_summary"
++            android:defaultValue="false"
++            android:dependency="penguin_liquid_glass" />
++
++        <com.android.settings.display.glass.SecureSettingSwitchPreference
++            android:key="penguin_liquid_glass_shade"
++            android:title="@string/liquid_glass_shade_title"
++            android:summary="@string/liquid_glass_shade_summary"
++            android:defaultValue="true"
++            android:dependency="penguin_liquid_glass" />
++
++        <com.android.settings.display.glass.SecureSettingSeekBarPreference
++            android:key="penguin_liquid_glass_qs_blur"
++            android:title="@string/liquid_glass_qs_blur_title"
++            android:min="0"
++            android:max="100"
++            android:defaultValue="55"
++            android:dependency="penguin_liquid_glass" />
++
++        <com.android.settings.display.glass.SecureSettingSeekBarPreference
++            android:key="penguin_liquid_glass_qs_tint"
++            android:title="@string/liquid_glass_qs_tint_title"
++            android:min="0"
++            android:max="100"
++            android:defaultValue="35"
++            android:dependency="penguin_liquid_glass" />
++
++        <com.android.settings.display.glass.SecureSettingSeekBarPreference
++            android:key="penguin_liquid_glass_qs_frost"
++            android:title="@string/liquid_glass_qs_frost_title"
++            android:min="0"
++            android:max="100"
++            android:defaultValue="40"
++            android:dependency="penguin_liquid_glass" />
++
++        <com.android.settings.display.glass.SecureSettingSeekBarPreference
++            android:key="penguin_liquid_glass_qs_highlight"
++            android:title="@string/liquid_glass_qs_highlight_title"
++            android:min="0"
++            android:max="100"
++            android:defaultValue="50"
++            android:dependency="penguin_liquid_glass" />
++
++        <com.android.settings.display.glass.SecureSettingSeekBarPreference
++            android:key="penguin_liquid_glass_qs_dim"
++            android:title="@string/liquid_glass_qs_dim_title"
++            android:min="0"
++            android:max="100"
++            android:defaultValue="20"
++            android:dependency="penguin_liquid_glass" />
++
++    </PreferenceCategory>
++
++    <PreferenceCategory
++        android:key="liquid_glass_notifications_category"
++        android:title="@string/liquid_glass_notifications_category_title">
++
++        <com.android.settings.display.glass.SecureSettingSeekBarPreference
++            android:key="penguin_liquid_glass_notif_blur"
++            android:title="@string/liquid_glass_notif_blur_title"
++            android:min="0"
++            android:max="100"
++            android:defaultValue="50"
++            android:dependency="penguin_liquid_glass" />
++
++        <com.android.settings.display.glass.SecureSettingSeekBarPreference
++            android:key="penguin_liquid_glass_notif_tint"
++            android:title="@string/liquid_glass_notif_tint_title"
++            android:min="0"
++            android:max="100"
++            android:defaultValue="30"
++            android:dependency="penguin_liquid_glass" />
++
++    </PreferenceCategory>
++
++    <PreferenceCategory
++        android:key="liquid_glass_system_category"
++        android:title="@string/liquid_glass_system_category_title">
++
++        <com.android.settings.display.glass.SecureSettingSwitchPreference
++            android:key="lock_screen_clock_glass"
++            android:title="@string/liquid_glass_clock_title"
++            android:summary="@string/liquid_glass_clock_summary"
++            android:defaultValue="false"
++            android:dependency="penguin_liquid_glass" />
++
++        <com.android.settings.display.glass.SecureSettingSwitchPreference
++            android:key="penguin_liquid_glass_folders"
++            android:title="@string/liquid_glass_folders_title"
++            android:summary="@string/liquid_glass_folders_summary"
++            android:defaultValue="false"
++            android:dependency="penguin_liquid_glass" />
++
++        <com.android.settings.display.glass.SecureSettingSwitchPreference
++            android:key="penguin_liquid_glass_search_pill"
++            android:title="@string/liquid_glass_search_title"
++            android:summary="@string/liquid_glass_search_summary"
++            android:defaultValue="false"
++            android:dependency="penguin_liquid_glass" />
++
++        <com.android.settings.display.glass.SecureSettingSwitchPreference
++            android:key="penguin_glass_tab_bars"
++            android:title="@string/liquid_glass_tab_bars_title"
++            android:summary="@string/liquid_glass_tab_bars_summary"
++            android:defaultValue="false"
++            android:dependency="penguin_liquid_glass" />
++
++    </PreferenceCategory>
++
++    <PreferenceCategory
++        android:key="liquid_glass_rim_category"
++        android:title="@string/liquid_glass_rim_category_title">
++
++        <com.android.settings.display.glass.SecureSettingSwitchPreference
++            android:key="ax_blur_tint_override_enabled"
++            android:title="@string/liquid_glass_tint_override_title"
++            android:summary="@string/liquid_glass_tint_override_summary"
++            android:defaultValue="false"
++            android:dependency="penguin_liquid_glass" />
++
++        <com.android.settings.display.glass.SecureSettingSeekBarPreference
++            android:key="ax_blur_rim_light_angle"
++            android:title="@string/liquid_glass_rim_angle_title"
++            android:min="0"
++            android:max="360"
++            android:defaultValue="135"
++            android:dependency="penguin_liquid_glass" />
++
++        <com.android.settings.display.glass.SecureSettingSeekBarPreference
++            android:key="ax_blur_rim_light_intensity"
++            android:title="@string/liquid_glass_rim_intensity_title"
++            android:min="0"
++            android:max="100"
++            android:defaultValue="65"
++            android:dependency="penguin_liquid_glass" />
++
++    </PreferenceCategory>
++
++</PreferenceScreen>
+diff --git a/src/com/android/settings/display/glass/LiquidGlassSettings.java b/src/com/android/settings/display/glass/LiquidGlassSettings.java
+new file mode 100644
+index 00000000000..2ce443344dc
+--- /dev/null
++++ b/src/com/android/settings/display/glass/LiquidGlassSettings.java
+@@ -0,0 +1,36 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.display.glass;
++
++import android.app.settings.SettingsEnums;
++
++import com.android.settings.R;
++import com.android.settings.dashboard.DashboardFragment;
++import com.android.settings.search.BaseSearchIndexProvider;
++import com.android.settingslib.search.SearchIndexable;
++
++@SearchIndexable
++public class LiquidGlassSettings extends DashboardFragment {
++    private static final String TAG = "LiquidGlassSettings";
++
++    @Override
++    protected int getPreferenceScreenResId() {
++        return R.xml.liquid_glass_settings;
++    }
++
++    @Override
++    protected String getLogTag() {
++        return TAG;
++    }
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.DISPLAY;
++    }
++
++    public static final BaseSearchIndexProvider SEARCH_INDEX_DATA_PROVIDER =
++            new BaseSearchIndexProvider(R.xml.liquid_glass_settings);
++}
+diff --git a/src/com/android/settings/display/glass/SecureSettingListPreference.java b/src/com/android/settings/display/glass/SecureSettingListPreference.java
+new file mode 100644
+index 00000000000..d6ab44f49c3
+--- /dev/null
++++ b/src/com/android/settings/display/glass/SecureSettingListPreference.java
+@@ -0,0 +1,18 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.display.glass;
++
++import android.content.Context;
++import android.util.AttributeSet;
++
++import androidx.preference.ListPreference;
++
++public class SecureSettingListPreference extends ListPreference {
++    public SecureSettingListPreference(Context context, AttributeSet attrs) {
++        super(context, attrs);
++        setPreferenceDataStore(new SecureSettingsDataStore(context.getContentResolver()));
++    }
++}
+diff --git a/src/com/android/settings/display/glass/SecureSettingMainSwitchPreference.java b/src/com/android/settings/display/glass/SecureSettingMainSwitchPreference.java
+new file mode 100644
+index 00000000000..4deee0c2301
+--- /dev/null
++++ b/src/com/android/settings/display/glass/SecureSettingMainSwitchPreference.java
+@@ -0,0 +1,18 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.display.glass;
++
++import android.content.Context;
++import android.util.AttributeSet;
++
++import com.android.settingslib.widget.MainSwitchPreference;
++
++public class SecureSettingMainSwitchPreference extends MainSwitchPreference {
++    public SecureSettingMainSwitchPreference(Context context, AttributeSet attrs) {
++        super(context, attrs);
++        setPreferenceDataStore(new SecureSettingsDataStore(context.getContentResolver()));
++    }
++}
+diff --git a/src/com/android/settings/display/glass/SecureSettingSeekBarPreference.java b/src/com/android/settings/display/glass/SecureSettingSeekBarPreference.java
+new file mode 100644
+index 00000000000..90611abbe6c
+--- /dev/null
++++ b/src/com/android/settings/display/glass/SecureSettingSeekBarPreference.java
+@@ -0,0 +1,19 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.display.glass;
++
++import android.content.Context;
++import android.util.AttributeSet;
++
++import androidx.preference.SeekBarPreference;
++
++public class SecureSettingSeekBarPreference extends SeekBarPreference {
++    public SecureSettingSeekBarPreference(Context context, AttributeSet attrs) {
++        super(context, attrs);
++        setPreferenceDataStore(new SecureSettingsDataStore(context.getContentResolver()));
++        setShowSeekBarValue(true);
++    }
++}
+diff --git a/src/com/android/settings/display/glass/SecureSettingSwitchPreference.java b/src/com/android/settings/display/glass/SecureSettingSwitchPreference.java
+new file mode 100644
+index 00000000000..883d7e15b1f
+--- /dev/null
++++ b/src/com/android/settings/display/glass/SecureSettingSwitchPreference.java
+@@ -0,0 +1,18 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.display.glass;
++
++import android.content.Context;
++import android.util.AttributeSet;
++
++import androidx.preference.SwitchPreferenceCompat;
++
++public class SecureSettingSwitchPreference extends SwitchPreferenceCompat {
++    public SecureSettingSwitchPreference(Context context, AttributeSet attrs) {
++        super(context, attrs);
++        setPreferenceDataStore(new SecureSettingsDataStore(context.getContentResolver()));
++    }
++}
+diff --git a/src/com/android/settings/display/glass/SecureSettingsDataStore.java b/src/com/android/settings/display/glass/SecureSettingsDataStore.java
+new file mode 100644
+index 00000000000..b00b251276e
+--- /dev/null
++++ b/src/com/android/settings/display/glass/SecureSettingsDataStore.java
+@@ -0,0 +1,52 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.display.glass;
++
++import android.content.ContentResolver;
++import android.os.UserHandle;
++import android.provider.Settings;
++
++import androidx.preference.PreferenceDataStore;
++
++class SecureSettingsDataStore extends PreferenceDataStore {
++    private final ContentResolver mResolver;
++
++    SecureSettingsDataStore(ContentResolver resolver) {
++        mResolver = resolver;
++    }
++
++    @Override
++    public boolean getBoolean(String key, boolean defValue) {
++        return Settings.Secure.getIntForUser(
++                mResolver, key, defValue ? 1 : 0, UserHandle.USER_CURRENT) != 0;
++    }
++
++    @Override
++    public void putBoolean(String key, boolean value) {
++        Settings.Secure.putIntForUser(mResolver, key, value ? 1 : 0, UserHandle.USER_CURRENT);
++    }
++
++    @Override
++    public int getInt(String key, int defValue) {
++        return Settings.Secure.getIntForUser(mResolver, key, defValue, UserHandle.USER_CURRENT);
++    }
++
++    @Override
++    public void putInt(String key, int value) {
++        Settings.Secure.putIntForUser(mResolver, key, value, UserHandle.USER_CURRENT);
++    }
++
++    @Override
++    public String getString(String key, String defValue) {
++        String value = Settings.Secure.getStringForUser(mResolver, key, UserHandle.USER_CURRENT);
++        return value != null ? value : defValue;
++    }
++
++    @Override
++    public void putString(String key, String value) {
++        Settings.Secure.putStringForUser(mResolver, key, value, UserHandle.USER_CURRENT);
++    }
++}
+diff --git a/src/com/android/settings/display/glass/rim/AxBlurCustomization.java b/src/com/android/settings/display/glass/rim/AxBlurCustomization.java
+new file mode 100644
+index 00000000000..0f6d3764b82
+--- /dev/null
++++ b/src/com/android/settings/display/glass/rim/AxBlurCustomization.java
+@@ -0,0 +1,371 @@
++/*
++ * Copyright (C) 2026 Lunaris AOSP
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.display.glass.rim;
++
++import android.content.ComponentCallbacks;
++import android.content.ContentResolver;
++import android.content.Context;
++import android.content.res.Configuration;
++import android.database.ContentObserver;
++import android.os.Handler;
++import android.os.Looper;
++import android.provider.Settings;
++import android.util.ArraySet;
++
++/** @hide */
++// App copy of com.android.internal.graphics.drawable.AxBlurCustomization, which the SDK cannot see.
++public final class AxBlurCustomization {
++    public static final String TINT_ENABLED = "ax_blur_tint_override_enabled";
++    public static final String TINT_MODE = "ax_blur_tint_override_mode";
++    public static final String TINT_COLOR = "ax_blur_tint_override_color";
++    public static final String TINT_ALPHA = "ax_blur_tint_override_alpha";
++    public static final String RIM_ENABLED = "ax_blur_rim_enabled";
++    public static final String RIM_COLOR = "ax_blur_rim_color";
++    public static final String RIM_STRENGTH = "ax_blur_rim_strength";
++    public static final String RIM_TOP_ALPHA = "ax_blur_rim_top_alpha";
++    public static final String RIM_BOTTOM_ALPHA = "ax_blur_rim_bottom_alpha";
++    public static final String RIM_SIDE_ALPHA = "ax_blur_rim_side_alpha";
++    public static final String RIM_EDGE_WIDTH = "ax_blur_rim_edge_width";
++    public static final String RIM_GLOW_DEPTH = "ax_blur_rim_glow_depth";
++    public static final String RIM_GLOW_ALPHA = "ax_blur_rim_glow_alpha";
++    public static final String RIM_CORNER_WIDTH_SCALE = "ax_blur_rim_corner_width_scale";
++    public static final String RIM_CORNER_ALPHA_SCALE = "ax_blur_rim_corner_alpha_scale";
++    public static final String RIM_CORNER_TAPER_POWER = "ax_blur_rim_corner_taper_power";
++    public static final String RIM_STYLE = "ax_blur_rim_style";
++    public static final String RIM_LIGHT_ANGLE = "ax_blur_rim_light_angle";
++    public static final String RIM_LIGHT_INTENSITY = "ax_blur_rim_light_intensity";
++    public static final String RIM_OPPOSITE_INTENSITY = "ax_blur_rim_opposite_intensity";
++    public static final String RIM_LIGHT_ANGLE_RANGE = "ax_blur_rim_light_angle_range";
++    public static final String RIM_GLASS_EDGE_WIDTH = "ax_blur_rim_glass_edge_width";
++    public static final String RIM_GLASS_EDGE_POW = "ax_blur_rim_glass_edge_pow";
++    public static final int TINT_ACCENT = 0;
++    public static final int TINT_SECONDARY = 1;
++    public static final int TINT_CUSTOM = 2;
++    public static final int RIM_STYLE_CLASSIC = 0;
++    public static final int RIM_STYLE_DIRECTIONAL_GLASS = 1;
++
++    public static final int DEFAULT_RIM_COLOR = 0xffffffff;
++    public static final int DEFAULT_RIM_STRENGTH = 100;
++    public static final int DEFAULT_RIM_TOP_ALPHA = 14;
++    public static final int DEFAULT_RIM_BOTTOM_ALPHA = 50;
++    public static final int DEFAULT_RIM_SIDE_ALPHA = 0;
++    public static final int DEFAULT_RIM_EDGE_WIDTH_TENTHS = 8;
++    public static final int DEFAULT_RIM_GLOW_DEPTH_TENTHS = 125;
++    public static final int DEFAULT_RIM_GLOW_ALPHA = 30;
++    public static final int DEFAULT_RIM_CORNER_WIDTH_SCALE = 100;
++    public static final int DEFAULT_RIM_CORNER_ALPHA_SCALE = 80;
++    public static final int DEFAULT_RIM_CORNER_TAPER_POWER_TENTHS = 68;
++    public static final int DEFAULT_RIM_STYLE = RIM_STYLE_CLASSIC;
++    public static final int DEFAULT_RIM_LIGHT_ANGLE = 131;
++    public static final int DEFAULT_RIM_LIGHT_INTENSITY = 180;
++    public static final int DEFAULT_RIM_OPPOSITE_INTENSITY = 120;
++    public static final int DEFAULT_RIM_LIGHT_ANGLE_RANGE = 70;
++    public static final int DEFAULT_RIM_GLASS_EDGE_WIDTH_TENTHS = 80;
++    public static final int DEFAULT_RIM_GLASS_EDGE_POW_TENTHS = 30;
++
++    private static final String[] KEYS = {
++            TINT_ENABLED, TINT_MODE, TINT_COLOR, TINT_ALPHA,
++            RIM_ENABLED, RIM_COLOR, RIM_STRENGTH, RIM_TOP_ALPHA, RIM_BOTTOM_ALPHA,
++            RIM_SIDE_ALPHA, RIM_EDGE_WIDTH, RIM_GLOW_DEPTH, RIM_GLOW_ALPHA,
++            RIM_CORNER_WIDTH_SCALE, RIM_CORNER_ALPHA_SCALE, RIM_CORNER_TAPER_POWER,
++            RIM_STYLE, RIM_LIGHT_ANGLE, RIM_LIGHT_INTENSITY, RIM_OPPOSITE_INTENSITY,
++            RIM_LIGHT_ANGLE_RANGE, RIM_GLASS_EDGE_WIDTH, RIM_GLASS_EDGE_POW,
++    };
++    private static AxBlurCustomization sInstance;
++
++    private final Context mContext;
++    private final boolean mCanObserveConfiguration;
++    private final ContentResolver mResolver;
++    private final Handler mHandler = new Handler(Looper.getMainLooper());
++    private final ArraySet<Runnable> mListeners = new ArraySet<>();
++    private final Runnable mRefresh = this::refresh;
++    private final ContentObserver mObserver = new ContentObserver(mHandler) {
++        @Override
++        public void onChange(boolean selfChange) {
++            mHandler.removeCallbacks(mRefresh);
++            mHandler.post(mRefresh);
++        }
++    };
++    private final ComponentCallbacks mConfigurationListener = new ComponentCallbacks() {
++        @Override
++        public void onConfigurationChanged(Configuration configuration) {
++            if (mState.tintEnabled || mState.rim.enabled) refresh();
++        }
++
++        @Override
++        public void onLowMemory() {}
++    };
++    private volatile State mState;
++    private volatile boolean mObserving;
++    private int mResolvedTint;
++    private float mDensity;
++
++    private AxBlurCustomization(Context context) {
++        Context app = context.getApplicationContext();
++        mContext = app != null ? app : context;
++        // Context#registerComponentCallbacks forwards to the application context, which a bare
++        // package context does not have.
++        mCanObserveConfiguration = mContext.getApplicationContext() != null;
++        mResolver = mContext.getContentResolver();
++        mState = readState();
++        mResolvedTint = mState.resolveTint(mContext, 0);
++        mDensity = mContext.getResources().getDisplayMetrics().density;
++    }
++
++    public static synchronized AxBlurCustomization getInstance(Context context) {
++        if (sInstance == null) sInstance = new AxBlurCustomization(context);
++        return sInstance;
++    }
++
++    public State getState() {
++        if (!mObserving) mState = readState();
++        return mState;
++    }
++
++    public void addListener(Runnable listener) {
++        if (Looper.myLooper() != mHandler.getLooper()) {
++            mHandler.post(() -> addListener(listener));
++            return;
++        }
++        if (mListeners.contains(listener)) return;
++        if (mListeners.isEmpty()) {
++            for (String key : KEYS) {
++                mResolver.registerContentObserver(Settings.Global.getUriFor(key), false, mObserver);
++            }
++            if (mCanObserveConfiguration) {
++                mContext.registerComponentCallbacks(mConfigurationListener);
++            }
++            mState = readState();
++            mResolvedTint = mState.resolveTint(mContext, 0);
++            mDensity = mContext.getResources().getDisplayMetrics().density;
++            mObserving = true;
++        }
++        mListeners.add(listener);
++        listener.run();
++    }
++
++    public void removeListener(Runnable listener) {
++        if (Looper.myLooper() != mHandler.getLooper()) {
++            mHandler.post(() -> removeListener(listener));
++            return;
++        }
++        if (!mListeners.remove(listener) || !mListeners.isEmpty()) return;
++        mObserving = false;
++        mResolver.unregisterContentObserver(mObserver);
++        if (mCanObserveConfiguration) {
++            mContext.unregisterComponentCallbacks(mConfigurationListener);
++        }
++        mHandler.removeCallbacks(mRefresh);
++    }
++
++    private void refresh() {
++        final State next = readState();
++        final int tint = next.resolveTint(mContext, 0);
++        final float density = mContext.getResources().getDisplayMetrics().density;
++        if (mState.matches(next) && mResolvedTint == tint
++                && (!next.rim.enabled || mDensity == density)) return;
++        mState = next;
++        mResolvedTint = tint;
++        mDensity = density;
++        final Runnable[] listeners = mListeners.toArray(new Runnable[0]);
++        for (Runnable listener : listeners) {
++            if (mListeners.contains(listener)) listener.run();
++        }
++    }
++
++    private State readState() {
++        final boolean tintEnabled = Settings.Global.getInt(mResolver, TINT_ENABLED, 0) != 0;
++        final int mode = tintEnabled
++                ? Math.max(TINT_ACCENT, Math.min(TINT_CUSTOM,
++                        Settings.Global.getInt(mResolver, TINT_MODE, TINT_ACCENT))) : TINT_ACCENT;
++        final int color = tintEnabled && mode == TINT_CUSTOM
++                ? Settings.Global.getInt(mResolver, TINT_COLOR, 0xff448aff) & 0x00ffffff : 0;
++        final int alpha = tintEnabled
++                ? Math.max(0, Math.min(100, Settings.Global.getInt(mResolver, TINT_ALPHA, 50))) : 0;
++        return new State(tintEnabled, mode, color, alpha, readRim());
++    }
++
++    private Rim readRim() {
++        if (Settings.Global.getInt(mResolver, RIM_ENABLED, 0) == 0) return Rim.NONE;
++        final int style = Math.max(RIM_STYLE_CLASSIC, Math.min(RIM_STYLE_DIRECTIONAL_GLASS,
++                Settings.Global.getInt(mResolver, RIM_STYLE, DEFAULT_RIM_STYLE)));
++        final int rawAngle = Settings.Global.getInt(
++                mResolver, RIM_LIGHT_ANGLE, DEFAULT_RIM_LIGHT_ANGLE);
++        final float lightAngleDeg = ((rawAngle % 360) + 360) % 360;
++        return new Rim(true, Settings.Global.getInt(mResolver, RIM_COLOR, DEFAULT_RIM_COLOR),
++                percent(RIM_STRENGTH, DEFAULT_RIM_STRENGTH),
++                percent(RIM_TOP_ALPHA, DEFAULT_RIM_TOP_ALPHA),
++                percent(RIM_BOTTOM_ALPHA, DEFAULT_RIM_BOTTOM_ALPHA),
++                percent(RIM_SIDE_ALPHA, DEFAULT_RIM_SIDE_ALPHA),
++                tenths(RIM_EDGE_WIDTH, DEFAULT_RIM_EDGE_WIDTH_TENTHS, 0, 200),
++                tenths(RIM_GLOW_DEPTH, DEFAULT_RIM_GLOW_DEPTH_TENTHS, 0, 300),
++                percent(RIM_GLOW_ALPHA, DEFAULT_RIM_GLOW_ALPHA),
++                percent(RIM_CORNER_WIDTH_SCALE, DEFAULT_RIM_CORNER_WIDTH_SCALE),
++                percent(RIM_CORNER_ALPHA_SCALE, DEFAULT_RIM_CORNER_ALPHA_SCALE),
++                tenths(RIM_CORNER_TAPER_POWER, DEFAULT_RIM_CORNER_TAPER_POWER_TENTHS, 1, 80),
++                style,
++                lightAngleDeg,
++                percentRange(RIM_LIGHT_INTENSITY, DEFAULT_RIM_LIGHT_INTENSITY, 0, 250),
++                percentRange(RIM_OPPOSITE_INTENSITY, DEFAULT_RIM_OPPOSITE_INTENSITY, 0, 250),
++                percentRange(RIM_LIGHT_ANGLE_RANGE, DEFAULT_RIM_LIGHT_ANGLE_RANGE, 15, 100),
++                tenths(RIM_GLASS_EDGE_WIDTH, DEFAULT_RIM_GLASS_EDGE_WIDTH_TENTHS, 10, 240),
++                tenths(RIM_GLASS_EDGE_POW, DEFAULT_RIM_GLASS_EDGE_POW_TENTHS, 5, 80));
++    }
++
++    private float percent(String key, int fallback) {
++        return percentRange(key, fallback, 0, 100);
++    }
++
++    private float percentRange(String key, int fallback, int min, int max) {
++        return Math.max(min, Math.min(max, Settings.Global.getInt(mResolver, key, fallback)))
++                / 100f;
++    }
++
++    private float tenths(String key, int fallback, int min, int max) {
++        return Math.max(min, Math.min(max, Settings.Global.getInt(mResolver, key, fallback))) / 10f;
++    }
++
++    public static final class Rim {
++        public static final Rim NONE = new Rim(false, DEFAULT_RIM_COLOR,
++                DEFAULT_RIM_STRENGTH / 100f, DEFAULT_RIM_TOP_ALPHA / 100f,
++                DEFAULT_RIM_BOTTOM_ALPHA / 100f, DEFAULT_RIM_SIDE_ALPHA / 100f,
++                DEFAULT_RIM_EDGE_WIDTH_TENTHS / 10f, DEFAULT_RIM_GLOW_DEPTH_TENTHS / 10f,
++                DEFAULT_RIM_GLOW_ALPHA / 100f, DEFAULT_RIM_CORNER_WIDTH_SCALE / 100f,
++                DEFAULT_RIM_CORNER_ALPHA_SCALE / 100f,
++                DEFAULT_RIM_CORNER_TAPER_POWER_TENTHS / 10f,
++                DEFAULT_RIM_STYLE, DEFAULT_RIM_LIGHT_ANGLE,
++                DEFAULT_RIM_LIGHT_INTENSITY / 100f, DEFAULT_RIM_OPPOSITE_INTENSITY / 100f,
++                DEFAULT_RIM_LIGHT_ANGLE_RANGE / 100f,
++                DEFAULT_RIM_GLASS_EDGE_WIDTH_TENTHS / 10f,
++                DEFAULT_RIM_GLASS_EDGE_POW_TENTHS / 10f);
++
++        public final boolean enabled;
++        public final int color;
++        public final float strength;
++        public final float topAlpha;
++        public final float bottomAlpha;
++        public final float sideAlpha;
++        public final float edgeWidthDp;
++        public final float glowDepthDp;
++        public final float glowAlpha;
++        public final float cornerWidthScale;
++        public final float cornerAlphaScale;
++        public final float cornerTaperPower;
++        public final int style;
++        public final float lightAngleDeg;
++        public final float lightIntensity;
++        public final float oppositeLightIntensity;
++        public final float lightAngleRange;
++        public final float glassEdgeWidthDp;
++        public final float glassEdgePower;
++
++        public Rim(boolean enabled, int color, float strength, float topAlpha,
++                float bottomAlpha, float sideAlpha, float edgeWidthDp, float glowDepthDp,
++                float glowAlpha, float cornerWidthScale, float cornerAlphaScale,
++                float cornerTaperPower) {
++            this(enabled, color, strength, topAlpha, bottomAlpha, sideAlpha, edgeWidthDp,
++                    glowDepthDp, glowAlpha, cornerWidthScale, cornerAlphaScale, cornerTaperPower,
++                    DEFAULT_RIM_STYLE, DEFAULT_RIM_LIGHT_ANGLE,
++                    DEFAULT_RIM_LIGHT_INTENSITY / 100f, DEFAULT_RIM_OPPOSITE_INTENSITY / 100f,
++                    DEFAULT_RIM_LIGHT_ANGLE_RANGE / 100f,
++                    DEFAULT_RIM_GLASS_EDGE_WIDTH_TENTHS / 10f,
++                    DEFAULT_RIM_GLASS_EDGE_POW_TENTHS / 10f);
++        }
++
++        public Rim(boolean enabled, int color, float strength, float topAlpha,
++                float bottomAlpha, float sideAlpha, float edgeWidthDp, float glowDepthDp,
++                float glowAlpha, float cornerWidthScale, float cornerAlphaScale,
++                float cornerTaperPower, int style, float lightAngleDeg, float lightIntensity,
++                float oppositeLightIntensity, float lightAngleRange, float glassEdgeWidthDp,
++                float glassEdgePower) {
++            this.enabled = enabled;
++            this.color = color;
++            this.strength = strength;
++            this.topAlpha = topAlpha;
++            this.bottomAlpha = bottomAlpha;
++            this.sideAlpha = sideAlpha;
++            this.edgeWidthDp = edgeWidthDp;
++            this.glowDepthDp = glowDepthDp;
++            this.glowAlpha = glowAlpha;
++            this.cornerWidthScale = cornerWidthScale;
++            this.cornerAlphaScale = cornerAlphaScale;
++            this.cornerTaperPower = cornerTaperPower;
++            this.style = style;
++            this.lightAngleDeg = lightAngleDeg;
++            this.lightIntensity = lightIntensity;
++            this.oppositeLightIntensity = oppositeLightIntensity;
++            this.lightAngleRange = lightAngleRange;
++            this.glassEdgeWidthDp = glassEdgeWidthDp;
++            this.glassEdgePower = glassEdgePower;
++        }
++
++        public boolean matches(Rim other) {
++            if (other == null) return false;
++            return enabled == other.enabled && color == other.color && strength == other.strength
++                    && topAlpha == other.topAlpha && bottomAlpha == other.bottomAlpha
++                    && sideAlpha == other.sideAlpha && edgeWidthDp == other.edgeWidthDp
++                    && glowDepthDp == other.glowDepthDp && glowAlpha == other.glowAlpha
++                    && cornerWidthScale == other.cornerWidthScale
++                    && cornerAlphaScale == other.cornerAlphaScale
++                    && cornerTaperPower == other.cornerTaperPower
++                    && style == other.style && lightAngleDeg == other.lightAngleDeg
++                    && lightIntensity == other.lightIntensity
++                    && oppositeLightIntensity == other.oppositeLightIntensity
++                    && lightAngleRange == other.lightAngleRange
++                    && glassEdgeWidthDp == other.glassEdgeWidthDp
++                    && glassEdgePower == other.glassEdgePower;
++        }
++    }
++
++    public static final class State {
++        public final boolean tintEnabled;
++        public final Rim rim;
++        private final int mTintMode;
++        private final int mTintColor;
++        private final int mTintAlphaPercent;
++        private final int mTintAlpha;
++
++        private State(boolean tintEnabled, int mode, int color, int alpha, Rim rim) {
++            this.tintEnabled = tintEnabled;
++            mTintMode = mode;
++            mTintColor = color;
++            mTintAlphaPercent = alpha;
++            mTintAlpha = Math.round(alpha * 255f / 100f);
++            this.rim = rim;
++        }
++
++        public int getTintMode() {
++            return mTintMode;
++        }
++
++        public int getTintColor() {
++            return mTintColor;
++        }
++
++        public int getTintAlphaPercent() {
++            return mTintAlphaPercent;
++        }
++
++        public int resolveTint(Context context, int originalColor) {
++            if (!tintEnabled) return originalColor;
++            final int color;
++            if (mTintMode == TINT_CUSTOM) {
++                color = mTintColor;
++            } else {
++                color = context.getColor(mTintMode == TINT_SECONDARY
++                        ? android.R.color.system_accent2_500 : android.R.color.system_accent1_500);
++            }
++            return (color & 0x00ffffff) | (mTintAlpha << 24);
++        }
++
++        private boolean matches(State other) {
++            return tintEnabled == other.tintEnabled
++                    && mTintMode == other.mTintMode && mTintColor == other.mTintColor
++                    && mTintAlpha == other.mTintAlpha
++                    && rim.matches(other.rim);
++        }
++    }
++}
+diff --git a/src/com/android/settings/display/glass/rim/AxBlurRimPainter.java b/src/com/android/settings/display/glass/rim/AxBlurRimPainter.java
+new file mode 100644
+index 00000000000..4fbac3b18be
+--- /dev/null
++++ b/src/com/android/settings/display/glass/rim/AxBlurRimPainter.java
+@@ -0,0 +1,638 @@
++/*
++ * Copyright (C) 2026 Lunaris AOSP
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.display.glass.rim;
++
++import android.graphics.Canvas;
++import android.graphics.Color;
++import android.graphics.ColorFilter;
++import android.graphics.Paint;
++import android.graphics.Path;
++import android.graphics.PathMeasure;
++import android.graphics.RectF;
++import android.graphics.Region;
++import android.graphics.RuntimeShader;
++
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.List;
++
++/**
++ * @hide
++ */
++// App copy of com.android.internal.graphics.drawable.AxBlurRimPainter, which the SDK cannot see.
++public final class AxBlurRimPainter {
++    private static final float[] EDGE_DEPTHS = {0f, 0.2f, 0.5f, 0.8f, 1f};
++    private static final float[] EDGE_ALPHAS = {0f, 0.7f, 1f, 0.5f, 0f};
++    private static final float[] GLOW_DEPTHS = {0f, 0.08f, 0.2f, 0.4f, 0.65f, 1f};
++    private static final float[] GLOW_ALPHAS = {0f, 1f, 0.72f, 0.38f, 0.12f, 0f};
++    private static final float DIRECTIONAL_LIGHT_Z = -0.05f;
++
++    private static final String DIRECTIONAL_GLASS_AGSL = ""
++            + "uniform float4 uRect;\n"
++            + "uniform float4 uCornerRadii;\n"
++            + "uniform float4 uRimColor;\n"
++            + "uniform float uAlpha;\n"
++            + "uniform float uShapeEdgePx;\n"
++            + "uniform float uShapeEdgePow;\n"
++            + "uniform float3 uDirectionalLightDirection;\n"
++            + "uniform float uDirectionalLightIntensity;\n"
++            + "uniform float uDirectionalLightOppositeIntensity;\n"
++            + "uniform float uDirectionalLightAngleRange;\n"
++            + "\n"
++            + "float smooth5Map(float t) {\n"
++            + "    t = mix(0.5, 1.0, t);\n"
++            + "    t = clamp(t, 0.0, 1.0);\n"
++            + "    t = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);\n"
++            + "    return (t - 0.5) * 2.0;\n"
++            + "}\n"
++            + "\n"
++            + "float smooth5_vertical(float x, float k) {\n"
++            + "    float t = pow(clamp(x, 0.0, 1.0), k);\n"
++            + "    return smooth5Map(t);\n"
++            + "}\n"
++            + "\n"
++            + "float curve(float x, float powRatio) {\n"
++            + "    if (x >= 0.85) return 1.0;\n"
++            + "    float c = smooth5_vertical(clamp(x, 0.0, 1.0), 0.5);\n"
++            + "    return 1.0 - pow(1.0 - c, powRatio);\n"
++            + "}\n"
++            + "\n"
++            + "float box(float2 p, float2 b, float r) {\n"
++            + "    float2 d = abs(p) - b + r;\n"
++            + "    return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)) - r;\n"
++            + "}\n"
++            + "\n"
++            + "float rawSdf(float2 p, float2 b) {\n"
++            + "    float r = (p.y < 0.0)\n"
++            + "        ? ((p.x < 0.0) ? uCornerRadii.x : uCornerRadii.y)\n"
++            + "        : ((p.x < 0.0) ? uCornerRadii.w : uCornerRadii.z);\n"
++            + "    r = clamp(r, 0.0, min(b.x, b.y));\n"
++            + "    return box(p, b, r);\n"
++            + "}\n"
++            + "\n"
++            + "half curvedSdf(float2 p, float2 b, float edge, float edgePow) {\n"
++            + "    float d = rawSdf(p, b);\n"
++            + "    if (d < -edge) {\n"
++            + "        d = -edge;\n"
++            + "    } else if (d < 0.0) {\n"
++            + "        float per = -d / edge;\n"
++            + "        d = -curve(per, edgePow) * edge;\n"
++            + "    }\n"
++            + "    return half(d);\n"
++            + "}\n"
++            + "\n"
++            + "half3 calculateNormal(float2 pos, float2 halfSize, float edge, float edgePow) {\n"
++            + "    float eps = 1.0;\n"
++            + "    half rightSdf = curvedSdf(pos + float2(eps, 0.0), halfSize, edge, edgePow);\n"
++            + "    half leftSdf = curvedSdf(pos - float2(eps, 0.0), halfSize, edge, edgePow);\n"
++            + "    half topSdf = curvedSdf(pos + float2(0.0, eps), halfSize, edge, edgePow);\n"
++            + "    half bottomSdf = curvedSdf(pos - float2(0.0, eps), halfSize, edge, edgePow);\n"
++            + "    half2 xyGradient = half2((rightSdf - leftSdf) * half(0.5),\n"
++            + "            (topSdf - bottomSdf) * half(0.5));\n"
++            + "    return normalize(half3(xyGradient, half(1.0)));\n"
++            + "}\n"
++            + "\n"
++            + "half calculateLighting(half3 normal, half3 lightDirection, half intensity) {\n"
++            + "    half3 normalizedLightDir = normalize(lightDirection);\n"
++            + "    half dotProduct = dot(normal, normalizedLightDir);\n"
++            + "    half reflectionAngle = acos(clamp(dotProduct, half(-1.0), half(1.0)));\n"
++            + "    half angleRange = max(half(0.05), half(uDirectionalLightAngleRange));\n"
++            + "    half angleFactor = half(1.0) - (reflectionAngle / (half(3.1415926) * angleRange));\n"
++            + "    half adjustedIntensity = max(intensity * angleFactor, half(0.0));\n"
++            + "    return max(dotProduct, half(0.0)) * adjustedIntensity;\n"
++            + "}\n"
++            + "\n"
++            + "half4 main(float2 xy) {\n"
++            + "    float2 size = uRect.zw - uRect.xy;\n"
++            + "    if (size.x <= 0.0 || size.y <= 0.0) return half4(0.0);\n"
++            + "    float2 halfSize = size * 0.5;\n"
++            + "    float2 pos = (xy - uRect.xy) - halfSize;\n"
++            + "    float edge = clamp(uShapeEdgePx, 1.0, min(halfSize.x, halfSize.y));\n"
++            + "    float rawD = rawSdf(pos, halfSize);\n"
++            + "    if (rawD >= 0.0 || rawD <= -edge) return half4(0.0);\n"
++            + "    half d = curvedSdf(pos, halfSize, edge, uShapeEdgePow);\n"
++            + "    half sdf = -d / half(edge);\n"
++            + "    if (sdf <= half(0.0) || (half(1.0) - sdf) <= half(0.0001)) return half4(0.0);\n"
++            + "    half3 n = calculateNormal(pos, halfSize, edge, uShapeEdgePow);\n"
++            + "    half2 nlmXY = n.xy;\n"
++            + "    half3 lightNormal = half3(nlmXY.x, -nlmXY.y,\n"
++            + "            max(half(0.0), sqrt(max(half(0.0), half(1.0) - dot(nlmXY, nlmXY)))));\n"
++            + "    half3 lightDir = half3(uDirectionalLightDirection);\n"
++            + "    half lighting1 = calculateLighting(lightNormal, lightDir,\n"
++            + "            half(uDirectionalLightIntensity));\n"
++            + "    half lighting2 = calculateLighting(lightNormal,\n"
++            + "            lightDir * half3(-1.0, -1.0, 1.0),\n"
++            + "            half(uDirectionalLightOppositeIntensity));\n"
++            + "    half combined = max(lighting1 + lighting2, half(0.0));\n"
++            + "    half rawLight = pow(combined * half(0.5), half(0.85));\n"
++            + "    half rimLight = rawLight / (rawLight + half(0.85));\n"
++            + "    half outerAa = smoothstep(half(0.0), half(1.2), half(-rawD));\n"
++            + "    half outAlpha = clamp(rimLight * outerAa * half(uRimColor.a) * half(uAlpha),\n"
++            + "            half(0.0), half(1.0));\n"
++            + "    return half4(half3(uRimColor.rgb) * outAlpha, outAlpha);\n"
++            + "}\n";
++
++    private static final ThreadLocal<RuntimeShader> sDirectionalShader =
++            ThreadLocal.withInitial(() -> {
++                try {
++                    return new RuntimeShader(DIRECTIONAL_GLASS_AGSL);
++                } catch (RuntimeException e) {
++                    return null;
++                }
++            });
++
++    private final Path mOutline = new Path();
++    private final RectF mRect = new RectF();
++    private final Paint mPaint = new Paint();
++    private final Paint mLayerPaint = new Paint();
++    private final Paint mShaderPaint = new Paint();
++
++    private AxBlurCustomization.Rim mCachedStyle;
++    private float mCachedDensity;
++    private float[] mCachedRadii;
++    private float mCachedRadius;
++    private Path mCachedPath;
++    private int mCachedPathGeneration = -1;
++    private List<Mesh> mMeshes = Collections.emptyList();
++
++    public AxBlurRimPainter() {
++        mPaint.setColor(Color.WHITE);
++    }
++
++    public void draw(
++            Canvas canvas,
++            AxBlurCustomization.Rim style,
++            float density,
++            float left,
++            float top,
++            float right,
++            float bottom,
++            float cornerRadius,
++            float[] cornerRadii,
++            int alpha) {
++        draw(canvas, style, density, left, top, right, bottom, cornerRadius, cornerRadii,
++                null, alpha, null);
++    }
++
++    public void draw(
++            Canvas canvas,
++            AxBlurCustomization.Rim style,
++            float density,
++            float left,
++            float top,
++            float right,
++            float bottom,
++            float cornerRadius,
++            float[] cornerRadii,
++            Path clipPath,
++            int alpha,
++            ColorFilter colorFilter) {
++        if (style == null || !style.enabled || style.strength == 0f
++                || Color.alpha(style.color) == 0 || alpha <= 0) {
++            return;
++        }
++        if (!Float.isFinite(density) || density <= 0f
++                || !Float.isFinite(left) || !Float.isFinite(top)
++                || !Float.isFinite(right) || !Float.isFinite(bottom)
++                || right <= left || bottom <= top) {
++            return;
++        }
++        final float[] radii = (cornerRadii != null && cornerRadii.length >= 8) ? cornerRadii : null;
++        final float radius = Float.isFinite(cornerRadius) ? Math.max(0f, cornerRadius) : 0f;
++        final int clampedAlpha = Math.max(0, Math.min(255, alpha));
++        if (style.style == AxBlurCustomization.RIM_STYLE_DIRECTIONAL_GLASS
++                && clipPath == null
++                && canvas.isHardwareAccelerated()
++                && drawDirectionalGlass(canvas, style, density, left, top, right, bottom,
++                        radius, radii, clampedAlpha, colorFilter)) {
++            if (!mMeshes.isEmpty()) {
++                mMeshes = Collections.emptyList();
++                mCachedStyle = null;
++            }
++            return;
++        }
++        final int pathGeneration = clipPath != null ? clipPath.getGenerationId() : -1;
++        final float originX = clipPath == null ? left : 0f;
++        final float originY = clipPath == null ? top : 0f;
++        final float localLeft = left - originX;
++        final float localTop = top - originY;
++        final float localRight = right - originX;
++        final float localBottom = bottom - originY;
++        if (mCachedStyle == null
++                || !mCachedStyle.matches(style)
++                || mCachedDensity != density
++                || mRect.left != localLeft
++                || mRect.top != localTop
++                || mRect.right != localRight
++                || mRect.bottom != localBottom
++                || mCachedRadius != radius
++                || !sameRadii(radii)
++                || mCachedPath != clipPath
++                || mCachedPathGeneration != pathGeneration) {
++            mRect.set(localLeft, localTop, localRight, localBottom);
++            mOutline.rewind();
++            if (clipPath != null) {
++                mOutline.set(clipPath);
++            } else if (radii != null) {
++                mOutline.addRoundRect(mRect, radii, Path.Direction.CW);
++            } else if (radius > 0f) {
++                mOutline.addRoundRect(mRect, radius, radius, Path.Direction.CW);
++            } else {
++                mOutline.addRect(mRect, Path.Direction.CW);
++            }
++            mMeshes = buildMeshes(style, density, clipPath != null);
++            mCachedStyle = style;
++            mCachedDensity = density;
++            mCachedRadius = radius;
++            mCachedRadii = radii != null ? Arrays.copyOf(radii, 8) : null;
++            mCachedPath = clipPath;
++            mCachedPathGeneration = pathGeneration;
++        }
++        if (mMeshes.isEmpty()) return;
++        final int save = canvas.save();
++        try {
++            if (originX != 0f || originY != 0f) canvas.translate(originX, originY);
++            canvas.clipRect(mRect);
++            canvas.clipPath(mOutline);
++            for (int i = 0; i < mMeshes.size(); i++) {
++                final Mesh mesh = mMeshes.get(i);
++                if (mesh.layerAlpha == 0f) continue;
++                final int layer;
++                if (mesh.layerAlpha >= 0f) {
++                    mLayerPaint.setAlpha(Math.max(0, Math.min(255,
++                            Math.round(mesh.layerAlpha * clampedAlpha / 255f))));
++                    mLayerPaint.setColorFilter(colorFilter);
++                    mPaint.setAlpha(255);
++                    mPaint.setColorFilter(null);
++                    layer = canvas.saveLayer(mRect, mLayerPaint);
++                } else {
++                    mPaint.setAlpha(clampedAlpha);
++                    mPaint.setColorFilter(colorFilter);
++                    layer = 0;
++                }
++                canvas.drawVertices(
++                        Canvas.VertexMode.TRIANGLES,
++                        mesh.vertices.length,
++                        mesh.vertices,
++                        0,
++                        null,
++                        0,
++                        mesh.colors,
++                        0,
++                        mesh.indices,
++                        0,
++                        mesh.indices.length,
++                        mPaint);
++                if (layer != 0) canvas.restoreToCount(layer);
++            }
++        } finally {
++            canvas.restoreToCount(save);
++        }
++    }
++
++    private boolean drawDirectionalGlass(
++            Canvas canvas,
++            AxBlurCustomization.Rim style,
++            float density,
++            float left,
++            float top,
++            float right,
++            float bottom,
++            float radius,
++            float[] radii,
++            int clampedAlpha,
++            ColorFilter colorFilter) {
++        final RuntimeShader shader = sDirectionalShader.get();
++        if (shader == null) return false;
++        final float tl = radii != null ? (radii[0] + radii[1]) * 0.5f : radius;
++        final float tr = radii != null ? (radii[2] + radii[3]) * 0.5f : radius;
++        final float br = radii != null ? (radii[4] + radii[5]) * 0.5f : radius;
++        final float bl = radii != null ? (radii[6] + radii[7]) * 0.5f : radius;
++        final double rad = Math.toRadians(style.lightAngleDeg);
++        final float dirX = (float) Math.cos(rad);
++        final float dirY = (float) Math.sin(rad);
++        final float edgePx = Math.max(1f, style.glassEdgeWidthDp * density);
++        final float edgePow = Math.max(0.5f, style.glassEdgePower);
++        final float totalAlpha = (Color.alpha(style.color) / 255f)
++                * style.strength
++                * (clampedAlpha / 255f);
++        if (totalAlpha <= 0f) return true;
++
++        shader.setFloatUniform("uRect", left, top, right, bottom);
++        shader.setFloatUniform("uCornerRadii", tl, tr, br, bl);
++        shader.setFloatUniform("uRimColor",
++                Color.red(style.color) / 255f,
++                Color.green(style.color) / 255f,
++                Color.blue(style.color) / 255f,
++                1f);
++        shader.setFloatUniform("uAlpha", totalAlpha);
++        shader.setFloatUniform("uShapeEdgePx", edgePx);
++        shader.setFloatUniform("uShapeEdgePow", edgePow);
++        shader.setFloatUniform("uDirectionalLightDirection",
++                dirX, dirY, DIRECTIONAL_LIGHT_Z);
++        shader.setFloatUniform("uDirectionalLightIntensity",
++                Math.max(0f, style.lightIntensity));
++        shader.setFloatUniform("uDirectionalLightOppositeIntensity",
++                Math.max(0f, style.oppositeLightIntensity));
++        shader.setFloatUniform("uDirectionalLightAngleRange",
++                Math.max(0.05f, style.lightAngleRange));
++
++        mShaderPaint.setShader(shader);
++        mShaderPaint.setColorFilter(colorFilter);
++        mShaderPaint.setAlpha(255);
++        final float halfMin = Math.min(right - left, bottom - top) * 0.5f;
++        final float edge = Math.min(edgePx, halfMin);
++        final float topBand = Math.max(edge, Math.min(Math.max(tl, tr), halfMin));
++        final float bottomBand = Math.max(edge, Math.min(Math.max(bl, br), halfMin));
++        final float innerTop = top + topBand;
++        final float innerBottom = bottom - bottomBand;
++        if (innerTop >= innerBottom || left + edge >= right - edge) {
++            canvas.drawRect(left, top, right, bottom, mShaderPaint);
++            return true;
++        }
++        canvas.drawRect(left, top, right, innerTop, mShaderPaint);
++        canvas.drawRect(left, innerBottom, right, bottom, mShaderPaint);
++        canvas.drawRect(left, innerTop, left + edge, innerBottom, mShaderPaint);
++        canvas.drawRect(right - edge, innerTop, right, innerBottom, mShaderPaint);
++        return true;
++    }
++
++    private boolean sameRadii(float[] radii) {
++        if (mCachedRadii == null) return radii == null;
++        if (radii == null) return false;
++        for (int i = 0; i < 8; i++) {
++            if (mCachedRadii[i] != radii[i]) return false;
++        }
++        return true;
++    }
++
++    private List<Mesh> buildMeshes(AxBlurCustomization.Rim style, float density,
++            boolean arbitraryOutline) {
++        final ArrayList<Mesh> result = new ArrayList<>();
++        final PathMeasure measure = new PathMeasure(mOutline, true);
++        final float[] position = new float[2];
++        final float[] tangent = new float[2];
++        final float maxDepth = Math.min(mRect.width(), mRect.height()) * 0.45f;
++        final Region filledRegion = arbitraryOutline ? new Region() : null;
++        if (filledRegion != null) {
++            filledRegion.setPath(
++                    mOutline,
++                    new Region(
++                            (int) Math.floor(mRect.left),
++                            (int) Math.floor(mRect.top),
++                            (int) Math.ceil(mRect.right),
++                            (int) Math.ceil(mRect.bottom)));
++        }
++        do {
++            final float length = measure.getLength();
++            if (!Float.isFinite(length) || length <= 0f) continue;
++            final int count = Math.max(16, Math.min(2048, (int) Math.ceil(length / 2f)));
++            final float[] points = new float[count * 2];
++            final float[] normals = new float[count * 2];
++            for (int i = 0; i < count; i++) {
++                measure.getPosTan(length * i / count, position, tangent);
++                points[i * 2] = position[0];
++                points[i * 2 + 1] = position[1];
++                normals[i * 2] = -tangent[1];
++                normals[i * 2 + 1] = tangent[0];
++            }
++            int inwardVotes = 0;
++            for (int i = 0; filledRegion != null && i < count; i++) {
++                final float x = points[i * 2];
++                final float y = points[i * 2 + 1];
++                final float nx = normals[i * 2];
++                final float ny = normals[i * 2 + 1];
++                final boolean forward = filledRegion.contains(
++                        (int) Math.floor(x + nx * 2f), (int) Math.floor(y + ny * 2f));
++                final boolean backward = filledRegion.contains(
++                        (int) Math.floor(x - nx * 2f), (int) Math.floor(y - ny * 2f));
++                if (forward != backward) inwardVotes += forward ? 1 : -1;
++            }
++            float signedArea = 0f;
++            for (int i = 0; i < count; i++) {
++                final int next = (i + 1) % count;
++                signedArea += points[i * 2] * points[next * 2 + 1]
++                        - points[next * 2] * points[i * 2 + 1];
++            }
++            if (inwardVotes < 0 || (inwardVotes == 0 && signedArea < 0f)) {
++                for (int i = 0; i < normals.length; i++) normals[i] = -normals[i];
++            }
++            if (style.style == AxBlurCustomization.RIM_STYLE_DIRECTIONAL_GLASS) {
++                final float bevelPx = Math.min(Math.max(1f, style.glassEdgeWidthDp * density),
++                        maxDepth);
++                result.add(buildDirectionalFallbackMesh(points, normals, style, bevelPx));
++            } else {
++                if (style.glowDepthDp > 0f && style.glowAlpha > 0f) {
++                    result.add(buildMesh(
++                            points,
++                            normals,
++                            style,
++                            Math.min(style.glowDepthDp * density, maxDepth),
++                            GLOW_DEPTHS,
++                            GLOW_ALPHAS,
++                            style.glowAlpha));
++                }
++                if (style.edgeWidthDp > 0f) {
++                    result.add(buildMesh(
++                            points,
++                            normals,
++                            style,
++                            Math.min(style.edgeWidthDp * density, maxDepth),
++                            EDGE_DEPTHS,
++                            EDGE_ALPHAS,
++                            1f));
++                }
++            }
++        } while (measure.nextContour());
++        return result;
++    }
++
++    private Mesh buildDirectionalFallbackMesh(
++            float[] points,
++            float[] normals,
++            AxBlurCustomization.Rim style,
++            float depth) {
++        final int count = points.length / 2;
++        final float[] depths = GLOW_DEPTHS;
++        final float[] alphas = GLOW_ALPHAS;
++        final float[] vertices = new float[count * depths.length * 2];
++        final int[] colors = new int[count * depths.length];
++        final short[] indices = new short[count * (depths.length - 1) * 6];
++        final int rgb = style.color & 0x00ffffff;
++        final double rad = Math.toRadians(style.lightAngleDeg);
++        final float dirX = (float) Math.cos(rad);
++        final float dirY = (float) Math.sin(rad);
++        final float angleDenom = (float) (Math.PI * Math.max(0.05f, style.lightAngleRange));
++        final float baseAlpha = Color.alpha(style.color) * style.strength;
++        final float[] depthLimits = new float[count];
++        Arrays.fill(depthLimits, depth);
++        for (int i = 0; i < count; i++) {
++            final int previous = (i + count - 1) % count;
++            final int next = (i + 1) % count;
++            final float dnx = normals[next * 2] - normals[previous * 2];
++            final float dny = normals[next * 2 + 1] - normals[previous * 2 + 1];
++            final float change = (float) Math.sqrt(dnx * dnx + dny * dny);
++            if (change > 0.0001f) {
++                final float dx = points[next * 2] - points[previous * 2];
++                final float dy = points[next * 2 + 1] - points[previous * 2 + 1];
++                final float limit = (float) Math.sqrt(dx * dx + dy * dy) / change * 0.95f;
++                if (depth > limit) depthLimits[i] = limit;
++            }
++        }
++
++        for (int i = 0; i < count; i++) {
++            final float nx = normals[i * 2];
++            final float ny = normals[i * 2 + 1];
++            final float outX = -nx;
++            final float outY = ny;
++            final float l1 = directionalLightTerm(outX, outY, dirX, dirY, angleDenom,
++                    style.lightIntensity);
++            final float l2 = directionalLightTerm(outX, outY, -dirX, -dirY, angleDenom,
++                    style.oppositeLightIntensity);
++            final float combined = Math.max(0f, l1 + l2);
++            final float raw = (float) Math.pow(combined * 0.5f, 0.85);
++            final float rimLight = raw / (raw + 0.85f);
++            final float peakAlpha = baseAlpha * rimLight;
++            for (int level = 0; level < depths.length; level++) {
++                final int vertex = level * count + i;
++                final float inset = depthLimits[i] * depths[level];
++                vertices[vertex * 2] = points[i * 2] + nx * inset;
++                vertices[vertex * 2 + 1] = points[i * 2 + 1] + ny * inset;
++                final int a = Math.max(0, Math.min(255, Math.round(peakAlpha * alphas[level])));
++                colors[vertex] = rgb | (a << 24);
++            }
++        }
++        int index = 0;
++        for (int level = 0; level < depths.length - 1; level++) {
++            for (int i = 0; i < count; i++) {
++                final int next = (i + 1) % count;
++                final int outer = level * count + i;
++                final int outerNext = level * count + next;
++                final int inner = outer + count;
++                final int innerNext = outerNext + count;
++                indices[index++] = (short) outer;
++                indices[index++] = (short) outerNext;
++                indices[index++] = (short) inner;
++                indices[index++] = (short) inner;
++                indices[index++] = (short) outerNext;
++                indices[index++] = (short) innerNext;
++            }
++        }
++        return new Mesh(vertices, colors, indices, -1f);
++    }
++
++    private static float directionalLightTerm(
++            float nx, float ny, float lx, float ly, float angleDenom, float intensity) {
++        if (intensity <= 0f) return 0f;
++        final float dot = Math.max(-1f, Math.min(1f, nx * lx + ny * ly));
++        if (dot <= 0f) return 0f;
++        final float angle = (float) Math.acos(dot);
++        final float angleFactor = Math.max(0f, 1f - angle / angleDenom);
++        return dot * intensity * angleFactor;
++    }
++
++    private Mesh buildMesh(
++            float[] points,
++            float[] normals,
++            AxBlurCustomization.Rim style,
++            float depth,
++            float[] depths,
++            float[] alphas,
++            float opacity) {
++        final int count = points.length / 2;
++        final float[] vertices = new float[count * depths.length * 2];
++        final int[] colors = new int[count * depths.length];
++        final short[] indices = new short[count * (depths.length - 1) * 6];
++        final int rgb = style.color & 0x00ffffff;
++        final float[] depthLimits = new float[count];
++        Arrays.fill(depthLimits, depth);
++        boolean needsLayer = false;
++        for (int i = 0; i < count; i++) {
++            final int previous = (i + count - 1) % count;
++            final int next = (i + 1) % count;
++            final float nx = normals[next * 2] - normals[previous * 2];
++            final float ny = normals[next * 2 + 1] - normals[previous * 2 + 1];
++            final float change = (float) Math.sqrt(nx * nx + ny * ny);
++            if (change > 0.0001f) {
++                final float dx = points[next * 2] - points[previous * 2];
++                final float dy = points[next * 2 + 1] - points[previous * 2 + 1];
++                final float limit = (float) Math.sqrt(dx * dx + dy * dy) / change * 0.95f;
++                if (depth > limit) {
++                    depthLimits[i] = limit;
++                    needsLayer = true;
++                }
++            }
++        }
++        final float maxAlpha = Color.alpha(style.color)
++                * style.strength
++                * Math.max(style.topAlpha, Math.max(style.bottomAlpha, style.sideAlpha))
++                * opacity;
++        final float normalization = (needsLayer && maxAlpha > 0f) ? (255f / maxAlpha) : 1f;
++        for (int i = 0; i < count; i++) {
++            final float nx = normals[i * 2];
++            final float ny = normals[i * 2 + 1];
++            final int previous = (i + count - 1) % count;
++            final int next = (i + 1) % count;
++            final float normalDx = normals[next * 2] - normals[previous * 2];
++            final float normalDy = normals[next * 2 + 1] - normals[previous * 2 + 1];
++            final float normalChange = (float) Math.sqrt(normalDx * normalDx + normalDy * normalDy);
++            final float curvature = Math.max(0f, Math.min(1f, normalChange / 0.002f));
++            final float diagonal = Math.max(0f, Math.min(1f, 2f * Math.abs(nx * ny)));
++            final float corner = (float) Math.pow(diagonal, style.cornerTaperPower) * curvature;
++            final float widthScale = 1f - corner * (1f - style.cornerWidthScale);
++            final float alphaScale = 1f - corner * (1f - style.cornerAlphaScale);
++            final float edgeAlpha = style.sideAlpha
++                    + Math.abs(ny) * ((ny >= 0f ? style.topAlpha : style.bottomAlpha)
++                            - style.sideAlpha);
++            final float peakAlpha = Color.alpha(style.color)
++                    * style.strength
++                    * edgeAlpha
++                    * alphaScale
++                    * opacity
++                    * normalization;
++            for (int level = 0; level < depths.length; level++) {
++                final int vertex = level * count + i;
++                final float inset = depthLimits[i] * widthScale * depths[level];
++                vertices[vertex * 2] = points[i * 2] + nx * inset;
++                vertices[vertex * 2 + 1] = points[i * 2 + 1] + ny * inset;
++                final int a = Math.max(0, Math.min(255, Math.round(peakAlpha * alphas[level])));
++                colors[vertex] = rgb | (a << 24);
++            }
++        }
++        int index = 0;
++        for (int level = 0; level < depths.length - 1; level++) {
++            for (int i = 0; i < count; i++) {
++                final int next = (i + 1) % count;
++                final int outer = level * count + i;
++                final int outerNext = level * count + next;
++                final int inner = outer + count;
++                final int innerNext = outerNext + count;
++                indices[index++] = (short) outer;
++                indices[index++] = (short) outerNext;
++                indices[index++] = (short) inner;
++                indices[index++] = (short) inner;
++                indices[index++] = (short) outerNext;
++                indices[index++] = (short) innerNext;
++            }
++        }
++        return new Mesh(vertices, colors, indices, needsLayer ? maxAlpha : -1f);
++    }
++
++    private static final class Mesh {
++        final float[] vertices;
++        final int[] colors;
++        final short[] indices;
++        final float layerAlpha;
++
++        Mesh(float[] vertices, int[] colors, short[] indices, float layerAlpha) {
++            this.vertices = vertices;
++            this.colors = colors;
++            this.indices = indices;
++            this.layerAlpha = layerAlpha;
++        }
++    }
++}
