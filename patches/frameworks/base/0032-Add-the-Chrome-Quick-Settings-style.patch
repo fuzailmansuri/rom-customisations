@@ -1,0 +1,1168 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <130100626+fuzailmansuri@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH 032/140] Add the Chrome Quick Settings style
+
+Our own look: one shape for every tile and slider, in a Glass, Tint, Chrome or Material finish. Pick it under Liquid Glass > Quick Settings layout.
+
+---
+ .../qs/composefragment/ChromeLevel.kt         | 218 +++++++
+ .../systemui/qs/composefragment/QsSliders.kt  |  35 +-
+ .../systemui/qs/shared/style/ChromeLook.kt    | 200 ++++++
+ .../systemui/qs/shared/style/QsPanelStyle.kt  |   7 +-
+ .../qs/ui/composable/ChromeQuickSettings.kt   | 601 ++++++++++++++++++
+ .../composable/StyledQuickSettingsContent.kt  |   9 +-
+ 6 files changed, 1065 insertions(+), 5 deletions(-)
+ create mode 100644 packages/SystemUI/src/com/android/systemui/qs/composefragment/ChromeLevel.kt
+ create mode 100644 packages/SystemUI/src/com/android/systemui/qs/shared/style/ChromeLook.kt
+ create mode 100644 packages/SystemUI/src/com/android/systemui/qs/ui/composable/ChromeQuickSettings.kt
+
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/ChromeLevel.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/ChromeLevel.kt
+new file mode 100644
+index 000000000000..95a6a98104c0
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/ChromeLevel.kt
+@@ -0,0 +1,218 @@
++/*
++ * Copyright (C) 2026 The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.qs.composefragment
++
++import androidx.compose.animation.core.Animatable
++import androidx.compose.animation.core.spring
++import androidx.compose.foundation.gestures.awaitEachGesture
++import androidx.compose.foundation.gestures.awaitFirstDown
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.width
++import androidx.compose.material3.Icon
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.rememberUpdatedState
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawWithCache
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Rect
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.graphics.TransformOrigin
++import androidx.compose.ui.graphics.drawscope.clipPath
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.graphics.lerp
++import androidx.compose.ui.graphics.painter.Painter
++import androidx.compose.ui.hapticfeedback.HapticFeedbackType
++import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.platform.LocalHapticFeedback
++import androidx.compose.ui.semantics.ProgressBarRangeInfo
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.progressBarRangeInfo
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.semantics.setProgress
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.dp
++import com.android.systemui.qs.shared.style.ChromeLook
++import com.android.systemui.qs.shared.style.chromeSurface
++import com.android.systemui.qs.shared.style.smoothRect
++import kotlin.math.abs
++import kotlinx.coroutines.launch
++
++/**
++ * The Chrome style's upright slider. It moves with the finger from where the level is, rather than
++ * jumping to the finger, and stretches a little past either end.
++ */
++@Composable
++internal fun ChromeLevel(
++    look: ChromeLook,
++    label: String,
++    value: Float,
++    icon: Painter,
++    width: Dp?,
++    height: Dp,
++    interactive: Boolean,
++    onValueChanged: (Float) -> Unit,
++    onValueChangeFinished: (Float) -> Unit,
++    onTap: () -> Unit,
++    onLongPress: () -> Unit,
++) {
++    val scope = rememberCoroutineScope()
++    val haptics = LocalHapticFeedback.current
++    var dragging by remember { mutableStateOf(false) }
++    val shown = remember { Animatable(value) }
++    // Follows changes from elsewhere (keys, auto brightness) smoothly, and the finger directly.
++    LaunchedEffect(value, dragging) {
++        if (!dragging) shown.animateTo(value, spring(1f, 380f, .0005f))
++    }
++    val stretch = remember { Animatable(0f) }
++    val press = remember { Animatable(1f) }
++    val changed by rememberUpdatedState(onValueChanged)
++    val finished by rememberUpdatedState(onValueChangeFinished)
++    val tap by rememberUpdatedState(onTap)
++    val long by rememberUpdatedState(onLongPress)
++
++    Box(
++        Modifier.then(if (width != null) Modifier.width(width) else Modifier.fillMaxWidth())
++            .height(height)
++            .graphicsLayer {
++                val s = stretch.value
++                scaleX = press.value * (1f - abs(s) * .04f)
++                scaleY = press.value * (1f + abs(s) * .05f)
++                transformOrigin = TransformOrigin(.5f, if (s > 0f) 1f else if (s < 0f) 0f else .5f)
++            }
++            .semantics(mergeDescendants = true) {
++                contentDescription = label
++                progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
++                setProgress {
++                    changed(it.coerceIn(0f, 1f))
++                    finished(it.coerceIn(0f, 1f))
++                    true
++                }
++            }
++            .then(
++                if (!interactive) Modifier
++                else
++                    Modifier.pointerInput(Unit) {
++                        awaitEachGesture {
++                            val down = awaitFirstDown(requireUnconsumed = false)
++                            down.consume()
++                            scope.launch { press.animateTo(.97f, spring(.7f, 900f)) }
++                            val start = shown.value
++                            val slop = viewConfiguration.touchSlop
++                            var from = down.position.y
++                            var level = start
++                            var moved = false
++                            var lifted = false
++                            var atEnd = false
++
++                            /** Follows the finger until it moves, or until it lifts or is lost. */
++                            suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope
++                                .follow(untilMoved: Boolean) {
++                                while (true) {
++                                    val change =
++                                        awaitPointerEvent().changes.firstOrNull { it.id == down.id }
++                                            ?: return
++                                    change.consume()
++                                    if (!change.pressed) {
++                                        lifted = true
++                                        return
++                                    }
++                                    val y = change.position.y
++                                    if (!moved) {
++                                        if (abs(y - from) <= slop) continue
++                                        moved = true
++                                        dragging = true
++                                        from = y
++                                        if (untilMoved) return
++                                    }
++                                    val raw = start + (from - y) / size.height
++                                    level = raw.coerceIn(0f, 1f)
++                                    val end = raw <= 0f || raw >= 1f
++                                    if (end && !atEnd) {
++                                        haptics.performHapticFeedback(
++                                            HapticFeedbackType.SegmentTick
++                                        )
++                                    }
++                                    atEnd = end
++                                    val past = (raw - level) * 3f
++                                    val pull = past / (abs(past) * .62f + 1f)
++                                    scope.launch {
++                                        shown.snapTo(level)
++                                        stretch.snapTo(pull)
++                                    }
++                                    changed(level)
++                                }
++                            }
++
++                            val inTime =
++                                withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
++                                    follow(untilMoved = true)
++                                    true
++                                }
++                            when {
++                                inTime == null -> {
++                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
++                                    long()
++                                    // The rest of this gesture does nothing more.
++                                    while (true) {
++                                        val event = awaitPointerEvent()
++                                        event.changes.forEach { it.consume() }
++                                        if (event.changes.none { it.pressed }) break
++                                    }
++                                }
++                                moved -> {
++                                    follow(untilMoved = false)
++                                    finished(level)
++                                }
++                                lifted -> tap()
++                            }
++                            dragging = false
++                            scope.launch { press.animateTo(1f, spring(.8f, 900f)) }
++                            scope.launch { stretch.animateTo(0f, spring(1f, 380f)) }
++                        }
++                    }
++            )
++            .chromeSurface(look)
++            .drawWithCache {
++                val path =
++                    Path().apply {
++                        smoothRect(Rect(Offset.Zero, size), size.minDimension * look.corners.share)
++                    }
++                val fill = look.fill(size)
++                onDrawBehind {
++                    val filled = size.height * shown.value.coerceIn(0f, 1f)
++                    clipPath(path) {
++                        drawRect(
++                            fill,
++                            Offset(0f, size.height - filled),
++                            Size(size.width, filled),
++                        )
++                    }
++                }
++            },
++        contentAlignment = Alignment.BottomCenter,
++    ) {
++        // The icon sits about 18 to 44 dp above the bottom, so it changes as the level passes it.
++        val covered = ((value * height.value - 26f) / 10f).coerceIn(0f, 1f)
++        Icon(
++            painter = icon,
++            contentDescription = null,
++            tint = lerp(look.text, look.onText, covered),
++            modifier = Modifier.padding(bottom = 18.dp).size(26.dp),
++        )
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QsSliders.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QsSliders.kt
+index b08e5531d599..c29267fc4376 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QsSliders.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QsSliders.kt
+@@ -184,6 +184,7 @@ import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
+ import com.android.systemui.qs.panels.ui.compose.TileGrid
+ import com.android.systemui.qs.shared.style.LiquidGlassBrightness
+ import com.android.systemui.qs.shared.style.LiquidGlassVolume
++import com.android.systemui.qs.shared.style.LocalChromeLook
+ import com.android.systemui.qs.shared.style.glassRim
+ import com.android.systemui.qs.shared.style.liquidGlassOn
+ import com.android.systemui.qs.shared.ui.QuickSettings.Elements
+@@ -406,7 +407,22 @@ fun VolumeLayout(
+                                 else R.drawable.ic_volume_media,
+                         )
+                 )
+-            if (horizontal) {
++            val chrome = LocalChromeLook.current
++            if (chrome != null && !horizontal) {
++                ChromeLevel(
++                    look = chrome,
++                    label = stringResource(R.string.stream_music),
++                    value = sliderValue,
++                    icon = icon,
++                    width = verticalWidth,
++                    height = sliderHeight,
++                    interactive = interactive,
++                    onValueChanged = onValueChanged,
++                    onValueChangeFinished = onValueChangeFinished,
++                    onTap = toggleMute,
++                    onLongPress = onLongPress ?: toggleMute,
++                )
++            } else if (horizontal) {
+                 HorizontalSlider(
+                     scope = scope,
+                     value = sliderValue,
+@@ -597,7 +613,22 @@ fun BrightnessLayout(
+                         else if (liquidGlassOn) R.drawable.lg_glyph_sun_max_fill
+                         else R.drawable.ic_qs_brightness_auto_off_new
+                 )
+-            if (horizontal) {
++            val chrome = LocalChromeLook.current
++            if (chrome != null && !horizontal) {
++                ChromeLevel(
++                    look = chrome,
++                    label = stringResource(R.string.accessibility_brightness),
++                    value = sliderValue,
++                    icon = icon,
++                    width = verticalWidth,
++                    height = sliderHeight,
++                    interactive = interactive,
++                    onValueChanged = onValueChanged,
++                    onValueChangeFinished = onValueChangeFinished,
++                    onTap = toggleBrightnessMode,
++                    onLongPress = onLongPress ?: toggleBrightnessMode,
++                )
++            } else if (horizontal) {
+                 HorizontalSlider(
+                     scope = scope,
+                     value = sliderValue,
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/shared/style/ChromeLook.kt b/packages/SystemUI/src/com/android/systemui/qs/shared/style/ChromeLook.kt
+new file mode 100644
+index 000000000000..6f39515cc1f2
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/qs/shared/style/ChromeLook.kt
+@@ -0,0 +1,200 @@
++/*
++ * Copyright (C) 2026 The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.qs.shared.style
++
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.Immutable
++import androidx.compose.runtime.compositionLocalOf
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawWithCache
++import androidx.compose.ui.geometry.CornerRadius
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Rect
++import androidx.compose.ui.geometry.RoundRect
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Outline
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.graphics.drawscope.Stroke
++import androidx.compose.ui.graphics.drawscope.scale
++import androidx.compose.ui.graphics.lerp
++import androidx.compose.ui.unit.Density
++import androidx.compose.ui.unit.LayoutDirection
++import androidx.compose.ui.unit.dp
++import com.android.systemui.qs.composefragment.secureIntSetting
++
++/** What the Chrome style's tiles are made of. Material is solid; the others let the blur through. */
++enum class ChromeFinish { Glass, Tint, Chrome, Material }
++
++/**
++ * The one shape every tile and slider has, whatever its size: the corner as a share of the shorter
++ * side.
++ */
++enum class ChromeCorners(val share: Float) { Round(.5f), Squircle(.325f), Square(.1f) }
++
++/** The look of the Chrome style, as chosen in Settings. */
++@Immutable
++class ChromeLook(
++    val finish: ChromeFinish,
++    val corners: ChromeCorners,
++    accent: Color,
++    onAccent: Color,
++    private val surface: Color,
++    val text: Color,
++) {
++    private val solid = finish == ChromeFinish.Material
++
++    /** Text and icons on something that is switched on. */
++    val onText = if (solid || finish == ChromeFinish.Tint) onAccent else Navy
++    val soft = text.copy(alpha = .69f)
++
++    private val stops: Array<Pair<Float, Color>> =
++        when (finish) {
++            ChromeFinish.Glass -> arrayOf(0f to Color(0xFFF1F2F7), 1f to Color(0xFFE4E6EF))
++            ChromeFinish.Tint -> arrayOf(0f to accent, 1f to lerp(accent, Color.Black, .12f))
++            ChromeFinish.Material -> arrayOf(0f to accent, 1f to accent)
++            ChromeFinish.Chrome ->
++                arrayOf(
++                    .05f to Color.White,
++                    .38f to Color(0xFFD2CDC9),
++                    .56f to Color(0xFFF5F2EF),
++                    1f to Color(0xFFB3ADA9),
++                )
++        }
++
++    /** What fills a switched-on tile, and a slider up to its level. */
++    fun fill(size: Size) =
++        Brush.linearGradient(
++            *stops,
++            start = Offset.Zero,
++            end = Offset(size.width, size.height),
++        )
++
++    /** What a tile is made of while it is off. The panel behind it is blurred already. */
++    fun wash(size: Size): Brush =
++        Brush.linearGradient(
++            if (solid) listOf(surface, surface)
++            else listOf(Color(0x30FFFFFF), Color(0x12FFFFFF), Color(0x1AFFFFFF)),
++            Offset.Zero,
++            Offset(size.width, size.height),
++        )
++
++    val rimmed
++        get() = !solid
++
++    companion object {
++        const val FINISH_SETTING = "qs_chrome_finish"
++        const val CORNERS_SETTING = "qs_chrome_corners"
++        private val Navy = Color(0xFF071540)
++        internal val Rim =
++            listOf(Color(0xB0FFFFFF), Color(0x1CFFFFFF), Color(0x08FFFFFF), Color(0x55FFFFFF))
++    }
++}
++
++/** The Chrome look while the Chrome style is shown, otherwise null. */
++val LocalChromeLook = compositionLocalOf<ChromeLook?> { null }
++
++@Composable
++fun rememberChromeLook(): ChromeLook {
++    val finish = secureIntSetting(ChromeLook.FINISH_SETTING, ChromeFinish.Glass.ordinal)
++    val corners = secureIntSetting(ChromeLook.CORNERS_SETTING, ChromeCorners.Round.ordinal)
++    val colors = MaterialTheme.colorScheme
++    return remember(finish, corners, colors) {
++        ChromeLook(
++            finish = ChromeFinish.entries.getOrElse(finish) { ChromeFinish.Glass },
++            corners = ChromeCorners.entries.getOrElse(corners) { ChromeCorners.Round },
++            accent = colors.primary,
++            onAccent = colors.onPrimary,
++            surface = colors.surfaceContainerHighest,
++            text = colors.onSurface,
++        )
++    }
++}
++
++/** One corner: distances from it along the side it comes from and the side it goes to. */
++private val SmoothCorner =
++    floatArrayOf(
++        1.0885f, 0f, .8684f, 0f, .6315f, .0749f,
++        .3728f, .1691f, .1691f, .3728f, .0749f, .6315f,
++        0f, .8684f, 0f, 1.0885f, 0f, 1.5287f,
++    )
++
++/**
++ * A rectangle with corners of radius [k] that ease into the sides, as a squircle's do, while there
++ * is room for that. Without room it is a plain rounded rectangle, or a circle.
++ */
++fun Path.smoothRect(r: Rect, k: Float) {
++    rewind()
++    if (k < 1f || k * 1.529f > r.minDimension / 2 + .5f) {
++        addRoundRect(RoundRect(r, CornerRadius(k.coerceIn(0f, r.minDimension / 2))))
++        return
++    }
++    val e = 1.5287f * k
++    fun corner(x: Float, y: Float, ax: Float, ay: Float, bx: Float, by: Float) {
++        for (i in SmoothCorner.indices step 6) {
++            fun px(j: Int) = x + (ax * SmoothCorner[i + j] + bx * SmoothCorner[i + j + 1]) * k
++            fun py(j: Int) = y + (ay * SmoothCorner[i + j] + by * SmoothCorner[i + j + 1]) * k
++            cubicTo(px(0), py(0), px(2), py(2), px(4), py(4))
++        }
++    }
++    moveTo(r.left + e, r.top)
++    lineTo(r.right - e, r.top)
++    corner(r.right, r.top, -1f, 0f, 0f, 1f)
++    lineTo(r.right, r.bottom - e)
++    corner(r.right, r.bottom, 0f, -1f, -1f, 0f)
++    lineTo(r.left + e, r.bottom)
++    corner(r.left, r.bottom, 1f, 0f, 0f, -1f)
++    lineTo(r.left, r.top + e)
++    corner(r.left, r.top, 0f, 1f, 1f, 0f)
++    close()
++}
++
++/** A smooth rectangle whose corner is [share] of its shorter side, but at most [most] pixels. */
++class ChromeShape(private val share: Float, private val most: Float = Float.MAX_VALUE) : Shape {
++    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) =
++        Outline.Generic(
++            Path().apply {
++                smoothRect(Rect(Offset.Zero, size), minOf(size.minDimension * share, most))
++            }
++        )
++
++    override fun equals(other: Any?) =
++        other is ChromeShape && other.share == share && other.most == most
++
++    override fun hashCode() = 31 * share.hashCode() + most.hashCode()
++}
++
++/** The surface of a tile, filled as [on] goes from 0 to 1. Only redraws while it changes. */
++fun Modifier.chromeSurface(look: ChromeLook, on: () -> Float = { 0f }): Modifier =
++    drawWithCache {
++        val radius = size.minDimension * look.corners.share
++        val path = Path().apply { smoothRect(Rect(Offset.Zero, size), radius) }
++        val fill = look.fill(size)
++        val wash = look.wash(size)
++        val line = 1.dp.toPx()
++        val rim =
++            Path().apply {
++                smoothRect(Rect(Offset.Zero, size).deflate(line / 2), radius - line / 2)
++            }
++        val rimBrush =
++            Brush.linearGradient(ChromeLook.Rim, Offset.Zero, Offset(size.width, size.height))
++        onDrawBehind {
++            val lit = on().coerceIn(0f, 1f)
++            if (lit < .995f) {
++                drawPath(path, wash)
++                if (look.rimmed) drawPath(rim, rimBrush, style = Stroke(line))
++            }
++            if (lit > .005f) {
++                scale(.6f + .4f * lit) {
++                    drawPath(path, fill, (lit * 1.6f).coerceAtMost(1f))
++                }
++            }
++        }
++    }
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyle.kt b/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyle.kt
+index 3b5f8cded100..40201064c945 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyle.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyle.kt
+@@ -32,7 +32,10 @@ enum class QsPanelStyle(val value: Int) {
+     Stock(6),
+ 
+     /** Lunaris' Modular QS: media and tall sliders, wide tiles, round toggles. */
+-    Lunaris(7);
++    Lunaris(7),
++
++    /** This ROM's own look: one shape for every tile and slider, in a choice of finishes. */
++    Chrome(8);
+ 
+     /** Uses AOSP's own tiles and Quick Settings content rather than a Penguin layout. */
+     val stockLayout: Boolean
+@@ -47,7 +50,7 @@ enum class QsPanelStyle(val value: Int) {
+         val DEFAULT = Stock
+ 
+         // Keep only the older legacy Default (0) hidden; expose all ported styles including
+-        // OneUi (4) and Lunaris (7).
++        // OneUi (4), Lunaris (7) and Chrome (8).
+         private val HIDDEN = setOf(0)
+ 
+         fun fromValue(value: Int): QsPanelStyle =
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/ui/composable/ChromeQuickSettings.kt b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/ChromeQuickSettings.kt
+new file mode 100644
+index 000000000000..b94f70245b2a
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/ChromeQuickSettings.kt
+@@ -0,0 +1,601 @@
++/*
++ * Copyright (C) 2026 The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.qs.ui.composable
++
++import android.service.quicksettings.Tile
++import androidx.activity.compose.BackHandler
++import androidx.compose.animation.core.Animatable
++import androidx.compose.animation.core.animateFloatAsState
++import androidx.compose.animation.core.spring
++import androidx.compose.foundation.ExperimentalFoundationApi
++import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.combinedClickable
++import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.interaction.collectIsPressedAsState
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Arrangement.spacedBy
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.BoxWithConstraints
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.pager.HorizontalPager
++import androidx.compose.foundation.pager.rememberPagerState
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.MusicNote
++import androidx.compose.material3.Icon
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.runtime.snapshotFlow
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.geometry.Rect
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.hapticfeedback.HapticFeedbackType
++import androidx.compose.ui.layout.boundsInRoot
++import androidx.compose.ui.layout.onGloballyPositioned
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.platform.LocalHapticFeedback
++import androidx.compose.ui.res.dimensionResource
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.semantics.Role
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.semantics.stateDescription
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import com.android.compose.animation.scene.ContentScope
++import com.android.compose.gesture.gesturesDisabled
++import com.android.compose.modifiers.thenIf
++import com.android.systemui.compose.modifiers.sysuiResTag
++import com.android.systemui.lifecycle.rememberViewModel
++import com.android.systemui.media.remedia.ui.compose.Media
++import com.android.systemui.qs.composefragment.BrightnessLayout
++import com.android.systemui.qs.composefragment.LocalQsTileDetails
++import com.android.systemui.qs.composefragment.PenguinMediaCard
++import com.android.systemui.qs.composefragment.VolumeLayout
++import com.android.systemui.qs.composefragment.detailsOrSettings
++import com.android.systemui.qs.composefragment.primaryAction
++import com.android.systemui.qs.composefragment.rememberTileState
++import com.android.systemui.qs.composefragment.ui.GridAnchor
++import com.android.systemui.qs.panels.ui.compose.TileListener
++import com.android.systemui.qs.panels.ui.compose.infinitegrid.SmallTileContent
++import com.android.systemui.qs.panels.ui.compose.toolbar.EditModeButton
++import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
++import com.android.systemui.qs.shared.style.ChromeLook
++import com.android.systemui.qs.shared.style.ChromeShape
++import com.android.systemui.qs.shared.style.LocalChromeLook
++import com.android.systemui.qs.shared.style.LocalGlassBlurAlpha
++import com.android.systemui.qs.shared.style.chromeSurface
++import com.android.systemui.qs.shared.style.rememberChromeLook
++import com.android.systemui.qs.shared.ui.QuickSettings.Elements
++import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
++import com.android.systemui.res.R
++import com.android.systemui.scene.shared.model.Overlays
++import kotlinx.coroutines.flow.filterNotNull
++
++/*
++ * The Chrome style: every tile and slider has one shape, on one grid of four columns. Two wide
++ * tiles sit beside a media card, then the brightness and volume sliders beside four toggles, then
++ * the rest of the user's tiles. Nothing overshoots.
++ */
++
++private const val Columns = 4
++private const val RestRows = 2
++private const val WideRestRows = 4
++private val Gap = 14.dp
++private val Edge = 8.dp
++private val ConnectivitySpecs = listOf(listOf("internet", "wifi", "cell"), listOf("bt"))
++
++/** The size of one cell, for a block [width] wide. */
++private class Cells(width: Dp) {
++    val column = (width - Gap * (Columns - 1)) / Columns
++    val unit = column.coerceAtMost(84.dp)
++
++    fun high(rows: Int) = unit * rows + Gap * (rows - 1)
++
++    fun wide(columns: Int) = column * columns + Gap * (columns - 1)
++}
++
++/** Where the tiles go. Tiles that don't exist leave no holes: the next ones move up. */
++private class ChromePlan(tiles: List<TileViewModel>, large: Set<String>) {
++    val wide: List<TileViewModel>
++    val quad: List<TileViewModel>
++    val rest: List<TileViewModel>
++
++    init {
++        val connectivity =
++            ConnectivitySpecs.mapNotNull { specs ->
++                specs.firstNotNullOfOrNull { spec -> tiles.firstOrNull { it.spec.spec == spec } }
++            }
++        wide = (connectivity + tiles.filter { it !in connectivity }).take(2)
++        val others = tiles.filter { it !in wide }
++        quad = others.filter { it.spec.spec !in large }.take(4)
++        rest = others.filter { it !in quad }
++    }
++}
++
++/** Fills rows in order; a row with one free cell takes the next small tile instead of a hole. */
++private fun packRows(tiles: List<TileViewModel>, large: Set<String>): List<List<TileViewModel>> {
++    val left = tiles.toMutableList()
++    val rows = mutableListOf<List<TileViewModel>>()
++    while (left.isNotEmpty()) {
++        val row = mutableListOf<TileViewModel>()
++        var free = Columns
++        while (free > 0) {
++            val next = left.firstOrNull { free >= 2 || it.spec.spec !in large } ?: break
++            left -= next
++            row += next
++            free -= if (next.spec.spec in large) 2 else 1
++        }
++        rows += row
++    }
++    return rows
++}
++
++private object ChromeOrigins {
++    var brightness by mutableStateOf<Rect?>(null)
++    var volume by mutableStateOf<Rect?>(null)
++    var media by mutableStateOf<Rect?>(null)
++}
++
++@Composable
++internal fun ContentScope.ChromeQuickSettingsContent(
++    viewModel: QuickSettingsContainerViewModel,
++    modifier: Modifier = Modifier,
++) {
++    val look = rememberChromeLook()
++    val tiles = viewModel.tileGridViewModel.tileViewModels
++    val largeTiles = viewModel.tileGridViewModel.largeTiles
++    val large = remember(largeTiles) { largeTiles.map { it.spec }.toSet() }
++    val plan = remember(tiles, large) { ChromePlan(tiles, large) }
++    val host = qsHostTransition()
++
++    var interactable by remember { mutableStateOf(false) }
++    LaunchedEffect(Unit) {
++        snapshotFlow { Elements.QuickSettingsContent.currentAlpha() }
++            .filterNotNull()
++            .collect { interactable = it >= .5f }
++    }
++    var listening by remember { mutableStateOf(false) }
++    androidx.lifecycle.compose.LifecycleStartEffect(Unit) {
++        listening = true
++        onStopOrDispose { listening = false }
++    }
++    TileListener(tiles) { listening }
++
++    // Holding a slider opens it large with its options; tapping the media card opens the player.
++    val open =
++        PenguinSliderExpansion.sheet != PenguinSliderSheet.None || PenguinMediaExpansion.expanded
++    val sheet = remember { Animatable(0f) }
++    LaunchedEffect(open) {
++        if (open) sheet.animateTo(1f, spring(1f, 420f, .0005f))
++        // Quicker on the way back, and without a long tail that still holds the panel.
++        else sheet.animateTo(0f, spring(1f, 620f, .004f))
++    }
++    // The sheet keeps its content while it goes back into its tile.
++    var shownSheet by remember { mutableStateOf(PenguinSliderExpansion.sheet) }
++    var shownMedia by remember { mutableStateOf(PenguinMediaExpansion.expanded) }
++    if (open) {
++        shownMedia = PenguinMediaExpansion.expanded
++        shownSheet = if (shownMedia) PenguinSliderSheet.None else PenguinSliderExpansion.sheet
++    }
++    val sheetShowing = open || sheet.isRunning
++    BackHandler(enabled = open) { closeExpansions() }
++    val panelVisible = isAlwaysComposedContentVisible()
++    LaunchedEffect(panelVisible) { if (!panelVisible) closeExpansions() }
++
++    val showMedia = viewModel.showMedia && viewModel.hasMediaCards && panelVisible
++
++    CompositionLocalProvider(LocalChromeLook provides look) {
++        Box(
++            modifier
++                .element(Elements.QuickSettingsContent)
++                .padding(horizontal = dimensionResource(id = R.dimen.qs_horizontal_margin))
++                .sysuiResTag("quick_settings_panel")
++        ) {
++            QsColumns(
++                gap = Gap,
++                modifier =
++                    Modifier.padding(horizontal = Edge)
++                        .graphicsLayer {
++                            alpha = 1f - sheet.value
++                            scaleX = 1f - .06f * sheet.value
++                            scaleY = scaleX
++                        }
++                        .thenIf(open) { Modifier.gesturesDisabled() },
++                first = {
++                    BoxWithConstraints(Modifier.fillMaxWidth()) {
++                        val cells = remember(maxWidth) { Cells(maxWidth) }
++                        Column(verticalArrangement = spacedBy(Gap)) {
++                            Row(
++                                Modifier.rowIn(host, 0).fillMaxWidth(),
++                                horizontalArrangement = spacedBy(Gap),
++                            ) {
++                                if (plan.wide.isNotEmpty()) {
++                                    Column(Modifier.weight(1f), spacedBy(Gap)) {
++                                        val one = plan.wide.size == 1
++                                        plan.wide.forEach {
++                                            WideTile(
++                                                it,
++                                                look,
++                                                Modifier.fillMaxWidth()
++                                                    .height(cells.high(if (one) 2 else 1)),
++                                            )
++                                        }
++                                    }
++                                }
++                                MediaTile(
++                                    viewModel,
++                                    look,
++                                    showMedia,
++                                    cells,
++                                    Modifier.weight(1f).height(cells.high(2)),
++                                )
++                            }
++                            Row(
++                                Modifier.rowIn(host, 1).fillMaxWidth(),
++                                horizontalArrangement = spacedBy(Gap),
++                            ) {
++                                Element(Elements.BrightnessSlider, Modifier.weight(1f)) {
++                                    Sliders(cells, interactable)
++                                }
++                                if (plan.quad.isNotEmpty()) {
++                                    Column(Modifier.weight(1f), spacedBy(Gap)) {
++                                        plan.quad.chunked(2).forEach { pair ->
++                                            Row(
++                                                Modifier.fillMaxWidth(),
++                                                horizontalArrangement = spacedBy(Gap),
++                                            ) {
++                                                pair.forEach {
++                                                    SmallTile(
++                                                        it,
++                                                        look,
++                                                        Modifier.weight(1f).height(cells.unit),
++                                                    )
++                                                }
++                                                if (pair.size == 1) Spacer(Modifier.weight(1f))
++                                            }
++                                        }
++                                    }
++                                }
++                            }
++                        }
++                    }
++                },
++                second = {
++                    Box(Modifier.element(Elements.QuickSettingsTiles)) {
++                        GridAnchor()
++                        RestTiles(plan.rest, large, look, host)
++                    }
++                    if (contentKey != Overlays.QuickSettingsShade) {
++                        val editButtonViewModel =
++                            rememberViewModel(traceName = "ChromeQuickSettings-editButton") {
++                                viewModel.editModeButtonViewModelFactory.create()
++                            }
++                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
++                            EditModeButton(viewModel = editButtonViewModel, isVisible = interactable)
++                        }
++                    }
++                },
++            )
++            if (sheetShowing) {
++                if (open) {
++                    Box(
++                        Modifier.matchParentSize()
++                            .clickable(
++                                interactionSource = remember { MutableInteractionSource() },
++                                indication = null,
++                            ) {
++                                closeExpansions()
++                            }
++                    )
++                }
++                val outerGlass = LocalGlassBlurAlpha.current
++                val glass = remember(outerGlass) { { outerGlass() * sheet.value } }
++                CosSheet(
++                    origin =
++                        when {
++                            shownMedia -> ChromeOrigins.media
++                            shownSheet == PenguinSliderSheet.Volume -> ChromeOrigins.volume
++                            else -> ChromeOrigins.brightness
++                        },
++                    progress = { sheet.value },
++                    glass = glass,
++                    modifier = Modifier.align(Alignment.TopCenter),
++                ) {
++                    if (!shownMedia) {
++                        PenguinSliderSheetContent(shownSheet)
++                    } else if (viewModel.showMedia && viewModel.hasMediaCards) {
++                        PenguinMediaCard(
++                            viewModelFactory = viewModel.mediaViewModelFactory,
++                            behavior = QuickSettingsContainerViewModel.mediaUiBehavior,
++                            expanded = true,
++                        )
++                    }
++                }
++            }
++        }
++    }
++}
++
++/** Rows settle into place one just after another as the panel opens, and never pass it. */
++private fun Modifier.rowIn(host: QsHostTransition, row: Int): Modifier = graphicsLayer {
++    val shown = host.shownProgress()
++    val late = row * .07f
++    val t = ((shown - late) / (1f - late)).coerceIn(0f, 1f)
++    alpha = t * t * (3f - 2f * t)
++    translationY = -(1f - t) * (1f - t) * (10f + 12f * row).dp.toPx()
++}
++
++@Composable
++private fun Sliders(cells: Cells, interactable: Boolean) {
++    Row(
++        Modifier.fillMaxWidth().thenIf(!interactable) { Modifier.gesturesDisabled() },
++        horizontalArrangement = spacedBy(Gap),
++    ) {
++        Box(
++            Modifier.weight(1f).onGloballyPositioned {
++                ChromeOrigins.brightness = it.boundsInRoot()
++            }
++        ) {
++            BrightnessLayout(
++                enable = interactable,
++                verticalWidth = null,
++                sliderHeight = cells.high(2),
++                onLongPress = { PenguinSliderExpansion.sheet = PenguinSliderSheet.Brightness },
++            )
++        }
++        Box(
++            Modifier.weight(1f).onGloballyPositioned { ChromeOrigins.volume = it.boundsInRoot() }
++        ) {
++            VolumeLayout(
++                enable = interactable,
++                verticalWidth = null,
++                sliderHeight = cells.high(2),
++                onLongPress = { PenguinSliderExpansion.sheet = PenguinSliderSheet.Volume },
++            )
++        }
++    }
++}
++
++@Composable
++private fun ContentScope.MediaTile(
++    viewModel: QuickSettingsContainerViewModel,
++    look: ChromeLook,
++    showMedia: Boolean,
++    cells: Cells,
++    modifier: Modifier,
++) {
++    Box(modifier.onGloballyPositioned { ChromeOrigins.media = it.boundsInRoot() }) {
++        // The media card has the corners of a wide tile, but it is never a pill.
++        val most = with(LocalDensity.current) { (cells.unit * .375f).toPx() }
++        val shape = remember(look, most) { ChromeShape(look.corners.share, most) }
++        if (showMedia) {
++            Element(key = Media.Elements.MediaCarousel, modifier = Modifier) {
++                Box(Modifier.fillMaxSize().clip(shape)) {
++                    PenguinMediaCard(
++                        viewModelFactory = viewModel.mediaViewModelFactory,
++                        behavior = QuickSettingsContainerViewModel.mediaUiBehavior,
++                        square = true,
++                        height = cells.high(2),
++                        onExpand = { PenguinMediaExpansion.expanded = true },
++                    )
++                }
++            }
++        } else {
++            Column(
++                Modifier.fillMaxSize()
++                    .clip(shape)
++                    .background(look.wash(androidx.compose.ui.geometry.Size(400f, 400f)))
++                    .padding(16.dp),
++                verticalArrangement = Arrangement.Center,
++                horizontalAlignment = Alignment.CenterHorizontally,
++            ) {
++                Icon(
++                    imageVector = Icons.Filled.MusicNote,
++                    contentDescription = null,
++                    tint = look.soft,
++                    modifier = Modifier.size(26.dp),
++                )
++                Spacer(Modifier.height(8.dp))
++                Text(
++                    text = stringResource(R.string.harmony_not_playing),
++                    color = look.soft,
++                    fontSize = 14.sp,
++                    maxLines = 1,
++                    overflow = TextOverflow.Ellipsis,
++                )
++            }
++        }
++    }
++}
++
++/** The tiles below the fixed blocks. They page sideways when there are more than fit. */
++@Composable
++private fun RestTiles(
++    tiles: List<TileViewModel>,
++    large: Set<String>,
++    look: ChromeLook,
++    host: QsHostTransition,
++) {
++    if (tiles.isEmpty()) return
++    val rowsPerPage = if (LocalQsWide.current) WideRestRows else RestRows
++    val pages =
++        remember(tiles, large, rowsPerPage) { packRows(tiles, large).chunked(rowsPerPage) }
++    val pager = rememberPagerState { pages.size }
++    BoxWithConstraints(Modifier.fillMaxWidth()) {
++        val cells = remember(maxWidth) { Cells(maxWidth) }
++        Column(horizontalAlignment = Alignment.CenterHorizontally) {
++            HorizontalPager(
++                state = pager,
++                pageSpacing = Gap,
++                // A single page has nothing to scroll; leave the swipe to the panel switch.
++                userScrollEnabled = pages.size > 1,
++                verticalAlignment = Alignment.Top,
++                modifier = Modifier.fillMaxWidth().height(cells.high(pages.maxOf { it.size })),
++            ) { page ->
++                Column(verticalArrangement = spacedBy(Gap)) {
++                    pages.getOrNull(page)?.forEachIndexed { index, row ->
++                        Row(
++                            Modifier.rowIn(host, 2 + index).fillMaxWidth(),
++                            horizontalArrangement = spacedBy(Gap),
++                        ) {
++                            row.forEach {
++                                if (it.spec.spec in large) {
++                                    WideTile(
++                                        it,
++                                        look,
++                                        Modifier.width(cells.wide(2)).height(cells.unit),
++                                    )
++                                } else {
++                                    SmallTile(
++                                        it,
++                                        look,
++                                        Modifier.width(cells.column).height(cells.unit),
++                                    )
++                                }
++                            }
++                        }
++                    }
++                }
++            }
++            if (pages.size > 1) {
++                Row(Modifier.padding(top = 12.dp), horizontalArrangement = spacedBy(6.dp)) {
++                    repeat(pages.size) { index ->
++                        val at = index == pager.currentPage
++                        Box(
++                            Modifier.size(6.dp)
++                                .clip(CircleShape)
++                                .background(look.text.copy(alpha = if (at) .9f else .3f))
++                        )
++                    }
++                }
++            }
++        }
++    }
++}
++
++/** The surface, press feel, haptics and spoken state that every tile shares. */
++@OptIn(ExperimentalFoundationApi::class)
++@Composable
++private fun TileBox(
++    tile: TileViewModel,
++    look: ChromeLook,
++    modifier: Modifier,
++    content: @Composable (TileContent) -> Unit,
++) {
++    val (uiState, icon) = rememberTileState(tile)
++    val details = LocalQsTileDetails.current
++    val haptics = LocalHapticFeedback.current
++    val active = uiState.visualState == Tile.STATE_ACTIVE
++    val available = uiState.visualState != Tile.STATE_UNAVAILABLE
++    val lit = animateFloatAsState(if (active) 1f else 0f, spring(1f, 600f), label = "chromeLit")
++    val interaction = remember { MutableInteractionSource() }
++    val pressed by interaction.collectIsPressedAsState()
++    val press =
++        animateFloatAsState(if (pressed) .94f else 1f, spring(.8f, 900f), label = "chromePress")
++    val label = uiState.label
++    val state = uiState.secondaryLabel
++    Box(
++        modifier
++            .graphicsLayer {
++                scaleX = press.value
++                scaleY = press.value
++                alpha = if (available) 1f else .45f
++            }
++            .chromeSurface(look) { lit.value }
++            .combinedClickable(
++                interactionSource = interaction,
++                indication = null,
++                role = Role.Switch,
++                onClick = {
++                    haptics.performHapticFeedback(
++                        if (active) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn
++                    )
++                    tile.primaryAction(uiState, details)
++                },
++                onLongClick = { tile.detailsOrSettings(uiState, details) },
++            )
++            .semantics(mergeDescendants = true) {
++                contentDescription = label
++                stateDescription = state
++            },
++        contentAlignment = Alignment.Center,
++    ) {
++        content(TileContent(label, state, active, icon))
++    }
++}
++
++private class TileContent(
++    val label: String,
++    val state: String,
++    val active: Boolean,
++    val icon: com.android.systemui.common.shared.model.Icon,
++)
++
++@Composable
++private fun SmallTile(tile: TileViewModel, look: ChromeLook, modifier: Modifier) =
++    TileBox(tile, look, modifier) {
++        val tileIcon = it.icon
++        SmallTileContent(
++            iconProvider = { tileIcon },
++            color = if (it.active) look.onText else look.text,
++            size = { 26.dp },
++        )
++    }
++
++@Composable
++private fun WideTile(tile: TileViewModel, look: ChromeLook, modifier: Modifier) =
++    TileBox(tile, look, modifier) {
++        Row(
++            Modifier.fillMaxSize().padding(start = 16.dp, end = 14.dp),
++            horizontalArrangement = spacedBy(12.dp),
++            verticalAlignment = Alignment.CenterVertically,
++        ) {
++            val tileIcon = it.icon
++            val color = if (it.active) look.onText else look.text
++            SmallTileContent(iconProvider = { tileIcon }, color = color, size = { 24.dp })
++            Column(Modifier.weight(1f)) {
++                Text(
++                    text = it.label,
++                    color = color,
++                    fontSize = 15.sp,
++                    fontWeight = FontWeight.SemiBold,
++                    maxLines = 1,
++                    overflow = TextOverflow.Ellipsis,
++                )
++                // Two lines of very large text would be cut off by the tile.
++                if (it.state.isNotBlank() && LocalDensity.current.fontScale < 1.5f) {
++                    Text(
++                        text = it.state,
++                        color = if (it.active) color.copy(alpha = .75f) else look.soft,
++                        fontSize = 13.sp,
++                        maxLines = 1,
++                        overflow = TextOverflow.Ellipsis,
++                    )
++                }
++            }
++        }
++    }
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/ui/composable/StyledQuickSettingsContent.kt b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/StyledQuickSettingsContent.kt
+index 9732abd10d87..7cfafd7373ed 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/ui/composable/StyledQuickSettingsContent.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/StyledQuickSettingsContent.kt
+@@ -247,6 +247,13 @@ fun ContentScope.StyledQuickSettingsContent(
+                 ) {
+                     PenguinGridTheme { LunarisQuickSettingsContent(viewModel, modifier) }
+                 }
++            QsPanelStyle.Chrome ->
++                CompositionLocalProvider(
++                    LocalGlassBlurAlpha provides contentGlass,
++                    com.android.systemui.penguin.LocalLunarisSwitchArc provides null,
++                ) {
++                    PenguinGridTheme { ChromeQuickSettingsContent(viewModel, modifier) }
++                }
+         }
+     }
+ }
+@@ -581,7 +588,7 @@ private object CosMediaOrigin {
+ }
+ 
+ @Composable
+-private fun CosSheet(
++internal fun CosSheet(
+     origin: Rect?,
+     progress: () -> Float,
+     glass: () -> Float,

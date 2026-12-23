@@ -1,0 +1,109 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <130100626+fuzailmansuri@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH 7/9] Add the Chrome Quick Settings style
+
+Our own look: one shape for every tile and slider, in a Glass, Tint, Chrome or Material finish. Pick it under Liquid Glass > Quick Settings layout.
+
+---
+ res/values/liquid_glass_arrays.xml  | 29 +++++++++++++++++++++++++++++
+ res/values/liquid_glass_strings.xml | 10 ++++++++++
+ res/xml/liquid_glass_settings.xml   | 18 +++++++++++++++++-
+ 3 files changed, 56 insertions(+), 1 deletion(-)
+
+diff --git a/res/values/liquid_glass_arrays.xml b/res/values/liquid_glass_arrays.xml
+index 935ccb7575c..9b6f2761d80 100644
+--- a/res/values/liquid_glass_arrays.xml
++++ b/res/values/liquid_glass_arrays.xml
+@@ -12,6 +12,7 @@
+         <item>@string/qs_panel_style_harmony</item>
+         <item>@string/qs_panel_style_oneui</item>
+         <item>@string/qs_panel_style_lunaris</item>
++        <item>@string/qs_panel_style_chrome</item>
+     </string-array>
+ 
+     <string-array name="qs_panel_style_values" translatable="false">
+@@ -22,5 +23,33 @@
+         <item>3</item>
+         <item>4</item>
+         <item>7</item>
++        <item>8</item>
++    </string-array>
++
++    <!-- ChromeFinish and ChromeCorners in SystemUI, in order. -->
++    <string-array name="qs_chrome_finish_entries" translatable="false">
++        <item>@string/qs_chrome_finish_glass</item>
++        <item>@string/qs_chrome_finish_tint</item>
++        <item>@string/qs_chrome_finish_chrome</item>
++        <item>@string/qs_chrome_finish_material</item>
++    </string-array>
++
++    <string-array name="qs_chrome_finish_values" translatable="false">
++        <item>0</item>
++        <item>1</item>
++        <item>2</item>
++        <item>3</item>
++    </string-array>
++
++    <string-array name="qs_chrome_corners_entries" translatable="false">
++        <item>@string/qs_chrome_corners_round</item>
++        <item>@string/qs_chrome_corners_squircle</item>
++        <item>@string/qs_chrome_corners_square</item>
++    </string-array>
++
++    <string-array name="qs_chrome_corners_values" translatable="false">
++        <item>0</item>
++        <item>1</item>
++        <item>2</item>
+     </string-array>
+ </resources>
+diff --git a/res/values/liquid_glass_strings.xml b/res/values/liquid_glass_strings.xml
+index cfb3e27c878..dca06902899 100644
+--- a/res/values/liquid_glass_strings.xml
++++ b/res/values/liquid_glass_strings.xml
+@@ -16,6 +16,16 @@
+     <string name="qs_panel_style_harmony">Harmony</string>
+     <string name="qs_panel_style_oneui">OneUI</string>
+     <string name="qs_panel_style_lunaris">Lunaris</string>
++    <string name="qs_panel_style_chrome">Chrome</string>
++    <string name="qs_chrome_finish_title">Chrome layout finish</string>
++    <string name="qs_chrome_finish_glass">Glass</string>
++    <string name="qs_chrome_finish_tint">Tint</string>
++    <string name="qs_chrome_finish_chrome">Chrome</string>
++    <string name="qs_chrome_finish_material">Material</string>
++    <string name="qs_chrome_corners_title">Chrome layout shape</string>
++    <string name="qs_chrome_corners_round">Round</string>
++    <string name="qs_chrome_corners_squircle">Squircle</string>
++    <string name="qs_chrome_corners_square">Square</string>
+     <string name="liquid_glass_dual_tone_title">Dual-tone tiles</string>
+     <string name="liquid_glass_dual_tone_summary">Use distinct contrast between active and inactive glass tiles</string>
+     <string name="liquid_glass_shade_title">Glass shade background</string>
+diff --git a/res/xml/liquid_glass_settings.xml b/res/xml/liquid_glass_settings.xml
+index 7a97c08015d..5caddc1de0f 100644
+--- a/res/xml/liquid_glass_settings.xml
++++ b/res/xml/liquid_glass_settings.xml
+@@ -23,7 +23,23 @@
+             android:summary="%s"
+             android:entries="@array/qs_panel_style_entries"
+             android:entryValues="@array/qs_panel_style_values"
+-            android:defaultValue="5" />
++            android:defaultValue="6" />
++
++        <com.android.settings.display.glass.SecureSettingListPreference
++            android:key="qs_chrome_finish"
++            android:title="@string/qs_chrome_finish_title"
++            android:summary="%s"
++            android:entries="@array/qs_chrome_finish_entries"
++            android:entryValues="@array/qs_chrome_finish_values"
++            android:defaultValue="0" />
++
++        <com.android.settings.display.glass.SecureSettingListPreference
++            android:key="qs_chrome_corners"
++            android:title="@string/qs_chrome_corners_title"
++            android:summary="%s"
++            android:entries="@array/qs_chrome_corners_entries"
++            android:entryValues="@array/qs_chrome_corners_values"
++            android:defaultValue="0" />
+ 
+         <com.android.settings.display.glass.SecureSettingSwitchPreference
+             android:key="penguin_liquid_glass_dual_tone"

@@ -1,0 +1,152 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add the Chrome Quick Settings style
+
+
+
+---
+
+diff --git a/res/values/liquid_glass_arrays.xml b/res/values/liquid_glass_arrays.xml
+index 741124362b53bcaf1a96e249792d0da57a27977c..0f3fbb38fc26ac4d70ba9dbf7ee71d921b668dd8 100644
+--- a/res/values/liquid_glass_arrays.xml
++++ b/res/values/liquid_glass_arrays.xml
+@@ -98,4 +98,11 @@
+         <item>@string/qs_style_icon_normal</item>
+         <item>@string/qs_style_icon_large</item>
+     </string-array>
++
++    <string-array name="qs_classic_corners_entries" translatable="false">
++        <item>@string/qs_classic_corners_own</item>
++        <item>@string/qs_chrome_corners_round</item>
++        <item>@string/qs_chrome_corners_squircle</item>
++        <item>@string/qs_chrome_corners_square</item>
++    </string-array>
+ </resources>
+diff --git a/res/values/liquid_glass_strings.xml b/res/values/liquid_glass_strings.xml
+index 21af404658e1cbe447583e2cfb94d8e7dd466304..14bb274d0f334b89fb8cce989a3381d609ed2de8 100644
+--- a/res/values/liquid_glass_strings.xml
++++ b/res/values/liquid_glass_strings.xml
+@@ -19,12 +19,13 @@
+     <string name="qs_panel_style_oneui">OneUI</string>
+     <string name="qs_panel_style_lunaris">Lunaris</string>
+     <string name="qs_panel_style_chrome">Chrome</string>
+-    <string name="qs_chrome_finish_title">Chrome layout finish</string>
++    <string name="qs_panel_style_flow">Flow</string>
++    <string name="qs_chrome_finish_title">Tile finish</string>
+     <string name="qs_chrome_finish_glass">Glass</string>
+     <string name="qs_chrome_finish_tint">Tint</string>
+     <string name="qs_chrome_finish_chrome">Chrome</string>
+     <string name="qs_chrome_finish_material">Material</string>
+-    <string name="qs_chrome_corners_title">Chrome layout shape</string>
++    <string name="qs_chrome_corners_title">Tile shape</string>
+     <string name="qs_chrome_corners_round">Round</string>
+     <string name="qs_chrome_corners_squircle">Squircle</string>
+     <string name="qs_chrome_corners_square">Square</string>
+diff --git a/src/com/android/settings/display/glass/LiquidGlassSettings.java b/src/com/android/settings/display/glass/LiquidGlassSettings.java
+index 0a38cde7a11575a23d8428b6d659fa9919e75d71..b7e97cea2d6bba70dc18b67f21953c29d9450378 100644
+--- a/src/com/android/settings/display/glass/LiquidGlassSettings.java
++++ b/src/com/android/settings/display/glass/LiquidGlassSettings.java
+@@ -30,11 +30,69 @@ import java.util.Set;
+ public class LiquidGlassSettings extends DashboardFragment {
+     private static final String TAG = "LiquidGlassSettings";
+ 
++    // QsPanelStyle values in SystemUI.
++    private static final String STYLE_STOCK = "6";
++    private static final String STYLE_CLASSIC = "9";
++    private static final String STYLE_CHROME = "8";
++    private static final String STYLE_FLOW = "10";
++    private static final String STYLE_LOLLIPOP = "11";
++    // The ChromeFinish values that use the chosen colour.
++    private static final Set<String> COLOURED_FINISHES = Set.of("1", "3");
+ 
+     /** The preferences added for the chosen layout. */
+     private final List<Preference> mStyleOptions = new ArrayList<>();
+ 
++    @Override
++    public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
++        super.onCreatePreferences(savedInstanceState, rootKey);
++        final ListPreference style = findPreference("qs_panel_style");
++        if (style == null) return;
++        showStyleOptions(style.getValue());
++        final ListPreference finish = findPreference("qs_chrome_finish");
++        if (finish != null) {
++            finish.setOnPreferenceChangeListener((preference, value) -> {
++                updateChromeColour((String) value);
++                return true;
++            });
++        }
++        style.setOnPreferenceChangeListener((preference, value) -> {
++            showStyleOptions((String) value);
++            final ContentResolver resolver = requireContext().getContentResolver();
++            // Classic only exists in the combined shade; SystemUI shows Stock without it.
++            if (STYLE_CLASSIC.equals(value)
++                    && Settings.Secure.getInt(resolver, Settings.Secure.DUAL_SHADE, 1) != 0) {
++                Settings.Secure.putInt(resolver, Settings.Secure.DUAL_SHADE, 0);
++                Toast.makeText(requireContext(), R.string.qs_panel_style_classic_combined,
++                        Toast.LENGTH_LONG).show();
++            }
++            return true;
++        });
++    }
++
++    /** Shows what the layout can change. The defaults are those of QsStyleOptions in SystemUI. */
++    private void showStyleOptions(String style) {
++        final PreferenceCategory category = findPreference("qs_style_options_category");
++        if (category == null || style == null) return;
++        mStyleOptions.forEach(category::removePreference);
++        mStyleOptions.clear();
++        final boolean chrome = STYLE_CHROME.equals(style);
++        for (String key : new String[] {"qs_chrome_finish", "qs_chrome_corners"}) {
++            final Preference preference = findPreference(key);
++            if (preference != null) preference.setVisible(chrome);
++        }
++        // AOSP's own edit mode does all that Stock can.
++        category.setVisible(!STYLE_STOCK.equals(style));
++
+         switch (style) {
++            case STYLE_CHROME -> {
++                addGrid("qs_chrome_", R.array.qs_style_columns, 4, 2);
++                addSwitch("qs_chrome_names", R.string.qs_chrome_names_title, 0, false);
++                addMedia("qs_chrome_");
++                addSliders("qs_chrome_");
++                addColour("qs_chrome_", true);
++                final ListPreference finish = findPreference("qs_chrome_finish");
++                if (finish != null) updateChromeColour(finish.getValue());
++            }
+             case "5" -> { // ColorOs
+                 addGrid("qs_coloros_", R.array.qs_style_columns, 4, 3);
+                 addSwitch("qs_coloros_names", R.string.qs_chrome_names_title, 0, true);
+@@ -67,6 +125,17 @@ public class LiquidGlassSettings extends DashboardFragment {
+                 addCards("qs_lunaris_");
+                 addColour("qs_lunaris_", false);
+             }
++            case STYLE_CLASSIC -> {
++                addChoice("qs_classic_finish", R.string.qs_chrome_finish_title,
++                        entries(R.array.qs_classic_finish_entries), 0);
++                addSwitch("qs_classic_badges", R.string.qs_classic_badges_title, 0, false);
++                addChoice("qs_classic_corners", R.string.qs_chrome_corners_title,
++                        entries(R.array.qs_classic_corners_entries), 0);
++                addColour("qs_classic_", true);
++                addIconSize("qs_classic_");
++                addNumber("qs_classic_rows", R.string.qs_chrome_rows_title,
++                        R.array.qs_style_rows, 4);
++            }
+ 
+     private void addGrid(String prefix, int columnValues, int columns, int rows) {
+         addNumber(prefix + "columns", R.string.qs_chrome_columns_title, columnValues, columns);
+@@ -145,6 +214,14 @@ public class LiquidGlassSettings extends DashboardFragment {
+         mStyleOptions.add(preference);
+     }
+ 
++    private void updateChromeColour(String finish) {
++        final ListPreference accent = findPreference("qs_chrome_accent");
++        if (accent == null) return;
++        final boolean used = COLOURED_FINISHES.contains(finish);
++        accent.setEnabled(used);
++        accent.setSummary(used ? "%s" : getString(R.string.qs_chrome_accent_unused));
++    }
++
+     @Override
+     protected int getPreferenceScreenResId() {
+         return R.xml.liquid_glass_settings;
