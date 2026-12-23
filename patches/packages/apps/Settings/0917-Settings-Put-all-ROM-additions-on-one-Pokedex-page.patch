@@ -1,0 +1,145 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Settings: Put all ROM additions on one Pokedex page
+
+
+
+---
+
+diff --git a/res/values/pokedex_settings_strings.xml b/res/values/pokedex_settings_strings.xml
+index bebfcb7a568ab08016eeda9ca6a4633e89df218b..16309681ae1e89b89e3d7277e90d1039e16aca2c 100644
+--- a/res/values/pokedex_settings_strings.xml
++++ b/res/values/pokedex_settings_strings.xml
+@@ -3,7 +3,7 @@
+      SPDX-FileCopyrightText: 2026 fruitzail
+      SPDX-License-Identifier: Apache-2.0
+ -->
+-<resources>
++<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+     <string name="pokedex_settings_title">Pokedex</string>
+     <string name="pokedex_settings_summary">Dynamic Island, Quick Settings styles, Play Integrity</string>
+     <string name="pokedex_look_category_title">Look and feel</string>
+diff --git a/res/xml/pokedex_settings.xml b/res/xml/pokedex_settings.xml
+index ab73d9184ed5c0f2fc9e2cb4d10c6fa2aaf6a1f0..635f256e1f1f91a53d9f72e4c20ed5630a8f066b 100644
+--- a/res/xml/pokedex_settings.xml
++++ b/res/xml/pokedex_settings.xml
+@@ -5,6 +5,7 @@
+ -->
+ <PreferenceScreen
+     xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:settings="http://schemas.android.com/apk/res-auto"
+     android:key="pokedex_settings"
+     android:title="@string/pokedex_settings_title">
+ 
+@@ -32,6 +33,7 @@
+             android:entries="@array/pokedex_shade_full_page_entries"
+             android:entryValues="@array/pokedex_shade_full_page_values"
+             android:defaultValue="0" />
++
+         <com.android.settings.display.island.SystemSettingSwitchPreference
+             android:key="dialog_blur_enabled"
+             android:title="@string/pokedex_dialog_blur_title"
+@@ -82,6 +84,7 @@
+         android:key="pokedex_system_category"
+         android:title="@string/pokedex_system_category_title">
+ 
++
+         <Preference
+             android:key="spoofing_settings"
+             android:title="@string/spoofing_title"
+diff --git a/src/com/android/settings/pokedex/OverlayPreferenceController.java b/src/com/android/settings/pokedex/OverlayPreferenceController.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..0bd5ddf36c5ee3686aa03941d9208f2bae5e3c79
+--- /dev/null
++++ b/src/com/android/settings/pokedex/OverlayPreferenceController.java
+@@ -0,0 +1,61 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.pokedex;
++
++import android.content.Context;
++import android.content.om.OverlayInfo;
++import android.content.om.OverlayManager;
++import android.os.UserHandle;
++import android.util.Log;
++
++import com.android.settings.R;
++import com.android.settings.core.TogglePreferenceController;
++
++/** A switch for one resource overlay. */
++abstract class OverlayPreferenceController extends TogglePreferenceController {
++    private static final String TAG = "OverlayPreference";
++
++    private final OverlayManager mOverlayManager;
++    private final String mOverlay;
++
++    OverlayPreferenceController(Context context, String key, String overlay) {
++        super(context, key);
++        mOverlay = overlay;
++        mOverlayManager = context.getSystemService(OverlayManager.class);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return getInfo() != null ? AVAILABLE : UNSUPPORTED_ON_DEVICE;
++    }
++
++    @Override
++    public boolean isChecked() {
++        final OverlayInfo info = getInfo();
++        return info != null && info.isEnabled();
++    }
++
++    @Override
++    public boolean setChecked(boolean isChecked) {
++        try {
++            mOverlayManager.setEnabled(mOverlay, isChecked, UserHandle.of(mContext.getUserId()));
++            return true;
++        } catch (RuntimeException e) {
++            Log.w(TAG, "Couldn't switch the overlay", e);
++            return false;
++        }
++    }
++
++    @Override
++    public int getSliceHighlightMenuRes() {
++        return R.string.menu_key_system;
++    }
++
++    private OverlayInfo getInfo() {
++        return mOverlayManager == null ? null
++                : mOverlayManager.getOverlayInfo(mOverlay, UserHandle.of(mContext.getUserId()));
++    }
++}
+diff --git a/src/com/android/settings/pokedex/PokedexSettings.java b/src/com/android/settings/pokedex/PokedexSettings.java
+index 2352139706e50d5587da9a4e7ee05e1964f15059..53cf4c70e17c3c3174212dcbb7879af4abdf1fa3 100644
+--- a/src/com/android/settings/pokedex/PokedexSettings.java
++++ b/src/com/android/settings/pokedex/PokedexSettings.java
+@@ -6,6 +6,7 @@
+ package com.android.settings.pokedex;
+ 
+ import android.app.settings.SettingsEnums;
++import android.os.Bundle;
+ 
+ import com.android.settings.R;
+ import com.android.settings.dashboard.DashboardFragment;
+@@ -18,6 +19,15 @@ public class PokedexSettings extends DashboardFragment {
+ 
+     private static final String TAG = "PokedexSettings";
+ 
++    private SystemEmojiController mEmojiController;
++
++    @Override
++    public void onCreate(Bundle icicle) {
++        mEmojiController = new SystemEmojiController(this);
++        super.onCreate(icicle);
++        mEmojiController.attach(findPreference("system_emoji"));
++    }
++
+     @Override
+     protected int getPreferenceScreenResId() {
+         return R.xml.pokedex_settings;
