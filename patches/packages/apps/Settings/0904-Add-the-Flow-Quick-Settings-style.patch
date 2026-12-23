@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add the Flow Quick Settings style
+
+Tiles that are on are cards, and the others are chips.
+
+---
+
+diff --git a/res/values/liquid_glass_strings.xml b/res/values/liquid_glass_strings.xml
+index 0203e81d57c7cc80610fa877821bbd1e830f7196..45d9368f130e4f92276bf561370c5a16acb8aa3f 100644
+--- a/res/values/liquid_glass_strings.xml
++++ b/res/values/liquid_glass_strings.xml
+@@ -22,6 +22,7 @@
+     <string name="qs_panel_style_lunaris">Lunaris</string>
+     <string name="qs_panel_style_chrome">Chrome</string>
+     <string name="qs_panel_style_flow">Flow</string>
++    <string name="qs_style_flow_preview">Tiles that are on are cards with their state. The others are chips.</string>
+     <string name="qs_chrome_finish_title">Tile finish</string>
+     <string name="qs_chrome_finish_glass">Glass</string>
+     <string name="qs_chrome_finish_tint">Tint</string>
+@@ -61,6 +62,8 @@
+     <string name="qs_classic_finish_chrome">Chrome</string>
+     <string name="qs_classic_badges_title">Icons on badges</string>
+     <string name="qs_classic_corners_own">Android 13</string>
++    <string name="qs_flow_active_first_title">Active tiles first</string>
++    <string name="qs_flow_active_first_summary">They move to the top when the panel next opens, never while it is open</string>
+     <string name="qs_style_resize_title">Tile sizes and order</string>
+     <string name="qs_style_resize_summary">Tap the pencil in Quick Settings, then drag or tap a tile\'s corner to resize it</string>
+     <string name="liquid_glass_dual_tone_title">Dual-tone tiles</string>
+diff --git a/src/com/android/settings/display/glass/LiquidGlassSettings.java b/src/com/android/settings/display/glass/LiquidGlassSettings.java
+index b7e97cea2d6bba70dc18b67f21953c29d9450378..ccb2ac3c385a41bc0c4280863362e1bc429be7dc 100644
+--- a/src/com/android/settings/display/glass/LiquidGlassSettings.java
++++ b/src/com/android/settings/display/glass/LiquidGlassSettings.java
+@@ -136,6 +136,16 @@ public class LiquidGlassSettings extends DashboardFragment {
+                 addNumber("qs_classic_rows", R.string.qs_chrome_rows_title,
+                         R.array.qs_style_rows, 4);
+             }
++            case STYLE_FLOW -> {
++                addFlowPreview();
++                addSwitch("qs_flow_active_first", R.string.qs_flow_active_first_title,
++                        R.string.qs_flow_active_first_summary, false);
++                addGrid("qs_flow_", R.array.qs_style_columns, 4, 4);
++                addSwitch("qs_flow_names", R.string.qs_chrome_names_title, 0, true);
++                addMedia("qs_flow_");
++                addSliders("qs_flow_");
++                addColour("qs_flow_", true);
++            }
+ 
+     private void addGrid(String prefix, int columnValues, int columns, int rows) {
+         addNumber(prefix + "columns", R.string.qs_chrome_columns_title, columnValues, columns);
+@@ -170,6 +180,13 @@ public class LiquidGlassSettings extends DashboardFragment {
+         addChoice(prefix + "accent", R.string.qs_chrome_accent_title, entries, 0);
+     }
+ 
++    private void addFlowPreview() {
++        final IllustrationPreference preview = new IllustrationPreference(requireContext());
++        preview.setImageDrawable(requireContext().getDrawable(R.drawable.liquid_glass_flow_preview));
++        preview.setContentDescription(R.string.qs_style_flow_preview);
++        add(preview);
++    }
++
+     private CharSequence[] entries(int array) {
+         return getResources().getTextArray(array);
+     }

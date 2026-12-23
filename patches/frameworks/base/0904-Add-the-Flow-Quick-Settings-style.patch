@@ -1,0 +1,684 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add the Flow Quick Settings style
+
+Tiles that are on are cards, and the others are chips.
+
+---
+
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/FlowLevel.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/FlowLevel.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..cfb7e93c6d8c6fc00efa918ffe59373ae95fa556
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/FlowLevel.kt
+@@ -0,0 +1,149 @@
++/*
++ * Copyright (C) 2026 The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.qs.composefragment
++
++import androidx.compose.animation.core.animateDpAsState
++import androidx.compose.animation.core.spring
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.BoxWithConstraints
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.offset
++import androidx.compose.foundation.layout.size
++import androidx.compose.material3.Icon
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.geometry.CornerRadius
++import androidx.compose.ui.geometry.RoundRect
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.graphics.drawscope.scale
++import androidx.compose.ui.graphics.painter.Painter
++import androidx.compose.ui.platform.LocalLayoutDirection
++import androidx.compose.ui.semantics.ProgressBarRangeInfo
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.progressBarRangeInfo
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.semantics.setProgress
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.IntOffset
++import androidx.compose.ui.unit.LayoutDirection
++import androidx.compose.ui.unit.dp
++import com.android.compose.modifiers.thenIf
++import com.android.systemui.qs.shared.style.LocalQsStyleOptions
++
++private val Inset = 8.dp
++private val Gap = 6.dp
++private val Handle = 4.dp
++private val OuterCorner = 20.dp
++private val InnerCorner = 4.dp
++private val IconSize = 24.dp
++private val IconEdge = 16.dp
++
++/**
++ * The Flow style's slider: Material 3 Expressive's thick track, split at its handle. With [auto],
++ * its icon is a badge that shows whether auto brightness is on.
++ */
++@Composable
++internal fun FlowLevel(
++    label: String,
++    value: Float,
++    icon: Painter,
++    height: Dp,
++    interactive: Boolean,
++    onValueChanged: (Float) -> Unit,
++    onValueChangeFinished: (Float) -> Unit,
++    onTap: () -> Unit,
++    onLongPress: () -> Unit,
++    auto: Boolean? = null,
++) {
++    val colors = MaterialTheme.colorScheme
++    val chosen = LocalQsStyleOptions.current?.accent
++    val accent = chosen ?: colors.primary
++    val onAccent = if (chosen != null) Color.White else colors.onPrimary
++    val track = colors.surfaceContainerHighest
++    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
++    val scope = rememberCoroutineScope()
++    val level = value.coerceIn(0f, 1f)
++    BoxWithConstraints(
++        Modifier.fillMaxWidth()
++            .height(height)
++            .semantics {
++                contentDescription = label
++                progressBarRangeInfo = ProgressBarRangeInfo(level, 0f..1f)
++                setProgress { target ->
++                    val next = target.coerceIn(0f, 1f)
++                    onValueChanged(next)
++                    onValueChangeFinished(next)
++                    true
++                }
++            }
++            .thenIf(interactive) {
++                Modifier.sliderGesturesHorizontal(
++                    scope,
++                    onValueChanged,
++                    onValueChangeFinished,
++                    onLongPress,
++                    onTap,
++                    rtl,
++                )
++            },
++        contentAlignment = Alignment.CenterStart,
++    ) {
++        val handle = Inset + (maxWidth - Inset * 2) * level
++        val filled = handle - Handle / 2 - Gap
++        // The icon waits after the handle until the filled part has room for it.
++        val edge = if (auto != null) (height - AutoBadge) / 2 else IconEdge
++        val fits = filled >= edge + (if (auto != null) AutoBadge else IconSize) + 4.dp
++        val iconAt =
++            animateDpAsState(
++                if (fits) edge else handle + Handle / 2 + Gap + 8.dp,
++                spring(1f, 900f),
++                label = "flowLevelIcon",
++            )
++        Box(
++            Modifier.fillMaxSize().drawBehind {
++                val at = handle.toPx()
++                val half = Handle.toPx() / 2
++                val space = half + Gap.toPx()
++                val outer = CornerRadius(OuterCorner.toPx())
++                val inner = CornerRadius(InnerCorner.toPx())
++                fun part(left: Float, right: Float, start: CornerRadius, end: CornerRadius) =
++                    Path().apply {
++                        addRoundRect(
++                            RoundRect(left, 0f, right, size.height, start, end, end, start)
++                        )
++                    }
++                scale(if (rtl) -1f else 1f, 1f) {
++                    if (at - space > 0f) drawPath(part(0f, at - space, outer, inner), accent)
++                    if (at + space < size.width) {
++                        drawPath(part(at + space, size.width, inner, outer), track)
++                    }
++                    drawPath(
++                        part(at - half, at + half, CornerRadius(half), CornerRadius(half)),
++                        accent,
++                    )
++                }
++            }
++        )
++        val place = Modifier.offset { IntOffset(iconAt.value.roundToPx(), 0) }
++        if (auto != null) {
++            AutoBrightnessBadge(auto, onTap, place)
++        } else {
++            Icon(
++                painter = icon,
++                contentDescription = null,
++                tint = if (fits) onAccent else colors.onSurface,
++                modifier = place.size(IconSize),
++            )
++        }
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyle.kt b/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyle.kt
+index bf9ec9b54bc0f1226c656c0ae503e33f300df476..80ea682018a2ef54b7a7f055f06a25ebe26e8117 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyle.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyle.kt
+@@ -40,6 +40,9 @@ enum class QsPanelStyle(val value: Int) {
+     /** Android 13 and 14's panel, as LineageOS 20 and 21 had it. Combined shade only. */
+     Classic(9),
+ 
++    /** Tiles that are on are cards, and the others are chips. */
++    Flow(10),
++
+     /** Uses AOSP's own tiles and Quick Settings content rather than a Penguin layout. */
+     val stockLayout: Boolean
+         get() = this == Default || this == Stock
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/ui/composable/FlowQuickSettings.kt b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/FlowQuickSettings.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..8f362d7dd5b242e1087f18091d37b9f687fad9c7
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/FlowQuickSettings.kt
+@@ -0,0 +1,487 @@
++/*
++ * Copyright (C) 2026 The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.qs.ui.composable
++
++import android.service.quicksettings.Tile
++import androidx.compose.animation.Crossfade
++import androidx.compose.animation.core.animateDpAsState
++import androidx.compose.animation.core.animateFloatAsState
++import androidx.compose.animation.core.spring
++import androidx.compose.animation.core.tween
++import androidx.compose.foundation.ExperimentalFoundationApi
++import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.combinedClickable
++import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.interaction.collectIsPressedAsState
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Arrangement.spacedBy
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.BoxWithConstraints
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.pager.HorizontalPager
++import androidx.compose.foundation.pager.rememberPagerState
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
++import androidx.compose.material3.Icon
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.runtime.snapshotFlow
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.geometry.CornerRadius
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.graphics.lerp
++import androidx.compose.ui.hapticfeedback.HapticFeedbackType
++import androidx.compose.ui.layout.layout
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.platform.LocalHapticFeedback
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.semantics.Role
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.semantics.stateDescription
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import androidx.compose.ui.util.lerp
++import androidx.lifecycle.compose.LifecycleStartEffect
++import com.android.compose.animation.scene.ContentScope
++import com.android.compose.gesture.gesturesDisabled
++import com.android.compose.modifiers.thenIf
++import com.android.systemui.brightness.ui.compose.rememberShowAutoBrightness
++import com.android.systemui.compose.modifiers.sysuiResTag
++import com.android.systemui.lifecycle.rememberViewModel
++import com.android.systemui.media.remedia.ui.compose.Media
++import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
++import com.android.systemui.qs.composefragment.AutoButtonMost
++import com.android.systemui.qs.composefragment.AutoButtonRoom
++import com.android.systemui.qs.composefragment.BrightnessLayout
++import com.android.systemui.qs.composefragment.LocalQsTileDetails
++import com.android.systemui.qs.composefragment.VolumeLayout
++import com.android.systemui.qs.composefragment.cosPagerDrag
++import com.android.systemui.qs.composefragment.detailsOrMain
++import com.android.systemui.qs.composefragment.detailsOrSettings
++import com.android.systemui.qs.composefragment.primaryAction
++import com.android.systemui.qs.composefragment.rememberTileState
++import com.android.systemui.qs.composefragment.ui.GridAnchor
++import com.android.systemui.qs.panels.ui.compose.TileListener
++import com.android.systemui.qs.panels.ui.compose.infinitegrid.SmallTileContent
++import com.android.systemui.qs.panels.ui.compose.toolbar.EditModeButton
++import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
++import com.android.systemui.qs.shared.style.QsPanelStyle
++import com.android.systemui.qs.shared.style.QsStyleOptions
++import com.android.systemui.qs.shared.style.qsStyleOptions
++import com.android.systemui.qs.shared.ui.QuickSettings.Elements
++import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
++import com.android.systemui.res.R
++import com.android.systemui.scene.shared.model.Overlays
++import kotlinx.coroutines.flow.combine
++import kotlinx.coroutines.flow.distinctUntilChanged
++import kotlinx.coroutines.flow.filterNotNull
++import kotlinx.coroutines.flow.map
++
++/*
++ * The Flow style: the panel arranges itself around what is on. A tile that is on is a card with its
++ * name and state, one that is off is a chip, and they change into each other in place. Everything
++ * is flat and in the wallpaper's colours.
++ */
++
++private const val WideExtraRows = 2
++private val SliderHeight = 56.dp
++private val CardHeight = 112.dp
++private val ChipHeight = 80.dp
++private val CardCorner = 28.dp
++private val MostRound = 40.dp
++private val IconRoom = 60.dp
++private val CardTop = 14.dp
++private val CardBottom = 13.dp
++private val PillWidth = 44.dp
++private val PillHeight = 36.dp
++
++@Composable
++internal fun ContentScope.FlowQuickSettingsContent(
++    viewModel: QuickSettingsContainerViewModel,
++    modifier: Modifier = Modifier,
++    mediaSquishiness: () -> Float = { 1f },
++) {
++    val options = qsStyleOptions(QsPanelStyle.Flow)
++    val gap = options.gap
++    val tiles = viewModel.tileGridViewModel.tileViewModels
++    val bySpec = remember(tiles) { tiles.associateBy { it.spec.spec } }
++    val on = rememberSpecsOn(tiles)
++    val chosenSizes = rememberTileSizes(QsPanelStyle.Flow)
++    val sizes = remember(chosenSizes, on) { chosenSizes.whileOn(on) }
++    val rows = options.rows + if (LocalQsWide.current) WideExtraRows else 0
++
++    // While the panel is open its order holds, and the player stays once something has played.
++    val visible = isAlwaysComposedContentVisible()
++    var first by remember { mutableStateOf(on) }
++    var played by remember { mutableStateOf(false) }
++    if (!visible) {
++        first = on
++        played = false
++    } else if (viewModel.isMediaPlaying) {
++        played = true
++    }
++    val order =
++        remember(bySpec, first, options.activeFirst) {
++            val specs = bySpec.keys.toList()
++            if (options.activeFirst) specs.sortedBy { it !in first } else specs
++        }
++
++    var interactable by remember { mutableStateOf(false) }
++    LaunchedEffect(Unit) {
++        snapshotFlow { Elements.QuickSettingsContent.currentAlpha() }
++            .filterNotNull()
++            .collect { interactable = it >= .5f }
++    }
++    var listening by remember { mutableStateOf(false) }
++    LifecycleStartEffect(Unit) {
++        listening = true
++        onStopOrDispose { listening = false }
++    }
++    TileListener(tiles) { listening }
++
++    BoxWithConstraints(
++        modifier
++            .element(Elements.QuickSettingsContent)
++            .padding(horizontal = qsPanelMargin())
++            .sysuiResTag("quick_settings_panel")
++    ) {
++        val width = qsColumnWidth(maxWidth)
++        val columns = options.columnsIn(width)
++        val density = LocalDensity.current
++        // Large text makes the tiles taller rather than cutting their lines.
++        val cardRow =
++            with(density) {
++                maxOf(CardHeight, CardTop + PillHeight + 4.dp + 38.sp.toDp() + CardBottom)
++            }
++        val chipHeight =
++            with(density) { if (options.names) maxOf(ChipHeight, 48.dp + 16.sp.toDp()) else 64.dp }
++        val chipRow = (chipHeight + gap) / (cardRow + gap)
++        val pages =
++            remember(order, options, sizes, columns, rows, chipRow) {
++                tileBoard(QsPanelStyle.Flow, options, order, sizes, columns, rows, chipRow).pages
++            }
++        QsColumns(
++            gap = gap,
++            first = {
++                if (options.sliders) {
++                    // The auto brightness button goes between the sliders if they keep their width.
++                    val slider = (width - gap - AutoButtonMost - 8.dp) / 2
++                    val brightness = slider + 8.dp + AutoButtonMost
++                    val button = rememberShowAutoBrightness() && brightness >= AutoButtonRoom
++                    Element(Elements.BrightnessSlider, Modifier) {
++                        Row(
++                            Modifier.fillMaxWidth()
++                                .thenIf(!interactable) { Modifier.gesturesDisabled() },
++                            horizontalArrangement = spacedBy(gap),
++                        ) {
++                            Box(if (button) Modifier.width(brightness) else Modifier.weight(1f)) {
++                                BrightnessLayout(
++                                    enable = interactable,
++                                    horizontal = true,
++                                    sliderHeight = SliderHeight,
++                                )
++                            }
++                            Box(Modifier.weight(1f)) {
++                                VolumeLayout(
++                                    enable = interactable,
++                                    horizontal = true,
++                                    sliderHeight = SliderHeight,
++                                )
++                            }
++                        }
++                    }
++                }
++                if (options.media && played && visible && viewModel.showMedia) {
++                    Element(key = Media.Elements.MediaCarousel, modifier = Modifier) {
++                        Media(
++                            viewModelFactory = viewModel.mediaViewModelFactory,
++                            presentationStyle = MediaPresentationStyle.Default,
++                            behavior = viewModel.switchableMediaBehavior,
++                            onDismissed = viewModel::onMediaSwipeToDismiss,
++                            mediaSquishiness = mediaSquishiness,
++                            location = Media.Location.QS,
++                        )
++                    }
++                }
++            },
++            second = {
++                Box(Modifier.element(Elements.QuickSettingsTiles)) {
++                    GridAnchor()
++                    FlowPages(pages, bySpec, columns, options, cardRow)
++                }
++                if (contentKey != Overlays.QuickSettingsShade) {
++                    val editButtonViewModel =
++                        rememberViewModel(traceName = "FlowQuickSettings-editButton") {
++                            viewModel.editModeButtonViewModelFactory.create()
++                        }
++                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
++                        EditModeButton(viewModel = editButtonViewModel, isVisible = interactable)
++                    }
++                }
++            },
++        )
++    }
++}
++
++/** The tiles that are on. Changes only when one is switched, not with every state. */
++@Composable
++private fun rememberSpecsOn(tiles: List<TileViewModel>): Set<String> {
++    val changes =
++        remember(tiles) {
++            combine(
++                    tiles.map { tile ->
++                        tile.state
++                            .map { if (it.isOn()) tile.spec.spec else null }
++                            .distinctUntilChanged()
++                    }
++                ) { specs ->
++                    specs.filterNotNull().toSet()
++                }
++                .distinctUntilChanged()
++        }
++    val initial =
++        remember(tiles) { tiles.filter { it.currentState.isOn() }.map { it.spec.spec }.toSet() }
++    return changes.collectAsState(initial).value
++}
++
++private fun com.android.systemui.plugins.qs.QSTile.State?.isOn() =
++    this != null && state == Tile.STATE_ACTIVE && !disabledByPolicy
++
++@Composable
++private fun FlowPages(
++    pages: List<List<TileCell>>,
++    tiles: Map<String, TileViewModel>,
++    columns: Int,
++    options: QsStyleOptions,
++    rowHeight: Dp,
++) {
++    if (pages.isEmpty()) return
++    val gap = options.gap
++    val pager = rememberPagerState { pages.size }
++    val height =
++        animateDpAsState(
++            (rowHeight + gap) * pages.maxOf { bottomOf(it) } - gap,
++            spring(1f, 450f),
++            label = "flowHeight",
++        )
++    Column(horizontalAlignment = Alignment.CenterHorizontally) {
++        HorizontalPager(
++            state = pager,
++            pageSpacing = gap,
++            // Paged by cosPagerDrag, which leaves a swipe past either end to the panel switch.
++            userScrollEnabled = false,
++            verticalAlignment = Alignment.Top,
++            modifier =
++                Modifier.fillMaxWidth().cosPagerDrag(pager, pages.size > 1).layout {
++                    measurable,
++                    constraints ->
++                    val now = height.value.roundToPx()
++                    val placeable =
++                        measurable.measure(constraints.copy(minHeight = now, maxHeight = now))
++                    layout(placeable.width, now) { placeable.place(0, 0) }
++                },
++        ) { page ->
++            SizedGrid(pages.getOrNull(page).orEmpty(), columns, gap, rowHeight) { cell ->
++                tiles[cell.spec]?.let {
++                    FlowTile(it, cell, options)
++                }
++            }
++        }
++        if (pages.size > 1) {
++            val color = MaterialTheme.colorScheme.onSurface
++            Row(Modifier.padding(top = 12.dp), horizontalArrangement = spacedBy(6.dp)) {
++                repeat(pages.size) { index ->
++                    val alpha = if (index == pager.currentPage) .9f else .3f
++                    Box(
++                        Modifier.size(6.dp).clip(CircleShape).background(color.copy(alpha = alpha))
++                    )
++                }
++            }
++        }
++    }
++}
++
++/** Its shape and colour follow the same spring as its place in the grid, and only in drawing. */
++@OptIn(ExperimentalFoundationApi::class)
++@Composable
++private fun FlowTile(tile: TileViewModel, cell: TileCell, options: QsStyleOptions) {
++    val (uiState, icon) = rememberTileState(tile)
++    val details = LocalQsTileDetails.current
++    val haptics = LocalHapticFeedback.current
++    val colors = MaterialTheme.colorScheme
++    val on = uiState.visualState == Tile.STATE_ACTIVE
++    val available = uiState.visualState != Tile.STATE_UNAVAILABLE
++    val lit = animateFloatAsState(if (on) 1f else 0f, spring(1f, 450f, .002f), label = "flowLit")
++    val interaction = remember { MutableInteractionSource() }
++    val pressed by interaction.collectIsPressedAsState()
++    val press = animateFloatAsState(if (pressed) .96f else 1f, spring(1f, 900f), label = "flowPress")
++    val offColor = colors.surfaceContainerHighest
++    val onColor = options.accent ?: colors.primaryContainer
++    val text =
++        when {
++            !on -> colors.onSurface
++            options.accent != null -> Color.White
++            else -> colors.onPrimaryContainer
++        }
++    // White on a chosen accent has no contrast to spare.
++    val soft =
++        when {
++            !on -> colors.onSurfaceVariant
++            options.accent != null -> text
++            else -> text.copy(alpha = .88f)
++        }
++    val label = uiState.label
++    val state = uiState.secondaryLabel
++    Box(
++        Modifier.fillMaxSize()
++            .graphicsLayer {
++                scaleX = press.value
++                scaleY = press.value
++                alpha = if (available) 1f else .45f
++            }
++            .drawBehind {
++                val round = minOf(size.minDimension / 2, MostRound.toPx())
++                val corner = lerp(round, CardCorner.toPx(), lit.value)
++                drawRoundRect(
++                    lerp(offColor, onColor, lit.value),
++                    cornerRadius = CornerRadius(corner),
++                )
++            }
++            .combinedClickable(
++                interactionSource = interaction,
++                indication = null,
++                role = Role.Switch,
++                onClick = {
++                    haptics.performHapticFeedback(
++                        if (on) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn
++                    )
++                    tile.primaryAction(uiState, details)
++                },
++                onLongClick = { tile.detailsOrSettings(uiState, details) },
++            )
++            .semantics(mergeDescendants = true) {
++                contentDescription = label
++                stateDescription = state
++            }
++    ) {
++        val tileIcon =
++            @Composable {
++                SmallTileContent(
++                    iconProvider = { icon },
++                    color = text,
++                    size = { IconRoom * options.icon },
++                )
++            }
++        Crossfade(
++            cell.size != QsTileSize.Small,
++            animationSpec = tween(200),
++            label = "flowLayout",
++        ) { card ->
++            if (card) {
++                Column(
++                    Modifier.fillMaxSize()
++                        .padding(start = 16.dp, end = 14.dp, top = CardTop, bottom = CardBottom),
++                    verticalArrangement = Arrangement.SpaceBetween,
++                ) {
++                    Box(Modifier.height(PillHeight), contentAlignment = Alignment.Center) {
++                        tileIcon()
++                    }
++                    Column {
++                        val alone = state.isBlank()
++                        FlowText(label, text, 16, FontWeight.SemiBold, if (alone) 2 else 1)
++                        if (!alone) FlowText(state, soft, 13, FontWeight.Normal)
++                    }
++                }
++            } else {
++                Column(
++                    Modifier.fillMaxSize().padding(horizontal = 10.dp),
++                    verticalArrangement = spacedBy(4.dp, Alignment.CenterVertically),
++                    horizontalAlignment = Alignment.CenterHorizontally,
++                ) {
++                    tileIcon()
++                    if (options.names) FlowText(label, text, 12, FontWeight.Medium)
++                }
++            }
++        }
++        if (cell.size != QsTileSize.Small && on && uiState.handlesToggleClick) {
++            DetailsPill(
++                color = if (options.accent != null) Color.White else colors.primary,
++                tint = options.accent ?: colors.onPrimary,
++                modifier = Modifier.align(Alignment.TopEnd),
++            ) {
++                tile.detailsOrMain(details)
++            }
++        }
++    }
++}
++
++/** Opens a card's details. It is larger to press than it looks. */
++@Composable
++private fun DetailsPill(color: Color, tint: Color, modifier: Modifier, onClick: () -> Unit) {
++    Box(
++        modifier
++            .padding(top = CardTop - 6.dp, end = 10.dp)
++            .size(PillWidth + 8.dp, PillHeight + 12.dp)
++            .clip(CircleShape)
++            .clickable(role = Role.Button, onClick = onClick),
++        contentAlignment = Alignment.Center,
++    ) {
++        Box(
++            Modifier.size(PillWidth, PillHeight).background(color, CircleShape),
++            contentAlignment = Alignment.Center,
++        ) {
++            Icon(
++                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
++                contentDescription =
++                    stringResource(R.string.accessibility_long_click_tile_details),
++                tint = tint,
++                modifier = Modifier.size(24.dp),
++            )
++        }
++    }
++}
++
++@Composable
++private fun FlowText(
++    text: String,
++    color: Color,
++    size: Int,
++    weight: FontWeight,
++    lines: Int = 1,
++) =
++    Text(
++        text = text,
++        color = color,
++        fontSize = size.sp,
++        lineHeight = (size + 4).sp,
++        fontWeight = weight,
++        maxLines = lines,
++        overflow = TextOverflow.Ellipsis,
++    )
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/ui/composable/StyledQuickSettingsContent.kt b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/StyledQuickSettingsContent.kt
+index 6003a2a5850c273cbad30b2eaf7aa37ad4a6b45e..a0336875177d338bd1b70c7476739193c9199688 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/ui/composable/StyledQuickSettingsContent.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/StyledQuickSettingsContent.kt
+@@ -264,6 +264,8 @@ fun ContentScope.StyledQuickSettingsContent(
+                 ) {
+                     PenguinGridTheme { ChromeQuickSettingsContent(viewModel, modifier) }
+                 }
++            QsPanelStyle.Flow ->
++                PenguinGridTheme { FlowQuickSettingsContent(viewModel, modifier, mediaSquishiness) }
+         }
+     }
+ }
