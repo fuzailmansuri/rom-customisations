@@ -1,0 +1,622 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Use one new set of app icons
+
+
+
+---
+
+diff --git a/res/drawable-xxxhdpi/ic_launcher_clock_hour.webp b/res/drawable-xxxhdpi/ic_launcher_clock_hour.webp
+new file mode 100644
+index 0000000000000000000000000000000000000000..4ceb8dd8dc8ff76e62ce124123d7f120b526de24
+GIT binary patch
+literal 572
+zcmWIYbaOLdVqge&bqWXzu<+3Uvh~*=%obRGXhE*B=R2K-r~IYg=Uqy;v#nP}ZDyta
+z|E2FTk55#w3^Zf(pBK^eKX0Y*<v!(`VOr;Q@A!SKSxu~IVZ^7qv3?HB41S5?efD*~
+zV;;`>sW@ky`+1(A+w)%r*Qq#6{Na@syid!;HS}us)7S1hyg1DT#3u+;Ih8OTINBCd
+zKlkL+ok0e|c_(*0=w|O=_Ylcj#l<fmZo`^zh}YhUBhO2#^^usiQh}nu%gvpR$3Ns%
+z{+i}^$Nk*@ueay^tu?pTSa5q=?w+4Pw{zcI;mSI??cV>~N$=;?@4ofDF5cz8`hi9N
+zU)KMc|8F@a^<VtcTj%;s&sCVKcqZ<>eEnKae5Z6l#kx=L?zAc=RFvG?`n8y$`)}Im
+zXKxJEY&K5&JD1yINtD;)h7Y^C{2y$X9hO>lV8f?7LI1Wiv98w+a86vQrnr2fKu#x*
+z(nH@i#zW8c^6YJ8&i7t%%rT<tpre0RbMvApN_?Aw<Pr@^mo5_zOgOTm?cd`6FYJHy
+z|NDLS;KWA{7APG(cyPA}JA18WtqjXjmO_I`Nd*a7Ml#Gtru0|{<=qy#RqkOB)npbh
+zC*^ADwG9b+S7jwkj)i72A8+M1jb-Og+qz_tm0?Fr-;HY@*G4V)QubzLeDsbx7TM>n
+obL2){i0QXG6J~pV%ZHt_b@o2FmA7uqV&`sbVS^fA|L1=J0H0ne-2eap
+
+literal 0
+HcmV?d00001
+
+diff --git a/res/drawable-xxxhdpi/ic_launcher_clock_minute.webp b/res/drawable-xxxhdpi/ic_launcher_clock_minute.webp
+new file mode 100644
+index 0000000000000000000000000000000000000000..9d0e3dba2b76604245ea54cec3768ac6d4fb6281
+GIT binary patch
+literal 708
+zcmWIYbaUIo#J~{l>J$(bVBxa?$ktzfFk2w}$bwuI_kV}v3ua$PxU(%+VOMSG|5AQ+
+zmfYLNe*bX(_sC;g?&Zk;$G4rGc6^>@idp7Ojurnp6j~*imP|a%pvdKs)Tr~UL#a=W
+zX^DU%i{p|Gj)M{%9G)DGl4^||3kx6VGjlplI4I#FG$}xmP01<AKuw8Lku%9?f<WI4
+z6E35c1w2QNxu__z1o5amXcf1scqCcB^FhKq^&FufN850#KNl<GzvadsR}cQa^Zc>;
+z+_fx!b2rtksGQe+OHk(K_P%@X<i3Y{>{$Eu#+2`8w^`o2mNI*?>CJ6#f8D)*=ltB=
+zmr9iv{pY!}t=E~~cKc6x(U^t*U)cZZ|F;;8+UGx)S#xgH7rB7n4fiA!US8XuC;Yl?
+z0^i;&!)uK4wy&Lp<YHeX?P^+_ynoZaw;M0+4O3y*)&6Q%znjD2y9&LHZx>W%g=)bJ
+ze*b;BVsm@c4TH(t8w`_nq#bd){9@TeORZSF1IHrdA3rV5@sUV>tgG{cDaR*-RXSL0
+zr~lWJdg2Mm$F_8QvNTKcyWVqSMylEEJ25~Fe|CO8r1bm*>y3y9+<R;KdXJu+w(Z2M
+zr%X9Ik*g#(ZmgM^cH|gW=!T71PhXvg5H4agyS6^|y1^;d8#lIGG_R-vF(%F44Al5G
+zx_0*R<uMJtva1pnr#@eIXR@v)(9Z91-+^|1dvARKq{(6hmsy`oo&^6%Ap2I;nyo;M
+zlhqGBuGj(87`)t6+3eihUSpsSVm5pZvpat5YIoP2!^d)aqi<BK{m3RQZz3cu|9;xt
+zA0dg8mrwV4XTR>k$<>pli`rGzM;1MeYz>gRoB8@#GuINEnvdUpZ7n}PKct`)BQ~%^
+J(eHX)b^sPUZHxc_
+
+literal 0
+HcmV?d00001
+
+diff --git a/res/drawable-xxxhdpi/ic_launcher_clock_second.webp b/res/drawable-xxxhdpi/ic_launcher_clock_second.webp
+new file mode 100644
+index 0000000000000000000000000000000000000000..fff4ff18801b908ef9fa1d314df2b348e73c504d
+GIT binary patch
+literal 380
+zcmWIYbaN|VWMBw)bqWXzu<*$Mvh~*=%obRFa6zt$`@KW+pF94rGLhKQ`{cy+pTX7^
+zPwPdt<=(#V^Z%og8Ko*Gz2@zH7%!qIp#F1LUV}>Nf^_5mt$&wV-S}PotT^VhdD*G>
+zoR49LYaaiPnS8{>M>M4Kd3*f%Qz8;pD(fy8_i#<v=CL7x$%1j0mdeb-uDc%zGO(+f
+z6$G&AvS?(eb~8;<_Uu|Bm6jIuBDL+_|NnW*K1q4U30(ZoS@1*t|Ks{U{r^AO|2zI4
+z#@TPXEj|9|;m232E{dJ}vCT$ml2g|1^Pi4vS^sjehHd_njXHb9AHCTB<F5JEjVIeY
+zrKgLvnrN*TJ1?5bvpF+d(tGw!BR8`^$*=s~R|4JkZ0_)zrQN-t_tnn(u9w{2?ESfi
+re~y*8o#w0JZzWzlehb%bPQJcY<I=H|>W<7?B``OjI0z5tzy1XPrytB6
+
+literal 0
+HcmV?d00001
+
+diff --git a/res/drawable-xxxhdpi/ic_launcher_clock_themed_face.png b/res/drawable-xxxhdpi/ic_launcher_clock_themed_face.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..519edee5f02cb727cb64ef6e59161bc0b26eddd9
+GIT binary patch
+literal 3814
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/res/drawable-xxxhdpi/ic_launcher_clock_themed_hour.png b/res/drawable-xxxhdpi/ic_launcher_clock_themed_hour.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..1c0eaa3693da4ce78197d56eda6e7972e5d32ebb
+GIT binary patch
+literal 1945
+zcmeAS@N?(olHy`uVBq!ia0y~yVB7%09Be?56MhC-3=HfEo-U3d6}R5r_3c<*%y8i2
+z`!&~P-UMw)y}Ti&V1bIB*U402b@uSLkCxcply)y(Xq$7-a^aH&D?)>Usuf)I-W<Fn
+z6dn9YDDm-o1OF`P&)d@e|4;u>^XmQ;pU*b?>-Nvv_qqDne<SmmK1>a3(`IWjI2?c?
+z0RsjIV&P$cBSvNhFv3&?REt{`P&uY?FtdOrVj2fG3&?;e#8idNQYsq<w{-CMVU^Ww
+zkps(aM&6BhyYAU)?Y8&zhBken@58&7ak22Ez3t2LFRd;;YgPYz@~gM63cmJfwp=y_
+zM(`P?oDaKJzFQ-=Ht)yu<G)r^EvedEWZ2Yj@WtV+K_~7RoK;BJaP!^TxHac&osa)t
+zdMkQw&Z@-Rd956;Z&&Ju=+8Y^5gKbS=kdmea}H?PbTVK2=JNG|$ocOdK74Ih*&h0D
+zQwg_V*jI<IPkPSnU0-!gsG;GY+ufMG;d6}_f1bZ4Z*^Y;mw-XU`rNC}b@wV%PU{N|
+z53i3Bim02&bo#Bd<DOOPWR5Z2XgoOU-0HsY>3u0S>TNUrrDY!A;|beb@A7fg((e&>
+z@*^D%B<Pk)3-`>A?$}VX{j=}mYQ>LBcCGn!O{h^;V$GJzl8<*MoCz(Dlml9I^6N1+
+zCbsB{e#y*?&1*C6-EcVIaNrFPCvcU8+;+Fw*ZrAO=!3cc;`ZR)zfB)36BF3k8X6cO
+zNFjj%f;c1?;E0Kh0gNzJ0oCGG1yqh{9Ly}BiMWkBbBrJ22Tq_Lm>Go)1PlZ?fsE#<
+zwK+M!=n~zV2c~MnWMv=j=;KRfX5k6@GVQK-&;2_oMuyx4tA4(^{OZrdp6AzJeagCc
+zsR0;B&rZL3&~dCdU=J{8uf0C>s$y&HvBy6)-U|Jj;t3Lx?qhd1=-c~<m5ELItJhY8
+z!=Lp-)<?1ZNY7I|Bz4{6YhLN=Dd($q+zQ_5;CSG{me`=$8<&h3mp@$nYS*;9WG3wb
+zZozBYB4R^rO<Rj?!{3VOZ(wddTUKAX!YX@m|L@}kZ=U-a0^@n+hmz8_8-jn;3ip+7
+zs!Ft2RsoDbpQGzuIh4jr*I)0OzdC)@@zv{nRXHTioYK8&d)4=<>*3_%A2z>lKVE)y
+z;;XH%n1g}Qd*J_s|Ba*uFFdM%3|Ktijs#H5VyGfLPVrhwW#iz<jmqhASomQEQYH7J
+b|0nkm%{lHW=VnR(t6T<8S3j3^P6<r_rkp4z
+
+literal 0
+HcmV?d00001
+
+diff --git a/res/drawable-xxxhdpi/ic_launcher_clock_themed_minute.png b/res/drawable-xxxhdpi/ic_launcher_clock_themed_minute.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..13706c8639e93647823cfa2fb83e87491e7f8bfb
+GIT binary patch
+literal 1664
+zcmeAS@N?(olHy`uVBq!ia0y~yVB7%09Be?56MhC-3=C}Uo-U3d6}R5r)a@2clxTSP
+zyMv=^Q7Et4(FGgWj;chl%obzqE?s@{e!``UEwk3l5}C|#h%NR5`-&T3f0#~3_}$oY
+z`sa<io8OfloN{=Ne?`I$OXJ0f5=;$u)8>mZC?r4;hXexzF|jegP(uSF1YxQIs>Q7e
+zs2syMxLH63rg1Q{fQG^qVyePsDV2?bTS{F&Y>=KK8-GCTMn0>7x%%qgSC?k3v@-hl
+z*L`cy-qmuU^Vf2vnM<`D6iX;8U!{I^qwl-u)zem|hp{oSS-;Hqx@VW!!=2$**S^{<
+zdZ?s^x%sBe9HqG4^EO-TKJfFD9s2s}X^(MUi2fQO7M^XVH)d_MvU@y7|LV(E+ov8%
+z+2hpm^3ELRJ*)gewyzZiDR{~{mz9YvCnM7_{ouTZ(h@!&?}Y4M)m%L5`);e4N(sjU
+z38&BgJ}4Qf>2plmg@J_!iWr$0z{ueM0~`q$FhCH7Dxg|Cs({KdjDwp6WMCKvHw(ys
+zE5uNR)ly=OyCHR7tVE1MV#C6z-~i%~0Kyp!2j}#*C2nAyacAMH+|s&Zmh!8+ugYt)
+zGB&?0T2~b>JLA)z`>&j~W=%D)TrZGVCBKT@cuu`SoI=8eV7c(qSI={vTNC>ISbC#o
+zWh=+$!c|pKv3H;ByMFcVtJPB*8xAU22FFI0_pUO3z0N<3g^BHe+%xIHlCLPp2-vbI
+s1;&wIHc(*cQ1L?~Ba!9s|AqCDUm~t*9(B0{tXUX5UHx3vIVCg!05oiPUjP6A
+
+literal 0
+HcmV?d00001
+
+diff --git a/res/drawable-xxxhdpi/ic_launcher_clock_themed_second.png b/res/drawable-xxxhdpi/ic_launcher_clock_themed_second.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..8166902c243c760f3efbd73d4383b770592f7aee
+GIT binary patch
+literal 1694
+zcmeAS@N?(olHy`uVBq!ia0y~yVB7%09Be?56MhC-3=C|ko-U3d6}R5rwaxEMlsWJ)
+zexiVnlZ2{}*plXj$;k(gBy5n-QQF5L&#<v`Z}*V|0m1nT?s|w%ZjIQZD%7_yJz>?n
+z&tJCquGg;I_Izji|4-K6YwtaCTO7!+;qn_pCI%KBC}L!003(M33~(f1zyLuQs(@<o
+zr~)d-Fb-}Okbz+w+$<mit`I{NR!gaD9NbcB`k`&}d5#2w_SL7awr17U^sajPachw6
+z`h8NOKKXejQZt!+@;6om&5e1!@B7uYueMG+SR$i%sDv++e|7kO!S%<!?^z|+GoSU%
+zfdub8EA)JSyxII}mSB^t#F<-jH6MkRZrzpGlfcflxn$K={#2i8o*z4{!fOqJHZV6w
+z?zn02K2dgMp0qlL#F<l%8nSgI)N|%2yUcjgdVl+?0}iiiSM`PO?-c_YZ9G@rATHE>
+z_2pw+Ol-4r6WiBtGO_(ht`xpjlf7nx;XUT&Uh9Zj$q%d#-e0S8|JZ&J=zyGM@2|dU
+zc)hku9Ay0C++AXCr1}IBjjC5q_x)eH!TjpcSJNjpH5^<sC-d#|CExsi{5k(B=dhgn
+zp>+>A1l7K;+hu?B^Y<g%K-;xr*UN<-|M&S{|JA!$Cto-mNLVeqdR|!gwVnByGVA-@
+z*qGREpX|)~w|@1teLwaX?fa9<#Ua74dnSJ&gF*rn0R<q4iH!k<8X6cO2vZeMEpAmn
+z<rv1n%>ptojf0s5G!(87Qx!H#scanF(osKPM*a-J(ewgI_Q;8JgYh56OVgr$MJL}q
+R1gv)$JYD@<);T3K0RR|KjdB10
+
+literal 0
+HcmV?d00001
+
+diff --git a/res/drawable-xxxhdpi/ic_launcher_monochrome.png b/res/drawable-xxxhdpi/ic_launcher_monochrome.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..b9356635a239d82c817ec9c56fce54789732704b
+GIT binary patch
+literal 6324
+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
+b_J9*b7}zm+#x4i`8v#M<nOq@VcD(l=Vkd59
+
+literal 0
+HcmV?d00001
+
+diff --git a/res/drawable/ic_launcher_background.xml b/res/drawable/ic_launcher_background.xml
+index 8bb038e444cfbb1f6bb339d10b4c695668b4115a..cc13b8e8610f3cb19f8fe88f0f81eab4a1972aca 100644
+--- a/res/drawable/ic_launcher_background.xml
++++ b/res/drawable/ic_launcher_background.xml
+@@ -1,23 +1,28 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <!--
+-     SPDX-FileCopyrightText: 2022 The LineageOS Project
++     SPDX-FileCopyrightText: 2026 fruitzail
+      SPDX-License-Identifier: Apache-2.0
+ -->
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:aapt="http://schemas.android.com/aapt"
+     android:width="108dp"
+     android:height="108dp"
+     android:viewportWidth="108"
+     android:viewportHeight="108">
+-  <path
+-      android:pathData="M0,0h108v108h-108z"
+-      android:fillColor="#2A3232"/>
+-  <path
+-      android:pathData="M37.147,39.859C36.783,40.292 36.81,40.932 37.209,41.334L49.958,54.17C49.973,54.186 49.989,54.201 50.006,54.217C50.002,54.145 50,54.073 50,54C50,51.953 51.537,50.266 53.52,50.028C53.502,50.015 53.484,50.002 53.465,49.989L38.611,39.663C38.146,39.34 37.511,39.425 37.147,39.859Z"
+-      android:fillColor="#ffffff"/>
+-  <path
+-      android:pathData="M75.449,36.002C75.087,35.57 74.453,35.492 73.997,35.822L54.501,49.942C54.466,49.967 54.432,49.993 54.399,50.02C56.421,50.22 58,51.925 58,54C58,54.1 57.996,54.2 57.989,54.298C58.021,54.27 58.052,54.241 58.083,54.211L75.374,37.464C75.779,37.071 75.812,36.433 75.449,36.002Z"
+-      android:fillColor="#ffffff"/>
+-  <path
+-      android:pathData="M54,54m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0"
+-      android:fillColor="#98A7A7"/>
++    <path
++        android:fillColor="#FFFFFF"
++        android:pathData="M0,0h108v108h-108z" />
++    <path android:pathData="M27.5,54a26.5,26.5 0 1,0 53,0a26.5,26.5 0 1,0 -53,0z">
++        <aapt:attr name="android:fillColor">
++            <gradient
++                android:centerX="55"
++                android:centerY="55"
++                android:gradientRadius="27"
++                android:type="radial">
++                <item android:color="#BC97FA" android:offset="0" />
++                <item android:color="#9B88F6" android:offset="0.35" />
++                <item android:color="#3D66E6" android:offset="1" />
++            </gradient>
++        </aapt:attr>
++    </path>
+ </vector>
+diff --git a/res/drawable/ic_launcher_foreground.xml b/res/drawable/ic_launcher_foreground.xml
+index 5f494b6ee5f7f7326d97b984283991ce5bf79b18..a6b40de31ca3a3ebf01d171c8c691eff3cdc77f6 100644
+--- a/res/drawable/ic_launcher_foreground.xml
++++ b/res/drawable/ic_launcher_foreground.xml
+@@ -1,39 +1,32 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <!--
+-     SPDX-FileCopyrightText: 2022 The LineageOS Project
++     SPDX-FileCopyrightText: 2026 fruitzail
+      SPDX-License-Identifier: Apache-2.0
++     The first three layers must stay hour, minute, second.
+ -->
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:aapt="http://schemas.android.com/aapt"
+-    android:width="108dp"
+-    android:height="108dp"
+-    android:viewportWidth="108"
+-    android:viewportHeight="108">
+-  <group>
+-    <clip-path
+-        android:pathData="M0,0h108v108h-108z"/>
+-    <path
+-        android:pathData="M54,79L54,54"
+-        android:strokeWidth="2"
+-        android:fillColor="#00000000"
+-        android:strokeColor="#FFD250"
+-        android:strokeLineCap="round"/>
+-    <path
+-        android:pathData="M54,54m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0"
+-        android:fillColor="#F09F38"/>
+-    <path
+-        android:pathData="M28.54,28.54m-72,0a72,72 0,1 1,144 0a72,72 0,1 1,-144 0"
+-        android:fillAlpha="0.6">
+-      <aapt:attr name="android:fillColor">
+-        <gradient
+-            android:gradientRadius="72"
+-            android:centerX="28.54"
+-            android:centerY="28.54"
+-            android:type="radial">
+-          <item android:offset="0" android:color="#19FFFFFF"/>
+-          <item android:offset="1" android:color="#00FFFFFF"/>
+-        </gradient>
+-      </aapt:attr>
+-    </path>
+-  </group>
+-</vector>
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++    <item>
++        <rotate
++            android:drawable="@drawable/ic_launcher_clock_hour"
++            android:fromDegrees="300"
++            android:pivotX="50%"
++            android:pivotY="50%"
++            android:toDegrees="5300" />
++    </item>
++    <item>
++        <rotate
++            android:drawable="@drawable/ic_launcher_clock_minute"
++            android:fromDegrees="60"
++            android:pivotX="50%"
++            android:pivotY="50%"
++            android:toDegrees="60060" />
++    </item>
++    <item>
++        <rotate
++            android:drawable="@drawable/ic_launcher_clock_second"
++            android:fromDegrees="180"
++            android:pivotX="50%"
++            android:pivotY="50%"
++            android:toDegrees="6180" />
++    </item>
++</layer-list>
+diff --git a/res/drawable/ic_launcher_monochrome.xml b/res/drawable/ic_launcher_monochrome.xml
+deleted file mode 100644
+index 3ac6a73c030ef02a68991e838ba2ac903dcca33a..0000000000000000000000000000000000000000
+--- a/res/drawable/ic_launcher_monochrome.xml
++++ /dev/null
+@@ -1,26 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!--
+-     SPDX-FileCopyrightText: 2022 The LineageOS Project
+-     SPDX-License-Identifier: Apache-2.0
+--->
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="108dp"
+-    android:height="108dp"
+-    android:viewportWidth="108"
+-    android:viewportHeight="108">
+-  <path
+-      android:pathData="M55,62.945C54.672,62.981 54.338,63 54,63C53.662,63 53.328,62.981 53,62.945V79C53,79.552 53.448,80 54,80C54.552,80 55,79.552 55,79V62.945Z"
+-      android:fillColor="#ffffffff"
+-      android:fillType="evenOdd"/>
+-  <path
+-      android:pathData="M75.449,36.002C75.087,35.57 74.453,35.492 73.997,35.822L59.12,46.597C60.439,47.512 61.503,48.77 62.18,50.242L75.374,37.464C75.779,37.071 75.811,36.433 75.449,36.002Z"
+-      android:fillColor="#ffffffff"
+-      android:fillType="evenOdd"/>
+-  <path
+-      android:pathData="M37.147,39.859C36.783,40.292 36.81,40.932 37.209,41.334L45.896,50.08C46.55,48.732 47.53,47.571 48.734,46.701L38.611,39.663C38.146,39.34 37.511,39.425 37.147,39.859Z"
+-      android:fillColor="#ffffffff"
+-      android:fillType="evenOdd"/>
+-  <path
+-      android:pathData="M54,54m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0"
+-      android:fillColor="#ffffffff"/>
+-</vector>
+diff --git a/res/mipmap-anydpi/launcher_clock.xml b/res/mipmap-anydpi/launcher_clock.xml
+index 71bd1e6521a00bcc5c603e215f47d77833ea531f..ac73dcaef559db8384ef0a580bd33d1347eab601 100644
+--- a/res/mipmap-anydpi/launcher_clock.xml
++++ b/res/mipmap-anydpi/launcher_clock.xml
+@@ -4,113 +4,37 @@
+      SPDX-License-Identifier: Apache-2.0
+ -->
+ <adaptive-icon
+-    xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+-    <background>
+-        <!--
+-        Base
+-        -->
+-        <vector android:height="108.0dp" android:width="108.0dp" android:viewportWidth="108.0" android:viewportHeight="108.0">
+-            <path android:fillColor="#ff2A3232" android:pathData="M0,0h108v108h-108z" />
+-        </vector>
+-    </background>
+-    <foreground>
+-        <layer-list>
+-            <item>
+-                <!--
+-                Hour hand
+-                -->
+-                <rotate android:fromDegrees="300.0" android:toDegrees="5300.0" android:pivotX="50.0%" android:pivotY="50.0%">
+-                    <vector android:height="108.0dp" android:width="108.0dp" android:viewportWidth="108.0" android:viewportHeight="108.0">
+-                        <path android:fillColor="@android:color/white" android:pathData="M54.0001 32C53.4338 32 52.9609 32.4318 52.9096 32.9959L51.2717 51.0123C51.2697 51.0348 51.2679 51.0572 51.2664 51.0796C51.319 51.0305 51.3731 50.9825 51.4289 50.9358C52.9967 49.6202 55.2776 49.7129 56.7338 51.0794C56.7323 51.0571 56.7306 51.0347 56.7285 51.0123L55.0907 32.9959C55.0394 32.4318 54.5665 32 54.0001 32Z" />
+-                        <path android:fillColor="#FF98A7A7" android:pathData="M56 54C56 55.1046 55.1046 56 54 56C52.8954 56 52 55.1046 52 54C52 52.8954 52.8954 52 54 52C55.1046 52 56 52.8954 56 54Z" />
+-                    </vector>
+-                </rotate>
+-            </item>
+-            <item>
+-                <!--
+-                Minute hand
+-                -->
+-                <rotate android:fromDegrees="60.0" android:toDegrees="60060.0" android:pivotX="50.0%" android:pivotY="50.0%">
+-                    <vector android:height="108.0dp" android:width="108.0dp" android:viewportWidth="108.0" android:viewportHeight="108.0">
+-                        <path android:fillColor="@android:color/white" android:pathData="M54 25.9996C53.4365 25.9996 52.9689 26.435 52.9287 26.997L51.2137 51.0072C51.2106 51.0502 51.2085 51.093 51.2074 51.1356C52.6604 49.7155 54.9821 49.6022 56.5712 50.9356C56.648 51.0001 56.7218 51.0668 56.7925 51.1356C56.7914 51.093 56.7893 51.0502 56.7862 51.0072L55.0712 26.997C55.0311 26.435 54.5634 25.9996 54 25.9996Z" />
+-                        <path android:fillColor="#FF98A7A7" android:pathData="M56 54C56 55.1046 55.1046 56 54 56C52.8954 56 52 55.1046 52 54C52 52.8954 52.8954 52 54 52C55.1046 52 56 52.8954 56 54Z" />
+-                    </vector>
+-                </rotate>
+-            </item>
+-            <item>
+-                <!--
+-                Second hand
+-                -->
+-                <rotate android:fromDegrees="180.0" android:toDegrees="6180.0" android:pivotX="50.0%" android:pivotY="50.0%">
+-                    <vector android:height="108.0dp" android:width="108.0dp" android:viewportWidth="108.0" android:viewportHeight="108.0">
+-                        <path android:strokeColor="#FFFFD250" android:strokeWidth="2" android:strokeLineCap="round" android:pathData="M54 29L54 54" />
+-                        <path android:fillColor="#FFF09F38" android:pathData="M60 54C60 57.3137 57.3137 60 54 60C50.6863 60 48 57.3137 48 54C48 50.6863 50.6863 48 54 48C57.3137 48 60 50.6863 60 54Z" />
+-                    </vector>
+-                </rotate>
+-            </item>
+-            <item>
+-                <!--
+-                Finish
+-                -->
+-                <vector android:height="108.0dp" android:width="108.0dp" android:viewportWidth="108.0" android:viewportHeight="108.0">
+-                    <path
+-                        android:pathData="M28.54,28.54m-72,0a72,72 0,1 1,144 0a72,72 0,1 1,-144 0"
+-                        android:fillAlpha="0.6">
+-                        <aapt:attr name="android:fillColor">
+-                            <gradient
+-                                android:gradientRadius="72"
+-                                android:centerX="28.54"
+-                                android:centerY="28.54"
+-                                android:type="radial">
+-                                <item android:offset="0" android:color="#19FFFFFF"/>
+-                                <item android:offset="1" android:color="#00FFFFFF"/>
+-                            </gradient>
+-                        </aapt:attr>
+-                    </path>
+-                </vector>
+-            </item>
+-        </layer-list>
+-    </foreground>
++    xmlns:android="http://schemas.android.com/apk/res/android">
++    <background android:drawable="@drawable/ic_launcher_background" />
++    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+     <monochrome>
++        <!-- The first three layers must stay hour, minute, second. -->
+         <layer-list>
+             <item>
+-                <!--
+-                Hour hand
+-                -->
+-                <rotate android:fromDegrees="310.0" android:toDegrees="5310.0" android:pivotX="50.0%" android:pivotY="50.0%">
+-                    <vector android:height="108.0dp" android:width="108.0dp" android:viewportWidth="108.0" android:viewportHeight="108.0">
+-                        <path android:fillColor="@android:color/white" android:pathData="M53.9998 35C53.4334 35 52.9605 35.4318 52.9092 35.9959L52.0718 45.2071C53.3459 44.9289 54.6633 44.9322 55.9278 45.2085L55.0903 35.9959C55.039 35.4318 54.5661 35 53.9998 35Z" />
+-                    </vector>
+-                </rotate>
+-            </item>
+-            <item>
+-                <!--
+-                Minute hand
+-                -->
+-                <rotate android:fromDegrees="50.0" android:toDegrees="60050.0" android:pivotX="50.0%" android:pivotY="50.0%">
+-                    <vector android:height="108.0dp" android:width="108.0dp" android:viewportWidth="108.0" android:viewportHeight="108.0">
+-                        <path android:fillColor="@android:color/white" android:pathData="M54.0002 29.0002C53.4368 29.0002 52.9691 29.4356 52.929 29.9976L51.8386 45.2629C53.2509 44.9147 54.7373 44.9103 56.1617 45.2615L55.0714 29.9976C55.0313 29.4356 54.5636 29.0002 54.0002 29.0002Z" />
+-                    </vector>
+-                </rotate>
++                <rotate
++                    android:drawable="@drawable/ic_launcher_clock_themed_hour"
++                    android:fromDegrees="300"
++                    android:pivotX="50%"
++                    android:pivotY="50%"
++                    android:toDegrees="5300" />
+             </item>
+             <item>
+-                <!--
+-                Second hand
+-                -->
+-                <rotate android:fromDegrees="180.0" android:toDegrees="6180.0" android:pivotX="50.0%" android:pivotY="50.0%">
+-                    <vector android:height="108.0dp" android:width="108.0dp" android:viewportWidth="108.0" android:viewportHeight="108.0">
+-                        <path android:fillColor="@android:color/white" android:pathData="M53 45.0552C53.3283 45.0189 53.662 45.0002 54 45.0002C54.338 45.0002 54.6717 45.0189 55 45.0552L55 32.0002C55 31.448 54.5523 31.0002 54 31.0002C53.4477 31.0002 53 31.448 53 32.0002L53 45.0552Z" />
+-                    </vector>
+-                </rotate>
++                <rotate
++                    android:drawable="@drawable/ic_launcher_clock_themed_minute"
++                    android:fromDegrees="60"
++                    android:pivotX="50%"
++                    android:pivotY="50%"
++                    android:toDegrees="60060" />
+             </item>
+             <item>
+-                <!--
+-                Center
+-                -->
+-                <vector android:height="108.0dp" android:width="108.0dp" android:viewportWidth="108.0" android:viewportHeight="108.0">
+-                    <path android:fillColor="@android:color/white" android:pathData="M60 54C60 57.3137 57.3137 60 54 60C50.6863 60 48 57.3137 48 54C48 50.6863 50.6863 48 54 48C57.3137 48 60 50.6863 60 54Z" />
+-                </vector>
++                <rotate
++                    android:drawable="@drawable/ic_launcher_clock_themed_second"
++                    android:fromDegrees="180"
++                    android:pivotX="50%"
++                    android:pivotY="50%"
++                    android:toDegrees="6180" />
+             </item>
++            <item android:drawable="@drawable/ic_launcher_clock_themed_face" />
+         </layer-list>
+     </monochrome>
+ </adaptive-icon>
