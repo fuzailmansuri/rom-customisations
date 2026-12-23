@@ -1,0 +1,117 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ashwin Devi Srinivasan <ashwin@ashds.dev>
+Date: Sun, 20 Dec 2026 13:25:59 +0000
+Subject: [PATCH] sepolicy: Label Play Integrity staging and DroidGuard
+ overrides [5/7]
+
+Source:
+- https://github.com/PixelOS-AOSP/android_device_custom_sepolicy/commit/02fd02bdd521ff2dd38e6215a3f9ae64fbbc9055
+- https://github.com/PixelOS-AOSP/android_device_custom_sepolicy/blob/seventeen-qpr2/private/gmscore_app.te
+
+Change-Id: I2d0f7b3ae820eddb8c95c626b050d2af663fc786
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: Pranav Vashi <neobuddy89@gmail.com>
+Co-authored-by: sidharthify <wednisegit@gmail.com>
+Change-Id: I696d79518f51db2306ac69f89b08a775ea2059bc
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: Pranav Vashi <neobuddy89@gmail.com>
+Co-authored-by: sidharthify <wednisegit@gmail.com>
+
+---
+ common/private/appdomain.te      | 2 ++
+ common/private/gmscore_app.te    | 2 ++
+ common/private/property.te       | 6 ++++++
+ common/private/property_contexts | 6 ++++++
+ common/private/shell.te          | 6 ++++++
+ common/private/system_app.te     | 3 +++
+ common/private/system_server.te  | 7 +++++++
+ 7 files changed, 32 insertions(+)
+ create mode 100644 common/private/appdomain.te
+ create mode 100644 common/private/gmscore_app.te
+
+diff --git a/common/private/appdomain.te b/common/private/appdomain.te
+new file mode 100644
+index 0000000..8871c5b
+--- /dev/null
++++ b/common/private/appdomain.te
+@@ -0,0 +1,2 @@
++# Play Services and Play Store read the GMS fingerprint spoof switch
++get_prop(appdomain, pih_disable_prop)
+diff --git a/common/private/gmscore_app.te b/common/private/gmscore_app.te
+new file mode 100644
+index 0000000..ba79424
+--- /dev/null
++++ b/common/private/gmscore_app.te
+@@ -0,0 +1,2 @@
++# DroidGuard reads the staged Play Integrity props through bionic
++get_prop(gmscore_app, pif_prop)
+diff --git a/common/private/property.te b/common/private/property.te
+index 1829933..962ebc2 100644
+--- a/common/private/property.te
++++ b/common/private/property.te
+@@ -10,3 +10,9 @@ system_internal_prop(custom_version_prop)
+ 
+ # Recovery update
+ system_internal_prop(recovery_update_prop)
++
++# Play Integrity staging props, served to DroidGuard by bionic
++system_internal_prop(pif_prop)
++
++# persist.sys.pihooks.disable.gms_props
++system_public_prop(pih_disable_prop)
+diff --git a/common/private/property_contexts b/common/private/property_contexts
+index 5bb6dd7..6f10cc9 100644
+--- a/common/private/property_contexts
++++ b/common/private/property_contexts
+@@ -55,3 +55,9 @@ persist.sysui.disable_mirroring_confirmation_dialog u:object_r:hdmi_config_prop:
+ # USB
+ ro.usb.uvc.disable_video_encode_flag   u:object_r:usb_uvc_config_prop:s0
+ vendor.usb.uvc.payload_transfer_size   u:object_r:usb_uvc_config_prop:s0
++
++# Play Integrity staging props and DroidGuard overrides
++persist.sys.pif.                       u:object_r:pif_prop:s0
++ro.appcompat_override.                 u:object_r:pif_prop:s0
++sys.pif.overrides                      u:object_r:pif_prop:s0 exact
++persist.sys.pihooks.disable.           u:object_r:pih_disable_prop:s0
+diff --git a/common/private/shell.te b/common/private/shell.te
+index 680ff78..5d442e0 100644
+--- a/common/private/shell.te
++++ b/common/private/shell.te
+@@ -1 +1,7 @@
+ get_prop(shell, custom_version_prop)
++
++# Let debug builds inspect the staged Play Integrity props
++userdebug_or_eng(`get_prop(shell, pif_prop)')
++
++# Let shell turn the GMS fingerprint spoof off
++set_prop(shell, pih_disable_prop)
+diff --git a/common/private/system_app.te b/common/private/system_app.te
+index f62d6f3..101f286 100644
+--- a/common/private/system_app.te
++++ b/common/private/system_app.te
+@@ -13,3 +13,6 @@ hal_client_domain(system_app, hal_lineage_touch)
+ 
+ # Allow SetupWizard to set recovery update prop
+ set_prop(system_app, recovery_update_prop)
++
++# Settings writes the GMS fingerprint spoof switch
++set_prop(system_app, pih_disable_prop)
+diff --git a/common/private/system_server.te b/common/private/system_server.te
+index 9d38903..1db8dd5 100644
+--- a/common/private/system_server.te
++++ b/common/private/system_server.te
+@@ -14,3 +14,10 @@ get_prop(system_server, camera2_extensions_prop)
+ 
+ # Let system server toggle xtra-daemon
+ set_prop(system_server, xtra_control_prop)
++
++# Stage the Play Integrity props that bionic serves to DroidGuard
++set_prop(system_server, pif_prop)
++
++# Read the switch that turns the GMS fingerprint spoof off
++get_prop(system_server, pih_disable_prop)
++

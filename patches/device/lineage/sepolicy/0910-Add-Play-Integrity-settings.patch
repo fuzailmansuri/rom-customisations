@@ -1,0 +1,99 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add Play Integrity settings
+
+Off until the main switch is turned on.
+
+Source: https://github.com/PixelOS-AOSP/android_frameworks_base/commit/7d1b3158f59220420ffb3da15787dd4c971a9123
+Source: https://github.com/PixelOS-AOSP/android_vendor_custom/commit/c1247c1dd648620e77a2e41155be961885eb6095
+Source: https://github.com/PixelOS-AOSP/android_packages_apps_Settings/commit/ea10bbfcce6f026cb9d001bb810d058005edd98e
+Source: https://github.com/PixelOS-AOSP/android_device_custom_sepolicy/commit/02fd02bdd521ff2dd38e6215a3f9ae64fbbc9055
+---
+
+diff --git a/common/private/gmscore_app.te b/common/private/gmscore_app.te
+index ba794241eca3406f693fb8358aaa581b15726dfd..53c2f38843a50878085bff264c6f13d4ec3b60c7 100644
+--- a/common/private/gmscore_app.te
++++ b/common/private/gmscore_app.te
+@@ -1,2 +1,3 @@
+ # DroidGuard reads the staged Play Integrity props through bionic
+ get_prop(gmscore_app, pif_prop)
++get_prop(gmscore_app, pif_override_prop)
+diff --git a/common/private/priv_app.te b/common/private/priv_app.te
+new file mode 100644
+index 0000000000000000000000000000000000000000..b43d38c1e85f3166a69c33ffaf2e091053266c3b
+--- /dev/null
++++ b/common/private/priv_app.te
+@@ -0,0 +1,2 @@
++# Google's own apps on the spoof list
++get_prop(priv_app_all, pif_override_prop)
+diff --git a/common/private/property.te b/common/private/property.te
+index 962ebc218c3ea2cfcefa0c3d2014aeb87e7eb455..fb61640f112ca536f0c8b072bcefbcafaa88c0a1 100644
+--- a/common/private/property.te
++++ b/common/private/property.te
+@@ -14,5 +14,8 @@ system_internal_prop(recovery_update_prop)
+ # Play Integrity staging props, served to DroidGuard by bionic
+ system_internal_prop(pif_prop)
+ 
++# The values bionic serves in place of the real ones, to the apps chosen for it
++system_restricted_prop(pif_override_prop)
++
+ # persist.sys.pihooks.disable.gms_props
+ system_public_prop(pih_disable_prop)
+diff --git a/common/private/property_contexts b/common/private/property_contexts
+index 6f10cc925a4d35d2820d3c357bfa7b0954962a52..9073062de153ddc37f83a5f3bb608bc702f1333e 100644
+--- a/common/private/property_contexts
++++ b/common/private/property_contexts
+@@ -58,6 +58,6 @@ vendor.usb.uvc.payload_transfer_size   u:object_r:usb_uvc_config_prop:s0
+ 
+ # Play Integrity staging props and DroidGuard overrides
+ persist.sys.pif.                       u:object_r:pif_prop:s0
+-ro.appcompat_override.                 u:object_r:pif_prop:s0
++ro.appcompat_override.                 u:object_r:pif_override_prop:s0
+ sys.pif.overrides                      u:object_r:pif_prop:s0 exact
+ persist.sys.pihooks.disable.           u:object_r:pih_disable_prop:s0
+diff --git a/common/private/shell.te b/common/private/shell.te
+index 5d442e0c9e6381dd33ebeb03cd1e1ebd565a2382..c4c4db814e95da1301dfa9cc8b6dced179c30317 100644
+--- a/common/private/shell.te
++++ b/common/private/shell.te
+@@ -1,7 +1,10 @@
+ get_prop(shell, custom_version_prop)
+ 
+ # Let debug builds inspect the staged Play Integrity props
+-userdebug_or_eng(`get_prop(shell, pif_prop)')
++userdebug_or_eng(`
++  get_prop(shell, pif_prop)
++  get_prop(shell, pif_override_prop)
++')
+ 
+ # Let shell turn the GMS fingerprint spoof off
+ set_prop(shell, pih_disable_prop)
+diff --git a/common/private/system_server.te b/common/private/system_server.te
+index 1db8dd56735f53bb39df8d7330efe5477efb1272..b030de8f21f9482c6ca9977c02857fc4e472cede 100644
+--- a/common/private/system_server.te
++++ b/common/private/system_server.te
+@@ -17,6 +17,7 @@ set_prop(system_server, xtra_control_prop)
+ 
+ # Stage the Play Integrity props that bionic serves to DroidGuard
+ set_prop(system_server, pif_prop)
++set_prop(system_server, pif_override_prop)
+ 
+ # Read the switch that turns the GMS fingerprint spoof off
+ get_prop(system_server, pih_disable_prop)
+diff --git a/common/private/untrusted_app.te b/common/private/untrusted_app.te
+index 77959f692368b6fd70f411cbb4bf115cf46b1920..47259880430bff1e2f320b95560a23af4f1496c1 100644
+--- a/common/private/untrusted_app.te
++++ b/common/private/untrusted_app.te
+@@ -1 +1,4 @@
+ allow untrusted_app_all lineage_profile_service:service_manager find;
++
++# Installed apps on the spoof list, or all of them with "Report locked boot to all apps"
++get_prop(untrusted_app_all, pif_override_prop)
+diff --git a/common/private/zygote.te b/common/private/zygote.te
+new file mode 100644
+index 0000000000000000000000000000000000000000..ca99c69b426640e4344c3deb61e2e25d0d8e067f
+--- /dev/null
++++ b/common/private/zygote.te
+@@ -0,0 +1,2 @@
++# Build's constants are reloaded before a new app leaves the zygote domain
++get_prop(zygote, pif_override_prop)

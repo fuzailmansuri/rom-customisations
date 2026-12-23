@@ -1,0 +1,154 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <130100626+fuzailmansuri@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH 034/140] Add Play Integrity settings
+
+From PixelOS, plus a switch to stop chosen apps from binding to Play Integrity.
+
+---
+ core/java/android/provider/Settings.java      |  7 ++
+ .../com/android/server/am/ActiveServices.java | 90 +++++++++++++++++++
+ 2 files changed, 97 insertions(+)
+
+diff --git a/core/java/android/provider/Settings.java b/core/java/android/provider/Settings.java
+index e791bc1477b1..42cb95bf050b 100644
+--- a/core/java/android/provider/Settings.java
++++ b/core/java/android/provider/Settings.java
+@@ -14414,6 +14414,13 @@ public final class Settings {
+ 
+         /** @hide */
+         public static final String SPOOF_TRICKYSTORE_PATCH = "spoof_trickystore_patch";
++
++        /**
++         * Comma-separated package names blocked from binding to Play Integrity services.
++         * @hide
++         */
++        public static final String PLAY_INTEGRITY_BLOCKED_PACKAGES =
++                "play_integrity_blocked_packages";
+     }
+ 
+     /**
+diff --git a/services/core/java/com/android/server/am/ActiveServices.java b/services/core/java/com/android/server/am/ActiveServices.java
+index fc9ec8bc2d0c..3951f510272e 100644
+--- a/services/core/java/com/android/server/am/ActiveServices.java
++++ b/services/core/java/com/android/server/am/ActiveServices.java
+@@ -200,6 +200,9 @@ import android.content.pm.ParceledListSlice;
+ import android.content.pm.ResolveInfo;
+ import android.content.pm.ServiceInfo;
+ import android.content.pm.ServiceInfo.ForegroundServiceType;
++import android.database.ContentObserver;
++import android.net.Uri;
++import android.os.Binder;
+ import android.os.Build;
+ import android.os.Build.VERSION_CODES;
+ import android.os.Bundle;
+@@ -423,8 +426,20 @@ public final class ActiveServices {
+ 
+     final ActivityManagerService mAm;
+ 
++    private static final String PLAY_STORE_PACKAGE = "com.android.vending";
++    private static final String ACTION_BIND_INTEGRITY_SERVICE =
++            "com.google.android.play.core.integrityservice.BIND_INTEGRITY_SERVICE";
++    private static final String ACTION_BIND_EXPRESS_INTEGRITY_SERVICE =
++            "com.google.android.play.core.expressintegrityservice.BIND_EXPRESS_INTEGRITY_SERVICE";
++
+     private final ArraySet<String> mFgsTypeBypassPackages;
+ 
++    private final Object mPlayIntegrityBlockLock = new Object();
++    @GuardedBy("mPlayIntegrityBlockLock")
++    private final SparseArray<ArraySet<String>> mPlayIntegrityBlockedByUser = new SparseArray<>();
++    @GuardedBy("mPlayIntegrityBlockLock")
++    private int mPlayIntegrityBlockVersion;
++
+     // Maximum number of services that we allow to start in the background
+     // at the same time.
+     final int mMaxStartingBackground;
+@@ -864,6 +879,76 @@ public final class ActiveServices {
+         initMediaProjectFgsTypeCustomPermission();
+         mPccSandboxManagerInternal = LocalServices.getService(PccSandboxManagerInternal.class);
+         mPackageMonitor.register(mAm.mContext, mAm.mHandler.getLooper(), UserHandle.ALL, false);
++        registerPlayIntegrityBlockObserver();
++    }
++
++    private void registerPlayIntegrityBlockObserver() {
++        final Uri uri = Settings.Secure.getUriFor(Settings.Secure.PLAY_INTEGRITY_BLOCKED_PACKAGES);
++        mAm.mContext.getContentResolver().registerContentObserver(uri, false,
++                new ContentObserver(mAm.mHandler) {
++                    @Override
++                    public void onChange(boolean selfChange, Uri changedUri, int userId) {
++                        synchronized (mPlayIntegrityBlockLock) {
++                            mPlayIntegrityBlockVersion++;
++                            if (userId == UserHandle.USER_ALL || userId == UserHandle.USER_NULL) {
++                                mPlayIntegrityBlockedByUser.clear();
++                            } else {
++                                mPlayIntegrityBlockedByUser.remove(userId);
++                            }
++                        }
++                    }
++                }, UserHandle.USER_ALL);
++    }
++
++    private boolean isPlayIntegrityBindBlocked(Intent service, ServiceRecord target,
++            String callingPackage, int callingUid) {
++        if (service == null || target == null || callingPackage == null
++                || !PLAY_STORE_PACKAGE.equals(target.packageName)
++                || UserHandle.getAppId(callingUid) < Process.FIRST_APPLICATION_UID
++                || PLAY_STORE_PACKAGE.equals(callingPackage)) {
++            return false;
++        }
++        final String action = service.getAction();
++        if (!ACTION_BIND_INTEGRITY_SERVICE.equals(action)
++                && !ACTION_BIND_EXPRESS_INTEGRITY_SERVICE.equals(action)) {
++            return false;
++        }
++        final int callingUserId = UserHandle.getUserId(callingUid);
++        ArraySet<String> blocked;
++        final int version;
++        synchronized (mPlayIntegrityBlockLock) {
++            blocked = mPlayIntegrityBlockedByUser.get(callingUserId);
++            version = mPlayIntegrityBlockVersion;
++        }
++        if (blocked == null) {
++            final ArraySet<String> loaded = new ArraySet<>();
++            final String raw;
++            final long token = Binder.clearCallingIdentity();
++            try {
++                raw = Settings.Secure.getStringForUser(mAm.mContext.getContentResolver(),
++                        Settings.Secure.PLAY_INTEGRITY_BLOCKED_PACKAGES, callingUserId);
++            } finally {
++                Binder.restoreCallingIdentity(token);
++            }
++            if (!TextUtils.isEmpty(raw)) {
++                for (String pkg : raw.split(",")) {
++                    final String trimmed = pkg.trim();
++                    if (!trimmed.isEmpty()) {
++                        loaded.add(trimmed);
++                    }
++                }
++            }
++            synchronized (mPlayIntegrityBlockLock) {
++                blocked = mPlayIntegrityBlockedByUser.get(callingUserId);
++                if (blocked == null) {
++                    if (version == mPlayIntegrityBlockVersion) {
++                        mPlayIntegrityBlockedByUser.put(callingUserId, loaded);
++                    }
++                    blocked = loaded;
++                }
++            }
++        }
++        return blocked.contains(callingPackage);
+     }
+ 
+     private AppStateTracker getAppStateTracker() {
+@@ -4331,6 +4416,11 @@ public final class ActiveServices {
+             return -1;
+         }
+         ServiceRecord s = res.record;
++        if (isPlayIntegrityBindBlocked(service, s, callingPackage, callingUid)) {
++            Slog.i(TAG, "Blocked Play Integrity bind for " + callingPackage
++                    + " (user " + UserHandle.getUserId(callingUid) + ")");
++            return 0;
++        }
+         final AppBindRecord b = s.retrieveAppBindingLocked(service, callerApp, attributedApp);
+         final ProcessServiceRecord clientPsr = b.client.mServices;
+         if (clientPsr.numberOfConnections() >= mAm.mConstants.mMaxServiceConnectionsPerProcess) {

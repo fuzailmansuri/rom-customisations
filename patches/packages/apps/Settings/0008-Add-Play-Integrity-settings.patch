@@ -1,0 +1,400 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <130100626+fuzailmansuri@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH 8/9] Add Play Integrity settings
+
+From PixelOS, plus a switch to stop chosen apps from binding to Play Integrity.
+
+---
+ res/values/pixelos_spoof_strings.xml          |   8 ++
+ res/xml/app_info_settings.xml                 |   7 +
+ res/xml/spoofing_settings.xml                 |   6 +
+ .../appinfo/AppInfoDashboardFragment.java     |   7 +-
+ ...layIntegrityBlockPreferenceController.java | 120 ++++++++++++++++++
+ .../PlayIntegrityBlockTargetsFragment.java    |  20 +++
+ .../system/spoof/SpoofAppListFragment.java    |  48 ++++---
+ .../system/spoof/SpoofingSettings.java        |  22 +++-
+ 8 files changed, 218 insertions(+), 20 deletions(-)
+ create mode 100644 src/com/android/settings/applications/appinfo/PlayIntegrityBlockPreferenceController.java
+ create mode 100644 src/com/android/settings/system/spoof/PlayIntegrityBlockTargetsFragment.java
+
+diff --git a/res/values/pixelos_spoof_strings.xml b/res/values/pixelos_spoof_strings.xml
+index 0fb665eaadd..522cd346fc0 100644
+--- a/res/values/pixelos_spoof_strings.xml
++++ b/res/values/pixelos_spoof_strings.xml
+@@ -28,6 +28,7 @@
+     <string name="spoofing_reset_defaults_done">Spoofing settings reset</string>
+     <string name="pif_no_config">No configuration</string>
+     <string name="pif_active_model">Active: <xliff:g id="model" example="Pixel 6a">%1$s</xliff:g></string>
++    <string name="pif_reboot_pending">%1$s: restart to finish applying</string>
+     <string name="pif_fetch">Fetch Pixel fingerprint</string>
+     <string name="pif_import">Import configuration</string>
+     <string name="pif_delete">Delete configuration</string>
+@@ -94,4 +95,11 @@
+     <string name="spoof_show_system">Show system apps</string>
+     <string name="spoof_filter">Filter</string>
+     <string name="spoof_no_apps">No matching apps</string>
++    <string name="play_integrity_block_title">Block Play Integrity API</string>
++    <string name="play_integrity_block_summary">Stop this app from checking device integrity with Google Play. Restarts the app when changed</string>
++    <string name="play_integrity_block_none">No apps blocked</string>
++    <plurals name="play_integrity_block_count">
++        <item quantity="one">%d app blocked</item>
++        <item quantity="other">%d apps blocked</item>
++    </plurals>
+ </resources>
+diff --git a/res/xml/app_info_settings.xml b/res/xml/app_info_settings.xml
+index 78b9552e726..6f838ee7a7c 100644
+--- a/res/xml/app_info_settings.xml
++++ b/res/xml/app_info_settings.xml
+@@ -209,6 +209,13 @@
+             settings:searchable="false"
+             settings:controller="com.android.settings.applications.appinfo.LongBackgroundTasksDetailsPreferenceController" />
+ 
++        <SwitchPreferenceCompat
++            android:key="play_integrity_block"
++            android:title="@string/play_integrity_block_title"
++            android:summary="@string/play_integrity_block_summary"
++            android:persistent="false"
++            settings:controller="com.android.settings.applications.appinfo.PlayIntegrityBlockPreferenceController" />
++
+     </PreferenceCategory>
+ 
+     <!-- App installer info -->
+diff --git a/res/xml/spoofing_settings.xml b/res/xml/spoofing_settings.xml
+index 1c315f90e93..ac09337b9bf 100644
+--- a/res/xml/spoofing_settings.xml
++++ b/res/xml/spoofing_settings.xml
+@@ -42,6 +42,12 @@
+             android:summary="@string/play_integrity_fix_summary"
+             android:fragment="com.android.settings.system.spoof.PifSettings"
+             android:persistent="false" />
++
++        <Preference
++            android:key="play_integrity_blocked_packages"
++            android:title="@string/play_integrity_block_title"
++            android:summary="@string/play_integrity_block_none"
++            android:fragment="com.android.settings.system.spoof.PlayIntegrityBlockTargetsFragment" />
+     </PreferenceCategory>
+ 
+     <PreferenceCategory
+diff --git a/src/com/android/settings/applications/appinfo/AppInfoDashboardFragment.java b/src/com/android/settings/applications/appinfo/AppInfoDashboardFragment.java
+index 33f4363ceeb..380c2c7e2e2 100644
+--- a/src/com/android/settings/applications/appinfo/AppInfoDashboardFragment.java
++++ b/src/com/android/settings/applications/appinfo/AppInfoDashboardFragment.java
+@@ -228,10 +228,15 @@ public class AppInfoDashboardFragment extends DashboardFragment
+         longBackgroundTasks.setPackageName(packageName);
+         longBackgroundTasks.setParentFragment(this);
+ 
++        final PlayIntegrityBlockPreferenceController playIntegrityBlock =
++                use(PlayIntegrityBlockPreferenceController.class);
++        playIntegrityBlock.setParentFragment(this);
++
+         final AdvancedAppInfoPreferenceCategoryController advancedAppInfo =
+                 use(AdvancedAppInfoPreferenceCategoryController.class);
+         advancedAppInfo.setChildren(Arrays.asList(writeSystemSettings, drawOverlay, pip,
+-                externalSource, acrossProfiles, alarmsAndReminders, longBackgroundTasks));
++                externalSource, acrossProfiles, alarmsAndReminders, longBackgroundTasks,
++                playIntegrityBlock));
+         advancedAppInfo.setAppEntry(mAppEntry);
+ 
+         final AppLocalePreferenceController appLocale =
+diff --git a/src/com/android/settings/applications/appinfo/PlayIntegrityBlockPreferenceController.java b/src/com/android/settings/applications/appinfo/PlayIntegrityBlockPreferenceController.java
+new file mode 100644
+index 00000000000..25b0d6cf1e3
+--- /dev/null
++++ b/src/com/android/settings/applications/appinfo/PlayIntegrityBlockPreferenceController.java
+@@ -0,0 +1,120 @@
++/*
++ * SPDX-FileCopyrightText: 2026 The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.applications.appinfo;
++
++import android.app.ActivityManager;
++import android.content.Context;
++import android.content.pm.ApplicationInfo;
++import android.os.UserHandle;
++import android.provider.Settings;
++import android.text.TextUtils;
++import android.util.ArraySet;
++
++import androidx.preference.Preference;
++import androidx.preference.PreferenceScreen;
++import androidx.preference.TwoStatePreference;
++
++import com.android.settingslib.applications.ApplicationsState;
++
++/**
++ * Per-app App Info switch that blocks binding to Google Play's Integrity API services.
++ */
++public class PlayIntegrityBlockPreferenceController extends AppInfoPreferenceControllerBase
++        implements Preference.OnPreferenceChangeListener {
++
++    private static final ArraySet<String> PROTECTED_PACKAGES = new ArraySet<>(new String[] {
++            "com.android.vending",
++            "com.google.android.gms",
++            "com.google.android.gsf",
++    });
++
++    public PlayIntegrityBlockPreferenceController(Context context, String key) {
++        super(context, key);
++    }
++
++    public static boolean isEligiblePackage(ApplicationInfo info) {
++        if (info == null || TextUtils.isEmpty(info.packageName)) {
++            return false;
++        }
++        if ((info.flags & (ApplicationInfo.FLAG_SYSTEM
++                | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) {
++            return false;
++        }
++        return !PROTECTED_PACKAGES.contains(info.packageName);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return isEligiblePackage(getTargetApplicationInfo())
++                ? AVAILABLE : CONDITIONALLY_UNAVAILABLE;
++    }
++
++    @Override
++    public void displayPreference(PreferenceScreen screen) {
++        super.displayPreference(screen);
++        if (mPreference != null) {
++            mPreference.setOnPreferenceChangeListener(this);
++        }
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        if (!(preference instanceof TwoStatePreference switchPref)) {
++            return;
++        }
++        final ApplicationInfo info = getTargetApplicationInfo();
++        if (info == null) {
++            return;
++        }
++        final int userId = UserHandle.getUserId(info.uid);
++        switchPref.setChecked(loadBlockedPackages(userId).contains(info.packageName));
++    }
++
++    @Override
++    public boolean onPreferenceChange(Preference preference, Object newValue) {
++        final ApplicationInfo info = getTargetApplicationInfo();
++        if (info == null || !(newValue instanceof Boolean blocked)) {
++            return false;
++        }
++        final int userId = UserHandle.getUserId(info.uid);
++        final ArraySet<String> packages = loadBlockedPackages(userId);
++        final boolean changed = blocked
++                ? packages.add(info.packageName)
++                : packages.remove(info.packageName);
++        if (changed) {
++            final String value = packages.isEmpty() ? null : TextUtils.join(",", packages);
++            if (!Settings.Secure.putStringForUser(mContext.getContentResolver(),
++                    Settings.Secure.PLAY_INTEGRITY_BLOCKED_PACKAGES, value, userId)) {
++                return false;
++            }
++            final ActivityManager am = mContext.getSystemService(ActivityManager.class);
++            if (am != null) {
++                am.forceStopPackageAsUser(info.packageName, userId);
++            }
++        }
++        return true;
++    }
++
++    private ApplicationInfo getTargetApplicationInfo() {
++        final ApplicationsState.AppEntry entry = mParent != null ? mParent.getAppEntry() : mAppEntry;
++        return entry != null ? entry.info : null;
++    }
++
++    private ArraySet<String> loadBlockedPackages(int userId) {
++        final ArraySet<String> packages = new ArraySet<>();
++        final String raw = Settings.Secure.getStringForUser(mContext.getContentResolver(),
++                Settings.Secure.PLAY_INTEGRITY_BLOCKED_PACKAGES, userId);
++        if (!TextUtils.isEmpty(raw)) {
++            for (String pkg : raw.split(",")) {
++                final String trimmed = pkg.trim();
++                if (!trimmed.isEmpty()) {
++                    packages.add(trimmed);
++                }
++            }
++        }
++        return packages;
++    }
++}
+diff --git a/src/com/android/settings/system/spoof/PlayIntegrityBlockTargetsFragment.java b/src/com/android/settings/system/spoof/PlayIntegrityBlockTargetsFragment.java
+new file mode 100644
+index 00000000000..e2db0240c70
+--- /dev/null
++++ b/src/com/android/settings/system/spoof/PlayIntegrityBlockTargetsFragment.java
+@@ -0,0 +1,20 @@
++/*
++ * SPDX-FileCopyrightText: 2026 The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.system.spoof;
++
++import com.android.settings.R;
++
++public class PlayIntegrityBlockTargetsFragment extends SpoofAppListFragment {
++    @Override
++    protected Mode mode() {
++        return Mode.INTEGRITY_BLOCK;
++    }
++
++    @Override
++    protected int titleRes() {
++        return R.string.play_integrity_block_title;
++    }
++}
+diff --git a/src/com/android/settings/system/spoof/SpoofAppListFragment.java b/src/com/android/settings/system/spoof/SpoofAppListFragment.java
+index a182d49e81a..e45dfec3434 100644
+--- a/src/com/android/settings/system/spoof/SpoofAppListFragment.java
++++ b/src/com/android/settings/system/spoof/SpoofAppListFragment.java
+@@ -34,6 +34,7 @@ import androidx.preference.PreferenceScreen;
+ import com.android.internal.util.custom.PixelDeviceRepository;
+ import com.android.settings.R;
+ import com.android.settings.SettingsPreferenceFragment;
++import com.android.settings.applications.appinfo.PlayIntegrityBlockPreferenceController;
+ 
+ import java.util.ArrayList;
+ import java.util.Collections;
+@@ -50,7 +51,7 @@ import java.util.Set;
+  */
+ public abstract class SpoofAppListFragment extends SettingsPreferenceFragment {
+ 
+-    enum Mode { TRICKY, PIXEL }
++    enum Mode { TRICKY, PIXEL, INTEGRITY_BLOCK }
+ 
+     private static final String[] EXCLUDED_SUFFIXES = {
+             ".auto_generated", ".appsearch", ".backup", ".carrier",
+@@ -97,17 +98,19 @@ public abstract class SpoofAppListFragment extends SettingsPreferenceFragment {
+         setPreferenceScreen(screen);
+         onBuildHeader(screen);
+ 
+-        androidx.preference.SwitchPreferenceCompat showSystem =
+-                new androidx.preference.SwitchPreferenceCompat(requireContext());
+-        showSystem.setKey("spoof_show_system");
+-        showSystem.setTitle(R.string.spoof_show_system);
+-        showSystem.setPersistent(false);
+-        showSystem.setOnPreferenceChangeListener((p, value) -> {
+-            mShowSystem = Boolean.TRUE.equals(value);
+-            fill();
+-            return true;
+-        });
+-        screen.addPreference(showSystem);
++        if (mode() != Mode.INTEGRITY_BLOCK) {
++            androidx.preference.SwitchPreferenceCompat showSystem =
++                    new androidx.preference.SwitchPreferenceCompat(requireContext());
++            showSystem.setKey("spoof_show_system");
++            showSystem.setTitle(R.string.spoof_show_system);
++            showSystem.setPersistent(false);
++            showSystem.setOnPreferenceChangeListener((p, value) -> {
++                mShowSystem = Boolean.TRUE.equals(value);
++                fill();
++                return true;
++            });
++            screen.addPreference(showSystem);
++        }
+ 
+         EditTextPreference filter = new EditTextPreference(requireContext());
+         filter.setKey("spoof_filter");
+@@ -184,6 +187,10 @@ public abstract class SpoofAppListFragment extends SettingsPreferenceFragment {
+                     selected.addAll(stored);
+                 }
+                 break;
++            case INTEGRITY_BLOCK:
++                selected.addAll(SpoofStore.readCsv(
++                        SpoofStore.getString(cr, Settings.Secure.PLAY_INTEGRITY_BLOCKED_PACKAGES)));
++                break;
+             default:
+                 break;
+         }
+@@ -191,6 +198,10 @@ public abstract class SpoofAppListFragment extends SettingsPreferenceFragment {
+         List<Row> rows = new ArrayList<>();
+         for (ApplicationInfo info : installed) {
+             if (info.packageName == null) continue;
++            if (mode() == Mode.INTEGRITY_BLOCK
++                    && !PlayIntegrityBlockPreferenceController.isEligiblePackage(info)) {
++                continue;
++            }
+             boolean isSystem = (info.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+             boolean isSelected = selected.contains(info.packageName);
+             if (mode() == Mode.TRICKY
+@@ -247,7 +258,7 @@ public abstract class SpoofAppListFragment extends SettingsPreferenceFragment {
+     }
+ 
+     private Preference rowPreference(Row row) {
+-        if (mode() == Mode.PIXEL) {
++        if (mode() == Mode.PIXEL || mode() == Mode.INTEGRITY_BLOCK) {
+             CheckBoxPreference pref = new CheckBoxPreference(requireContext());
+             pref.setKey("pkg:" + row.pkg);
+             pref.setTitle(row.label);
+@@ -336,8 +347,11 @@ public abstract class SpoofAppListFragment extends SettingsPreferenceFragment {
+                         SpoofStore.writeTargetMap(out));
+                 break;
+             }
+-            case PIXEL: {
+-                String key = SpoofStore.PP_TARGETS;
++            case PIXEL:
++            case INTEGRITY_BLOCK: {
++                String key = mode() == Mode.PIXEL
++                        ? SpoofStore.PP_TARGETS
++                        : Settings.Secure.PLAY_INTEGRITY_BLOCKED_PACKAGES;
+                 List<String> stored = SpoofStore.readCsv(SpoofStore.getString(cr, key));
+                 // An empty Pixel-prop list means the runtime default set. A save has
+                 // to keep the defaults that are not installed, or the first edit
+@@ -353,7 +367,9 @@ public abstract class SpoofAppListFragment extends SettingsPreferenceFragment {
+                 for (Row row : mRows) {
+                     if (row.selected && seen.add(row.pkg)) out.add(row.pkg);
+                 }
+-                SpoofStore.putString(cr, key, SpoofStore.writeCsv(out));
++                String csv = SpoofStore.writeCsv(out);
++                SpoofStore.putString(cr, key,
++                        mode() == Mode.INTEGRITY_BLOCK && csv.isEmpty() ? null : csv);
+                 break;
+             }
+             default:
+diff --git a/src/com/android/settings/system/spoof/SpoofingSettings.java b/src/com/android/settings/system/spoof/SpoofingSettings.java
+index d444acb69fb..c737b99b9e8 100644
+--- a/src/com/android/settings/system/spoof/SpoofingSettings.java
++++ b/src/com/android/settings/system/spoof/SpoofingSettings.java
+@@ -89,9 +89,15 @@ public class SpoofingSettings extends DashboardFragment {
+         if (pif != null) {
+             JSONObject config = SpoofStore.readPif(cr);
+             String model = config.optString("MODEL", "");
+-            pif.setSummary(model.isEmpty()
+-                    ? getString(R.string.pif_no_config)
+-                    : getString(R.string.pif_active_model, model));
++            // Set by system_server when the new config can't reach DroidGuard until a reboot.
++            boolean rebootPending = Settings.Secure.getInt(cr, "spoof_pif_reboot_pending", 0) != 0;
++            if (rebootPending && !model.isEmpty()) {
++                pif.setSummary(getString(R.string.pif_reboot_pending, model));
++            } else {
++                pif.setSummary(model.isEmpty()
++                        ? getString(R.string.pif_no_config)
++                        : getString(R.string.pif_active_model, model));
++            }
+         }
+         PrimarySwitchPreference tricky = findPreference("spoof_trickystore_enabled");
+         if (tricky != null) {
+@@ -105,6 +111,16 @@ public class SpoofingSettings extends DashboardFragment {
+                 tricky.setSummary(R.string.ts_keybox_installed);
+             }
+         }
++        Preference blocked = findPreference("play_integrity_blocked_packages");
++        if (blocked != null) {
++            int count = SpoofStore.readCsv(
++                    SpoofStore.getString(cr, Settings.Secure.PLAY_INTEGRITY_BLOCKED_PACKAGES))
++                    .size();
++            blocked.setSummary(count == 0
++                    ? getString(R.string.play_integrity_block_none)
++                    : getResources().getQuantityString(
++                            R.plurals.play_integrity_block_count, count, count));
++        }
+     }
+ 
+     private void bindGmsPropsSwitch() {

@@ -1,0 +1,153 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add Play Integrity settings
+
+Off until the main switch is turned on.
+
+Source: https://github.com/PixelOS-AOSP/android_frameworks_base/commit/7d1b3158f59220420ffb3da15787dd4c971a9123
+Source: https://github.com/PixelOS-AOSP/android_vendor_custom/commit/c1247c1dd648620e77a2e41155be961885eb6095
+Source: https://github.com/PixelOS-AOSP/android_packages_apps_Settings/commit/ea10bbfcce6f026cb9d001bb810d058005edd98e
+Source: https://github.com/PixelOS-AOSP/android_device_custom_sepolicy/commit/02fd02bdd521ff2dd38e6215a3f9ae64fbbc9055
+---
+
+diff --git a/res/values/pixelos_spoof_strings.xml b/res/values/pixelos_spoof_strings.xml
+index 522cd346fc0db4be62c9963d6da8ca10cb9affa1..7dcc34d8820b53710e972651c93e14ed4cd977c9 100644
+--- a/res/values/pixelos_spoof_strings.xml
++++ b/res/values/pixelos_spoof_strings.xml
+@@ -7,6 +7,10 @@
+     <!-- Spoofing -->
+     <string name="spoofing_title">Spoofing</string>
+     <string name="spoofing_summary">Play Integrity, device identity, and app overrides</string>
++    <string name="spoofing_master_title">Use spoofing</string>
++    <string name="spoofing_boot_global_title">Report locked boot to all apps</string>
++    <string name="spoofing_boot_global_summary">Every app you install reads a green, locked boot state. Beats software checks only, not hardware attestation. A Pixel identity, if set, also shows to those apps.</string>
++    <string name="spoofing_master_footer">Off by default. Turn this on only if an app you need, such as a banking app, refuses to run without Play Integrity. Google Play restarts when this changes, and other apps pick it up the next time they start.</string>
+     <string name="spoofing_integrity_category">Integrity</string>
+     <string name="cert_overlay_title">Spoof certified properties</string>
+     <string name="cert_overlay_summary">Build fields for Play Services and the Play Store. Play Services restarts when this changes</string>
+diff --git a/res/xml/spoofing_settings.xml b/res/xml/spoofing_settings.xml
+index ac09337b9bf941937eeaed03d1a75a3c5acd6e7e..d087e2b176aca610080d5bda3131879e0234a36a 100644
+--- a/res/xml/spoofing_settings.xml
++++ b/res/xml/spoofing_settings.xml
+@@ -19,18 +19,32 @@
+     android:key="spoofing_settings_screen"
+     android:title="@string/spoofing_title">
+ 
++    <com.android.settingslib.widget.MainSwitchPreference
++        android:key="spoof_activated"
++        android:title="@string/spoofing_master_title"
++        android:persistent="false" />
++
+     <PreferenceCategory
+         android:key="spoofing_integrity_category"
+         android:title="@string/spoofing_integrity_category">
+ 
+         <SwitchPreferenceCompat
+             android:key="certified_props"
++            android:dependency="spoof_activated"
+             android:title="@string/cert_overlay_title"
+             android:summary="@string/cert_overlay_summary"
+             android:persistent="false" />
+ 
++        <SwitchPreferenceCompat
++            android:key="spoof_boot_global"
++            android:dependency="spoof_activated"
++            android:title="@string/spoofing_boot_global_title"
++            android:summary="@string/spoofing_boot_global_summary"
++            android:persistent="false" />
++
+         <com.android.settingslib.PrimarySwitchPreference
+             android:key="spoof_trickystore_enabled"
++            android:dependency="spoof_activated"
+             android:title="@string/tricky_store_title"
+             android:summary="@string/tricky_store_summary"
+             android:fragment="com.android.settings.system.spoof.TrickyStoreSettings"
+@@ -38,6 +52,7 @@
+ 
+         <com.android.settingslib.PrimarySwitchPreference
+             android:key="spoof_pif_enabled"
++            android:dependency="spoof_activated"
+             android:title="@string/play_integrity_fix_title"
+             android:summary="@string/play_integrity_fix_summary"
+             android:fragment="com.android.settings.system.spoof.PifSettings"
+@@ -56,6 +71,7 @@
+ 
+         <Preference
+             android:key="pi_pp_spoof"
++            android:dependency="spoof_activated"
+             android:title="@string/spoofing_pixel_props_title"
+             android:summary="@string/spoofing_pixel_props_summary"
+             android:fragment="com.android.settings.system.spoof.PixelPropsSettings" />
+@@ -67,6 +83,7 @@
+ 
+         <SwitchPreferenceCompat
+             android:key="pi_photos_spoof"
++            android:dependency="spoof_activated"
+             android:title="@string/spoofing_photos_title"
+             android:summary="@string/spoofing_photos_summary"
+             android:persistent="false" />
+@@ -77,4 +94,9 @@
+         android:title="@string/spoofing_reset_defaults_title"
+         android:persistent="false" />
+ 
++    <com.android.settingslib.widget.FooterPreference
++        android:key="spoofing_footer"
++        android:title="@string/spoofing_master_footer"
++        android:selectable="false" />
++
+ </PreferenceScreen>
+diff --git a/src/com/android/settings/system/spoof/SpoofingSettings.java b/src/com/android/settings/system/spoof/SpoofingSettings.java
+index c737b99b9e8319c2729fbdee6b031f12104fa3a8..029873387a5d021b830b35b84051ff3e028e1c3f 100644
+--- a/src/com/android/settings/system/spoof/SpoofingSettings.java
++++ b/src/com/android/settings/system/spoof/SpoofingSettings.java
+@@ -25,6 +25,7 @@ import android.provider.Settings;
+ import androidx.appcompat.app.AlertDialog;
+ import androidx.preference.Preference;
+ import androidx.preference.SwitchPreferenceCompat;
++import androidx.preference.TwoStatePreference;
+ 
+ import com.android.settings.R;
+ import com.android.settings.dashboard.DashboardFragment;
+@@ -36,6 +37,8 @@ import org.json.JSONObject;
+ 
+ @SearchIndexable
+ public class SpoofingSettings extends DashboardFragment {
++    /** Watched by SpoofManager in system_server, which applies it and restarts Google Play. */
++    private static final String MASTER_SWITCH = "spoof_activated";
+     private static final String TAG = "SpoofingSettings";
+     private static final String DISABLE_GMS_PROPS = "persist.sys.pihooks.disable.gms_props";
+ 
+@@ -58,9 +61,17 @@ public class SpoofingSettings extends DashboardFragment {
+     public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
+         super.onCreatePreferences(savedInstanceState, rootKey);
+         ContentResolver cr = requireContext().getContentResolver();
++        TwoStatePreference master = findPreference(MASTER_SWITCH);
++        if (master != null) {
++            master.setOnPreferenceChangeListener((p, value) -> {
++                SpoofStore.putInt(cr, false, MASTER_SWITCH, Boolean.TRUE.equals(value) ? 1 : 0);
++                return true;
++            });
++        }
+         bindSystemSwitch(cr, "spoof_trickystore_enabled", SpoofStore.TRICKY_ENABLED);
+         bindSystemSwitch(cr, "spoof_pif_enabled", SpoofStore.PIF_ENABLED);
+         bindGmsPropsSwitch();
++        bindSecureSwitch(cr, "spoof_boot_global", "spoof_boot_global", null);
+         bindSecureSwitch(cr, "pi_photos_spoof", Settings.Secure.PI_PHOTOS_SPOOF,
+                 "com.google.android.apps.photos");
+ 
+@@ -77,9 +88,14 @@ public class SpoofingSettings extends DashboardFragment {
+     public void onResume() {
+         super.onResume();
+         ContentResolver cr = requireContext().getContentResolver();
++        TwoStatePreference master = findPreference(MASTER_SWITCH);
++        if (master != null) {
++            master.setChecked(SpoofStore.getInt(cr, false, MASTER_SWITCH, 0) != 0);
++        }
+         refreshSystemSwitch("spoof_trickystore_enabled", SpoofStore.TRICKY_ENABLED, 1);
+         refreshSystemSwitch("spoof_pif_enabled", SpoofStore.PIF_ENABLED, 1);
+         refreshGmsPropsSwitch();
++        refreshSecureSwitch("spoof_boot_global", "spoof_boot_global", 0);
+         refreshSecureSwitch("pi_photos_spoof", Settings.Secure.PI_PHOTOS_SPOOF, 1);
+         updateStatus(cr);
+     }

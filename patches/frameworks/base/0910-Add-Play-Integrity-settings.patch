@@ -1,0 +1,443 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add Play Integrity settings
+
+Off until the main switch is turned on.
+
+Source: https://github.com/PixelOS-AOSP/android_frameworks_base/commit/7d1b3158f59220420ffb3da15787dd4c971a9123
+Source: https://github.com/PixelOS-AOSP/android_vendor_custom/commit/c1247c1dd648620e77a2e41155be961885eb6095
+Source: https://github.com/PixelOS-AOSP/android_packages_apps_Settings/commit/ea10bbfcce6f026cb9d001bb810d058005edd98e
+Source: https://github.com/PixelOS-AOSP/android_device_custom_sepolicy/commit/02fd02bdd521ff2dd38e6215a3f9ae64fbbc9055
+---
+
+diff --git a/core/java/android/app/ActivityThread.java b/core/java/android/app/ActivityThread.java
+index 44ae616a97bebd00025f9f4910fbbc27688d90bd..024bc5bf0fd111ff0991ca8fbdd2545fa9a056ce 100644
+--- a/core/java/android/app/ActivityThread.java
++++ b/core/java/android/app/ActivityThread.java
+@@ -8197,6 +8197,8 @@ public final class ActivityThread extends ClientTransactionHandler
+                     pifService.spoofSignature(data.processName);
+                 }
+             }
++        } else {
++            com.android.internal.util.custom.PixelPropsUtils.syncBuildWithProps();
+         }
+ 
+         // Initialize the default http proxy in this process.
+diff --git a/core/java/com/android/internal/util/custom/PixelPropsUtils.java b/core/java/com/android/internal/util/custom/PixelPropsUtils.java
+index a4c3f489662476949c3f661d3570272b551599f5..bf05a7284aa2608a09e938163a177ad4752c78d6 100644
+--- a/core/java/com/android/internal/util/custom/PixelPropsUtils.java
++++ b/core/java/com/android/internal/util/custom/PixelPropsUtils.java
+@@ -63,6 +63,9 @@ public final class PixelPropsUtils {
+     private static final String PI_PP_TARGETS_KEY = "pi_pp_targets";
+     private static final String PI_PP_MODEL_KEY   = "pi_pp_model";
+ 
++    // The master switch. SpoofManager owns it; everything here is off without it.
++    private static final String MASTER_SWITCH_KEY = "spoof_activated";
++
+     private static final String TAG = PixelPropsUtils.class.getSimpleName();
+     private static final boolean DEBUG = false;
+ 
+@@ -108,9 +111,11 @@ public final class PixelPropsUtils {
+ 
+     private static final boolean sIsMainlineDevice = detectMainlinePixelDevice();
+ 
++    private static volatile boolean sMasterEnabled = false;
+     private static volatile boolean sPhotosSpoofEnabled = true;
+     private static volatile boolean sPixelPropsSpoofEnabled = true;
+     private static volatile boolean sInitialized = false;
++    private static volatile boolean sBuildSynced = false;
+     private static volatile Set<String> sPpTargets = null;
+     private static volatile String sPpModel = null;
+ 
+@@ -151,6 +156,7 @@ public final class PixelPropsUtils {
+         final ContentResolver cr = context.getContentResolver();
+         final Runnable refresh = () -> {
+             try {
++                sMasterEnabled = Settings.Secure.getInt(cr, MASTER_SWITCH_KEY, 0) != 0;
+                 sPhotosSpoofEnabled = Settings.Secure.getInt(
+                         cr, Settings.Secure.PI_PHOTOS_SPOOF, 1) == 1;
+                 sPixelPropsSpoofEnabled = Settings.Secure.getInt(
+@@ -170,6 +176,8 @@ public final class PixelPropsUtils {
+                 @Override
+                 public void onChange(boolean selfChange) { refresh.run(); }
+             };
++            cr.registerContentObserver(
++                    Settings.Secure.getUriFor(MASTER_SWITCH_KEY), false, observer);
+             cr.registerContentObserver(
+                     Settings.Secure.getUriFor(Settings.Secure.PI_PHOTOS_SPOOF), false, observer);
+             cr.registerContentObserver(
+@@ -198,6 +206,38 @@ public final class PixelPropsUtils {
+         }
+     }
+ 
++    /**
++     * In a process that was given overridden system properties, makes the Build fields
++     * agree with them. Zygote filled the fields in from the real values. Does nothing
++     * anywhere else, since the two already match there.
++     */
++    public static void syncBuildWithProps() {
++        final String model = SystemProperties.get("ro.product.model", "");
++        if (Process.isIsolated() || model.isEmpty() || model.equals(Build.MODEL)) return;
++        sBuildSynced = true;
++        final Map<String, String> fields = Map.of(
++                "MODEL", "ro.product.model",
++                "BRAND", "ro.product.brand",
++                "MANUFACTURER", "ro.product.manufacturer",
++                "DEVICE", "ro.product.device",
++                "PRODUCT", "ro.product.name",
++                "ID", "ro.build.id",
++                "TYPE", "ro.build.type",
++                "TAGS", "ro.build.tags",
++                "SECURITY_PATCH", "ro.build.version.security_patch");
++        fields.forEach((field, prop) -> {
++            final String value = SystemProperties.get(prop, "");
++            if (!value.isEmpty()) setPropValue(field, value);
++        });
++        // "product-type release id incremental tags", as SpoofManager stages it
++        final String[] parts = SystemProperties.get("ro.build.description", "").split(" ");
++        if (parts.length == 5) {
++            setPropValue("FINGERPRINT", Build.BRAND + "/" + Build.PRODUCT + "/" + Build.DEVICE
++                    + ":" + parts[1] + "/" + parts[2] + "/" + parts[3]
++                    + ":" + Build.TYPE + "/" + parts[4]);
++        }
++    }
++
+     public static void setProps(Context context) {
+         if (Process.isIsolated()) {
+             if (DEBUG) Log.d(TAG, "Skipping setProps in isolated process");
+@@ -214,6 +254,7 @@ public final class PixelPropsUtils {
+         sProcessName = processName;
+ 
+         init(context);
++        if (!sMasterEnabled || sBuildSynced) return;
+ 
+         propsToChangeGeneric.forEach((k, v) -> setPropValue(k, v));
+ 
+@@ -401,8 +442,9 @@ public final class PixelPropsUtils {
+         return shouldBypassTaskPermission(Binder.getCallingUid());
+     }
+ 
++    // Only the launcher needs this, for its gestures. GMS must never see raw input.
+     public static boolean shouldBypassMonitorInputPermission(Context context) {
+-        return shouldBypassTaskPermission(Binder.getCallingUid());
++        return isSystemLauncher(Binder.getCallingUid());
+     }
+ 
+     // Answers per uid. A package keeps its uid, and an app the user installs can never get
+diff --git a/services/core/java/com/android/server/am/ProcessList.java b/services/core/java/com/android/server/am/ProcessList.java
+index d8612d3ad920ef147c6d66d99b03737d087cf8ed..ae1bb0fc09b3b9ca3b72cc737ade01ccf35696e4 100644
+--- a/services/core/java/com/android/server/am/ProcessList.java
++++ b/services/core/java/com/android/server/am/ProcessList.java
+@@ -2614,7 +2614,8 @@ public final class ProcessList extends ProcessListInternal
+                     }
+                 }
+             }
+-            if (SpoofManager.shouldOverrideSysprops(app.processName)) {
++            if (!app.isolated && SpoofManager.shouldOverrideSysprops(
++                    app.processName, app.info, app.userId)) {
+                 bindOverrideSysprops = true;
+             }
+ 
+diff --git a/services/core/java/com/android/server/spoof/SpoofManager.java b/services/core/java/com/android/server/spoof/SpoofManager.java
+index 7615e915391c7fae713eac60a12e0cef7204d0c2..a6416167cbf4224e4b005093020df7c405eb262e 100644
+--- a/services/core/java/com/android/server/spoof/SpoofManager.java
++++ b/services/core/java/com/android/server/spoof/SpoofManager.java
+@@ -18,6 +18,7 @@ package com.android.server.spoof;
+ import android.app.ActivityManager;
+ import android.content.ContentResolver;
+ import android.content.Context;
++import android.content.pm.ApplicationInfo;
+ import android.database.ContentObserver;
+ import android.net.Uri;
+ import android.os.Binder;
+@@ -53,9 +54,16 @@ public class SpoofManager {
+             Settings.Secure.SPOOF_TRICKYSTORE_PATCH,
+     };
+ 
+-    // Spoofing stays off until setup is finished. The flag is persisted, so later boots start spoofing straight away;
+-    // a clean flash wipes /data and the flag with it.
++    // The master switch, off unless the user turns it on in Settings.
+     private static final String ACTIVATED_KEY = "spoof_activated";
++    // Global flip: when on with the master, EVERY app reads the locked boot state.
++    private static final String BOOT_GLOBAL_KEY = "spoof_boot_global";
++
++    private static final Map<String, String> LOCKED_BOOT_PROPS = Map.of(
++            "ro.boot.verifiedbootstate", "green",
++            "ro.boot.flash.locked", "1",
++            "ro.boot.vbmeta.device_state", "locked",
++            "ro.boot.veritymode", "enforcing");
+ 
+     private static final String GMS_PACKAGE = "com.google.android.gms";
+     private static final String VENDING_PACKAGE = "com.android.vending";
+@@ -76,8 +84,8 @@ public class SpoofManager {
+     // *api_level keys). publishAppcompatOverrides() mirrors them onto
+     // ro.appcompat_override.<name>, which bionic serves in place of <name> only in
+     // processes zygote turned the appcompat sysprop overrides on for. ProcessList
+-    // does that for com.google.android.gms.unstable alone, so every other process
+-    // keeps seeing the real values.
++    // does that for com.google.android.gms.unstable and the apps on the TrickyStore
++    // list, so every other process keeps seeing the real values.
+     private static final String PIF_PRODUCT_PROP_PREFIX = "persist.sys.pif.product.";
+     private static final String[] PIF_PRODUCT_PROP_NAMES = {
+             "manufacturer", "brand", "model", "device", "name",
+@@ -106,11 +114,11 @@ public class SpoofManager {
+             "system_ext", "vendor", "vendor_dlkm",
+     };
+ 
+-    // Nothing spoof-related runs until setup is finished: the config getters below
+-    // return null and GMS is left alone, so Setup Wizard is never disturbed. Set once
+-    // by enableSpoofing() and persisted in ACTIVATED_KEY.
++    // Mirrors ACTIVATED_KEY. While off, the config getters below return null, no prop is
++    // overridden and GMS is left alone.
+     private volatile boolean mActivated;
+-    private ContentObserver mSetupObserver;
++    private volatile boolean mBootGlobal;
++    private static volatile SpoofManager sInstance;
+ 
+     private final Map<String, String> mCache = new ConcurrentHashMap<>();
+     private volatile Map<String, TrickyStoreService.Mode> mTargets = Collections.emptyMap();
+@@ -147,6 +155,14 @@ public class SpoofManager {
+                 if (uri == null) return;
+                 final String last = uri.getLastPathSegment();
+                 if (last == null) return;
++                if (ACTIVATED_KEY.equals(last)) {
++                    onMasterSwitchChanged();
++                    return;
++                }
++                if (BOOT_GLOBAL_KEY.equals(last)) {
++                    mBootGlobal = readBootGlobal();
++                    return;
++                }
+                 refreshKey(last);
+                 if (Settings.Secure.SPOOF_PIF_CONFIG.equals(last)) {
+                     onPifConfigChanged();
+@@ -158,68 +174,63 @@ public class SpoofManager {
+             mResolver.registerContentObserver(
+                     Settings.Secure.getUriFor(key), false, mObserver, UserHandle.USER_ALL);
+         }
++        mResolver.registerContentObserver(
++                Settings.Secure.getUriFor(ACTIVATED_KEY), false, mObserver,
++                UserHandle.USER_SYSTEM);
++        mResolver.registerContentObserver(
++                Settings.Secure.getUriFor(BOOT_GLOBAL_KEY), false, mObserver,
++                UserHandle.USER_SYSTEM);
+ 
+         // Overrides from the last boot are gone, so whatever is staged now publishes in full.
+         mServedPifConfig = getCached(Settings.Secure.SPOOF_PIF_CONFIG);
+         Settings.Secure.putIntForUser(mResolver, PIF_REBOOT_PENDING_KEY, 0, UserHandle.USER_SYSTEM);
+-        mActivated = Settings.Secure.getIntForUser(
+-                mResolver, ACTIVATED_KEY, 0, UserHandle.USER_SYSTEM) != 0;
++        mActivated = readMasterSwitch();
++        mBootGlobal = readBootGlobal();
+         if (mActivated) {
+             seedDefaultTargetsIfUnset();
+             stagePifPropOverrides(mServedPifConfig);
+-        } else if (isDeviceProvisioned()) {
+-            // Setup finished on a build that waited for Settings to be opened.
+-            mHandler.post(this::enableSpoofing);
+-        } else {
+-            Log.i(TAG, "Spoofing off until setup is finished");
+-            registerSetupWatcher();
+         }
+ 
+         mReady = true;
++        sInstance = this;
+         Log.i(TAG, "SpoofManager ready");
+     }
+ 
+-    /**
+-     * Turns spoofing on once setup is finished. Setup Wizard talks to GMS throughout,
+-     * so GMS must not be restarted or handed a config before then.
+-     */
+-    private void registerSetupWatcher() {
+-        mSetupObserver = new ContentObserver(mHandler) {
+-            @Override
+-            public void onChange(boolean selfChange) {
+-                if (!mActivated && isDeviceProvisioned()) enableSpoofing();
+-            }
+-        };
+-        mResolver.registerContentObserver(
+-                Settings.Secure.getUriFor(Settings.Secure.USER_SETUP_COMPLETE), false,
+-                mSetupObserver, UserHandle.USER_SYSTEM);
+-        mResolver.registerContentObserver(
+-                Settings.Global.getUriFor(Settings.Global.DEVICE_PROVISIONED), false,
+-                mSetupObserver, UserHandle.USER_SYSTEM);
++    private boolean readMasterSwitch() {
++        return Settings.Secure.getIntForUser(
++                mResolver, ACTIVATED_KEY, 0, UserHandle.USER_SYSTEM) != 0;
+     }
+ 
+-    private void unregisterSetupWatcher() {
+-        if (mSetupObserver == null) return;
+-        mResolver.unregisterContentObserver(mSetupObserver);
+-        mSetupObserver = null;
++    private boolean readBootGlobal() {
++        return Settings.Secure.getIntForUser(
++                mResolver, BOOT_GLOBAL_KEY, 0, UserHandle.USER_SYSTEM) != 0;
+     }
+ 
+     /**
+-     * Flips spoofing on, reloads the configs system_server's own PIF and TrickyStore
+-     * instances cached empty while off, and restarts the GMS family, whose
+-     * processes were started without a config.
++     * Applies the master switch: reloads the configs system_server's own PIF and
++     * TrickyStore instances hold, and restarts the GMS family, whose processes were
++     * started under the old state.
+      */
+-    private void enableSpoofing() {
+-        if (mActivated) return;
+-        mActivated = true;
+-        Settings.Secure.putIntForUser(mResolver, ACTIVATED_KEY, 1, UserHandle.USER_SYSTEM);
+-        unregisterSetupWatcher();
+-        Log.i(TAG, "Setup finished, enabling spoofing");
++    private void onMasterSwitchChanged() {
++        final boolean on = readMasterSwitch();
++        if (on == mActivated) return;
++        Log.i(TAG, "Spoofing turned " + (on ? "on" : "off"));
++        if (on) {
++            mActivated = true;
++            seedDefaultTargetsIfUnset();
++            final String config = getCached(Settings.Secure.SPOOF_PIF_CONFIG);
++            // Overrides published earlier this boot can't change. Serve nothing rather
++            // than Build fields that disagree with them, until the reboot.
++            final boolean published = stagePifPropOverrides(config);
++            mServedPifConfig = published ? config : null;
++            setRebootPending(!published);
++        } else {
++            clearPifPropOverrides();
++            mActivated = false;
++            setRebootPending(false);
++        }
+         PlayIntegritySpoofService.getInstance().loadConfig();
+         TrickyStoreService.getInstance().initialize();
+-        seedDefaultTargetsIfUnset();
+-        mServedPifConfig = getCached(Settings.Secure.SPOOF_PIF_CONFIG);
+-        stagePifPropOverrides(mServedPifConfig);
+         killGmsFamily();
+     }
+ 
+@@ -282,7 +293,7 @@ public class SpoofManager {
+         clearPifPropOverrides();
+         mServedPifConfig = null;
+         setRebootPending(false);
+-        killGmsFamily();
++        if (mActivated) killGmsFamily();
+         Log.i(TAG, "PIF config cleared, dropped staged PIF props");
+     }
+ 
+@@ -330,26 +341,7 @@ public class SpoofManager {
+         Log.i(TAG, "Seeded default TrickyStore targets");
+     }
+ 
+-    /**
+-     * Adds a newly-installed package to the TrickyStore target list in AUTO
+-     * mode, unless it's already present or is a known Xposed/LSPosed manager
+-     * (attesting through a hooked process breaks STRONG). Mirrors AlwaysStrong's
+-     * inotify-driven auto-target, sourced from a live PACKAGE_ADDED broadcast
+-     * instead of a native watcher since this already runs in system_server.
+-     *
+-     * Does nothing while the list is empty: Settings seeds the default targets
+-     * (GMS and friends) only when the list is empty, so writing a lone package
+-     * here would leave those defaults unseeded. A JSON list can't be appended
+-     * to as text either.
+-     */
+-
+     private void killGmsFamily() {
+-        // Never touch GMS/GSF before spoofing is activated (setup finished),
+-        // so Setup Wizard is never disturbed.
+-        if (!mActivated) {
+-            Log.i(TAG, "Spoofing not activated, skipping GMS restart");
+-            return;
+-        }
+         try {
+             ActivityManager am = mContext.getSystemService(ActivityManager.class);
+             for (String pkg : GMS_FAMILY) {
+@@ -360,12 +352,6 @@ public class SpoofManager {
+         }
+     }
+ 
+-    private boolean isDeviceProvisioned() {
+-        return Settings.Global.getInt(mResolver, Settings.Global.DEVICE_PROVISIONED, 0) != 0
+-                && Settings.Secure.getIntForUser(mResolver,
+-                        Settings.Secure.USER_SETUP_COMPLETE, 0, UserHandle.USER_SYSTEM) != 0;
+-    }
+-
+     /**
+      * Stages the spoofed product-identity, build id, security patch and initial
+      * API level from the PIF config as mutable persist props, then publishes
+@@ -521,17 +507,49 @@ public class SpoofManager {
+ 
+     /**
+      * Whether zygote should turn on the appcompat sysprop overrides for a new
+-     * process. Only DroidGuard gets them, and only while they hold the staged
+-     * values.
++     * process. DroidGuard and the apps on the TrickyStore list get them, and only
++     * while they hold the staged values.
+      */
+-    public static boolean shouldOverrideSysprops(String processName) {
++    public static boolean shouldOverrideSysprops(String processName, ApplicationInfo app,
++            int userId) {
+         if (PlayIntegritySpoofService.gmsPropsDisabled()) {
+             return false;
+         }
+-        if (!DROIDGUARD_PROCESS.equals(processName)) {
++        if (!android.os.SystemProperties.getBoolean(PIF_OVERRIDES_ACTIVE_PROP, false)) {
++            return false;
++        }
++        if (DROIDGUARD_PROCESS.equals(processName)) {
++            return true;
++        }
++        final SpoofManager self = sInstance;
++        if (self != null && self.mActivated && self.mBootGlobal && !app.isSystemApp()) {
++            // Global flip: every installed app reads the locked boot state (and, if a PIF
++            // config is set, the same identity the picked apps get). The ROM's own apps
++            // keep the real values, which the phone, Bluetooth and camera rely on.
++            return true;
++        }
++        return isPickedApp(app.packageName, userId);
++    }
++
++    /**
++     * Whether the user has this app on the TrickyStore list. Its attestation says the
++     * bootloader is locked, so its props have to say the same. The rest of the GMS
++     * family is on that list too, but keeps the real props.
++     */
++    private static boolean isPickedApp(String packageName, int userId) {
++        final SpoofManager self = sInstance;
++        if (self == null || !self.mActivated || packageName == null) {
++            return false;
++        }
++        for (String pkg : GMS_FAMILY) {
++            if (pkg.equals(packageName)) return false;
++        }
++        if (TrickyStoreService.XPOSED_PACKAGES.contains(packageName)) {
+             return false;
+         }
+-        return android.os.SystemProperties.getBoolean(PIF_OVERRIDES_ACTIVE_PROP, false);
++        final TrickyStoreService.Mode mode = self.mTargets.get(packageName);
++        return mode != null && mode != TrickyStoreService.Mode.SKIP
++                && TrickyStoreService.isAttestationEnabled(self.mResolver, userId);
+     }
+ 
+     /**
+@@ -616,6 +634,11 @@ public class SpoofManager {
+         if (name.equals("sys.usb.state")) {
+             return "mtp";
+         }
++        // What a locked bootloader reports, to match the attestation certificate.
++        final String bootState = LOCKED_BOOT_PROPS.get(name);
++        if (bootState != null) {
++            return bootState;
++        }
+         for (String[] rule : suffix) {
+             if (name.endsWith(rule[0])) {
+                 return rule[1];
+@@ -719,6 +742,7 @@ public class SpoofManager {
+         }
+         names.add("init.svc.adbd");
+         names.add("sys.usb.state");
++        names.addAll(LOCKED_BOOT_PROPS.keySet());
+         return names;
+     }
+ 
