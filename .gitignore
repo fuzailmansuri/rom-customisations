@@ -1,0 +1,6 @@
+__pycache__/
+*.jks
+*.apk
+*.pk8
+chrome-app/build/
+*.idsig

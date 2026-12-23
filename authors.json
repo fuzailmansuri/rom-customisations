@@ -1,0 +1,372 @@
+{
+ "frameworks/base": {
+  "commits": {
+   "DynamicIsland [1/7]": [
+    "Saikiran <bjsaikiran@gmail.com>",
+    "Ghosuto <clash.raja10@gmail.com>"
+   ],
+   "DynamicIsland [2/7]": [
+    "Saikiran <bjsaikiran@gmail.com>",
+    "Ghosuto <clash.raja10@gmail.com>"
+   ],
+   "DynamicIsland [3/7]": [
+    "Ghosuto <clash.raja10@gmail.com>",
+    "redducc <sushmit718@gmail.com>",
+    "Saikiran <bjsaikiran@gmail.com>"
+   ],
+   "DynamicIsland [4/7]": [
+    "Ghosuto <clash.raja10@gmail.com>",
+    "grepfox <grepfox@tutamail.com>",
+    "TwistedVision518 <pranavpraveen0@gmail.com>",
+    "Saikiran <bjsaikiran@gmail.com>"
+   ],
+   "DynamicIsland [5/7]": [
+    "Ghosuto <clash.raja10@gmail.com>",
+    "Saikiran <bjsaikiran@gmail.com>",
+    "grepfox <grepfox@tutamail.com>",
+    "redducc <sushmit718@gmail.com>",
+    "TwistedVision518 <pranavpraveen0@gmail.com>"
+   ],
+   "DynamicIsland [6/7]": [
+    "Ghosuto <clash.raja10@gmail.com>",
+    "grepfox <grepfox@tutamail.com>",
+    "Saikiran <bjsaikiran@gmail.com>",
+    "redducc <sushmit718@gmail.com>",
+    "TwistedVision518 <pranavpraveen0@gmail.com>"
+   ],
+   "QS/LiquidGlass: Port": [
+    "redducc <sushmit718@gmail.com>",
+    "Saikiran <bjsaikiran@gmail.com>",
+    "Ghosuto <clash.raja10@gmail.com>"
+   ],
+   "QS: Wire QsPanels hook": [
+    "Saikiran <bjsaikiran@gmail.com>",
+    "redducc <sushmit718@gmail.com>",
+    "Ghosuto <clash.raja10@gmail.com>"
+   ],
+   "QS: Port Penguin": [
+    "redducc <sushmit718@gmail.com>",
+    "Saikiran <bjsaikiran@gmail.com>",
+    "Ghosuto <clash.raja10@gmail.com>"
+   ],
+   "QS: Add missing Penguin helpers": [
+    "Saikiran <bjsaikiran@gmail.com>",
+    "redducc <sushmit718@gmail.com>"
+   ],
+   "spoof: Port Play Integrity": [
+    "Ashwin Devi Srinivasan <ashwin@ashds.dev>",
+    "Pranav Vashi <neobuddy89@gmail.com>",
+    "sidharthify <wednisegit@gmail.com>"
+   ],
+   "SystemUI: Backport selected Neoteric-OS": [
+    "rbnj <rbnj2112@gmail.com>",
+    "HELLBOY017 <abhaygill017@gmail.com>"
+   ]
+  },
+  "local": [
+   "Saikiran <bjsaikiran@gmail.com>",
+   "redducc <sushmit718@gmail.com>",
+   "Ghosuto <clash.raja10@gmail.com>",
+   "grepfox <grepfox@tutamail.com>",
+   "TwistedVision518 <pranavpraveen0@gmail.com>"
+  ]
+ },
+ "packages/apps/Settings": {
+  "commits": {
+   "DynamicIsland [7/7]": [
+    "Saikiran <bjsaikiran@gmail.com>",
+    "Ghosuto <clash.raja10@gmail.com>",
+    "grepfox <grepfox@tutamail.com>"
+   ],
+   "Settings: Add Liquid Glass": [
+    "Ghosuto <clash.raja10@gmail.com>",
+    "Saikiran <bjsaikiran@gmail.com>",
+    "redducc <sushmit718@gmail.com>",
+    "Joey <joey@evolution-x.org>"
+   ],
+   "Settings: Port Play Integrity": [
+    "Ashwin Devi Srinivasan <ashwin@ashds.dev>",
+    "Frost <frost.github@proton.me>"
+   ]
+  }
+ },
+ "device/generic/car": {
+  "commits": {
+   "Carry LineageOS": [
+    "Nolen Johnson <johnsonnolen@gmail.com>",
+    "Akash Suresh <akashsrocks1234@gmail.com>"
+   ]
+  },
+  "carries": [
+   "car_emulator_vendor: Add the required namespace for camera emulation (Akash Suresh)",
+   "car: emulator: Enforce EPPE (Nolen Johnson)",
+   "car: emulator: bluetooth: Use AIDL BT Audio HAL (Nolen Johnson)"
+  ]
+ },
+ "system/libfmq": {
+  "commits": {
+   "Carry LineageOS": [
+    "Devin Moore <devinmoore@google.com>"
+   ]
+  },
+  "carries": [
+   "Reapply \"Handle corrupted read/write pointers in read funcitons\" (Devin Moore)"
+  ]
+ },
+ "system/netd": {
+  "commits": {
+   "Carry LineageOS": [
+    "Tommy Webb <tommy@calyxinstitute.org>"
+   ]
+  },
+  "carries": [
+   "VPN-covered DNS traffic may not fall through (Tommy Webb)",
+   "Firewall: Transport-based toggle support (2/3) (Tommy Webb)",
+   "Return ECONNREFUSED when socket creation blocked (Tommy Webb)"
+  ]
+ },
+ "external/setupcompat": {
+  "commits": {
+   "Carry LineageOS": [
+    "Saalim Quadri <danascape@gmail.com>",
+    "Erfan Abdi <erfangplus@gmail.com>",
+    "Chirayu Desai <chirayudesai1@gmail.com>",
+    "Michael Bestas <mkbestas@lineageos.org>",
+    "Michael Bestas <mkbestas@gmail.com>"
+   ]
+  },
+  "carries": [
+   "partnerconfig: Better report partner configs that are not resolved (Saalim Quadri)",
+   "Look at main app for partner color resources (Saalim Quadri)",
+   "Revert \"Import pixel setupwizard overlay resources\" (Saalim Quadri)",
+   "Update default M3E value to true (Saalim Quadri)",
+   "Change some more defaults (Michael Bestas)",
+   "Silence log spam (Chirayu Desai)",
+   "Don't use card view on tablets/foldables (Michael Bestas)",
+   "Fix navigation and status bar in light mode (Chirayu Desai)",
+   "Import pixel setupwizard overlay resources (Erfan Abdi)",
+   "Enable DayNight and dynamic colors by default (Erfan Abdi)",
+   "Add option to look at main app for Partner resources (Erfan Abdi)"
+  ]
+ },
+ "external/tinyalsa": {
+  "commits": {
+   "Carry LineageOS": [
+    "Michael Bestas <mkbestas@lineageos.org>"
+   ]
+  },
+  "carries": [
+   "Mark tiny-tools vendor_available (Michael Bestas)"
+  ]
+ },
+ "packages/services/Car": {
+  "commits": {
+   "Carry LineageOS": [
+    "Nolen Johnson <johnsonnolen@gmail.com>",
+    "Bruno Martins <bgcngm@gmail.com>",
+    "Yumi Yukimura <me.cafebabe@gmail.com>"
+   ]
+  },
+  "carries": [
+   "car: products: Remove dead car-ui-lib-portrait-proxyplugin package references (Nolen Johnson)",
+   "car_product: Dedupliate curl (Nolen Johnson)",
+   "car_product: displaycompat: Add to soong namespaces (Yumi Yukimura)",
+   "car_product: Guard APN copy with LINEAGE_BUILD (Nolen Johnson)",
+   "car_product: Remove dead and missing packages for EPPE (Bruno Martins)",
+   "car_product: Only include test packages on eng builds (Bruno Martins)"
+  ]
+ },
+ "packages/modules/ImsMedia": {
+  "commits": {
+   "Carry LineageOS": [
+    "Mathias Gluszczynski <admin@krazey.de>",
+    "ExtremeXT <extremext@lineageos.org>"
+   ]
+  },
+  "carries": [
+   "imsmedia: Terminate the product package list (Mathias Gluszczynski)",
+   "imsmedia: Add missing setTestMode declaration (ExtremeXT)"
+  ]
+ },
+ "packages/modules/Uwb": {
+  "commits": {
+   "Carry LineageOS": [
+    "Shreshta Manu <shreshtabm@google.com>",
+    "Wilson Chen <wilsonwh@google.com>"
+   ]
+  },
+  "carries": [
+   "Enforce ranging permission for OOB ranging APIs. (Shreshta Manu)",
+   "Mask Mac Address in BleRangingCapabilities (Wilson Chen)"
+  ]
+ },
+ "packages/modules/ImsStack": {
+  "commits": {
+   "Carry LineageOS": [
+    "Bela <belagreife@gmail.com>",
+    "Hwangoo Park <hwangoo@google.com>"
+   ]
+  },
+  "carries": [
+   "TimerAgent: Accept alarms from ImsStack only (Bela)",
+   "Require DUMP for ImsTestHelper's test broadcasts (Bela)",
+   "Require DUMP for the config test broadcasts (Bela)",
+   "Set package on timer broadcast intent to prevent ASLR bypass (Hwangoo Park)"
+  ]
+ },
+ "packages/providers/ContactsProvider": {
+  "commits": {
+   "Carry LineageOS": [
+    "Duy Truong <duytruong@google.com>",
+    "Asher Simonds <dayanhammer@gmail.com>"
+   ]
+  },
+  "carries": [
+   "Restrict max size for Note.NOTE field (Duy Truong)",
+   "Prevent SQL injection in SelectionBuilder (Duy Truong)",
+   "ContactsProvider: Bring in the new icon (Asher Simonds)"
+  ]
+ },
+ "packages/providers/CallLogProvider": {
+  "commits": {
+   "Carry LineageOS": [
+    "Asher Simonds <dayanhammer@gmail.com>"
+   ]
+  },
+  "carries": [
+   "CallLogProvider: Bring in the new icon (Asher Simonds)"
+  ]
+ },
+ "packages/providers/CalendarProvider": {
+  "commits": {
+   "Carry LineageOS": [
+    "Asher Simonds <dayanhammer@gmail.com>"
+   ]
+  },
+  "carries": [
+   "CalendarProvider: Bring in the new icon (Asher Simonds)"
+  ]
+ },
+ "packages/providers/BlockedNumberProvider": {
+  "commits": {
+   "Carry LineageOS": [
+    "Asher Simonds <dayanhammer@gmail.com>"
+   ]
+  },
+  "carries": [
+   "BlockedNumberProvider: Bring in the new icon (Asher Simonds)"
+  ]
+ },
+ "packages/apps/ThemePicker": {
+  "commits": {
+   "Carry LineageOS": [
+    "Michael Bestas <mkbestas@lineageos.org>",
+    "Michael W <baddaemon87@gmail.com>",
+    "Asher Simonds <dayanhammer@gmail.com>"
+   ]
+  },
+  "carries": [
+   "ThemePicker: Remove minSdkVersion/targetSdkVersion (Michael Bestas)",
+   "stub: Import extra color bundles from CP2A (Michael Bestas)",
+   "ThemePicker: Override WallpaperCropper (Michael W)",
+   "ThemePicker: Bring in the new icon (Asher Simonds)"
+  ]
+ },
+ "packages/apps/WallpaperPicker2": {
+  "commits": {
+   "Carry LineageOS": [
+    "Nicholas Lim <niclimcy@lineageos.org>",
+    "AnonAlly <robot_anti_gogole@bridge2open.org>",
+    "Cosmin Tanislav <demonsingur@gmail.com>",
+    "Danny Lin <danny@kdrag0n.dev>"
+   ]
+  },
+  "carries": [
+   "WallpaperPicker2: Fix \"Choose a photo\" button height (AnonAlly)",
+   "WallpaperPicker2: Implement landscape layout (Nicholas Lim)",
+   "WallpaperPicker2: Fix when embedded in Settings two-pane (Nicholas Lim)",
+   "WallpaperPicker2: Always apply the status bar inset to the toolbar (Cosmin Tanislav)",
+   "WallpaperPicker2: Don't publish placeholder categories (Danny Lin)"
+  ]
+ },
+ "packages/apps/Stk": {
+  "commits": {
+   "Carry LineageOS": [
+    "Joey <joey@lineageos.org>"
+   ]
+  },
+  "carries": [
+   "Stk: Bring in the new icon (Joey)"
+  ]
+ },
+ "packages/apps/CellBroadcastReceiver": {
+  "commits": {
+   "Carry LineageOS": [
+    "Asher Simonds <dayanhammer@gmail.com>"
+   ]
+  },
+  "carries": [
+   "CellBroadcastReceiver: Bring in the new icon (Asher Simonds)"
+  ]
+ },
+ "frameworks/opt/car/services": {
+  "commits": {
+   "Carry LineageOS": [
+    "Akash Suresh <akashsrocks1234@gmail.com>"
+   ]
+  },
+  "carries": [
+   "car-frameworks-service: Fix dependency cycle with \"services\" (Akash Suresh)"
+  ]
+ },
+ "art": {
+  "commits": {
+   "Carry LineageOS": [
+    "Nicolas Geoffray <ngeoffray@google.com>"
+   ]
+  },
+  "carries": [
+   "Make the runtime-generated app image read-only (Nicolas Geoffray)"
+  ]
+ },
+ "hardware/st/nfc": {
+  "commits": {
+   "Carry LineageOS": [
+    "Cosmin Tanislav <demonsingur@gmail.com>",
+    "Michael Bestas <mkbestas@lineageos.org>",
+    "Duy Truong <duytruong@google.com>",
+    "Kyle Hsiao <kylehsiao@google.com>"
+   ]
+  },
+  "carries": [
+   "Fix out-of-bounds write in stpropnci_process (Duy Truong)",
+   "Fix out-of-bounds write in stpropnci_process_std (Kyle Hsiao)",
+   "Add support for text FW configs (Cosmin Tanislav)",
+   "Add support for custom FW config location (Cosmin Tanislav)",
+   "Add support to read different fw configs for ssss/dsds (Michael Bestas)",
+   "Add vendor prefix and change service name (Michael Bestas)"
+  ]
+ },
+ "hardware/google/camera": {
+  "commits": {
+   "Carry LineageOS": [
+    "Michael Bestas <mkbestas@lineageos.org>"
+   ]
+  },
+  "carries": [
+   "camera: Guard with soong namespace (Michael Bestas)"
+  ]
+ },
+ "device/lineage/sepolicy": {
+  "commits": {
+   "sepolicy: Label Play Integrity": [
+    "Ashwin Devi Srinivasan <ashwin@ashds.dev>",
+    "Pranav Vashi <neobuddy89@gmail.com>",
+    "sidharthify <wednisegit@gmail.com>"
+   ]
+  }
+ },
+ "vendor/lineage": {
+  "commits": {}
+ }
+}

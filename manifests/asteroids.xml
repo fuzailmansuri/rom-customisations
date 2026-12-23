@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+    <remote name="fuzailmansuri"
+            fetch="https://github.com/fuzailmansuri/"
+            sync-c="true"
+            sync-tags="false" />
+    <remote name="nulldebris"
+            fetch="https://github.com/NullDebris/" />
+    <remote name="pixelos-gitlab"
+            fetch="https://gitlab.com/" />
+
+    <!-- Device / Kernel / Vendor / Hardware (Nothing Phone (3a) - asteroids) -->
+    <project path="device/nothing/asteroids" name="android_device_nothing_asteroids" remote="fuzailmansuri" revision="lineage-24.0" />
+    <project path="kernel/nothing/sm7635" name="android_kernel_nothing_sm7635" remote="fuzailmansuri" revision="seventeen" />
+    <project path="kernel/nothing/sm7635-modules" name="android_kernel_nothing_sm7635-modules" remote="fuzailmansuri" revision="seventeen" />
+    <project path="kernel/nothing/sm7635-devicetrees" name="android_kernel_nothing_sm7635-devicetrees" remote="fuzailmansuri" revision="seventeen" />
+    <project path="vendor/nothing/asteroids" name="proprietary_vendor_nothing_asteroids" remote="fuzailmansuri" revision="lineage-24.0" />
+    <project path="hardware/nothing" name="android_hardware_nothing" remote="fuzailmansuri" revision="lineage-24.0" />
+    <project path="packages/apps/ParanoidGlyph" name="packages_apps_ParanoidGlyph" remote="nulldebris" revision="lineage-23.1" />
+    <project path="packages/apps/GlyphAdapter" name="packages_apps_GlyphAdapter" remote="nulldebris" revision="15" />
+    <!-- Nothing Camera & Dolby -->
+    <project path="vendor/nothing/camera" name="vendor_nothing_camera" remote="fuzailmansuri" revision="lineage-24.0" />
+    <project path="hardware/dolby" name="hardware_dolby" remote="fuzailmansuri" revision="lineage-24.0" />
+
+    <!-- GApps (PixelOS, Android 17 r1 / pre-QPR2) -->
+    <project path="vendor/pixel/gms" name="PixelOS-AOSP/proprietary_vendor_pixel_gms-17" remote="pixelos-gitlab" revision="seventeen" clone-depth="1" />
+
+  <!-- GrapheneOS Messaging (prebuilt) -->
+  <project path="external/GrapheneMessaging" name="GrapheneOS/platform_external_Messaging" remote="github" revision="17" clone-depth="1" />
+</manifest>

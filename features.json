@@ -1,0 +1,874 @@
+[
+ {
+  "id": "island",
+  "title": "Add the Dynamic Island",
+  "body": "From PenguinOS, with our own motion, continuous corners, companion bubble and haptics.",
+  "commits": [
+   [
+    "",
+    "^DynamicIsland"
+   ],
+   [
+    "packages/apps/Settings",
+    "^Settings: Add Dynamic Island"
+   ],
+   [
+    "frameworks/base",
+    "^Add the Dynamic Island"
+   ]
+  ],
+  "local": [
+   [
+    "frameworks/base",
+    "statusbar/quickactions|phone/ScrimController|status_bar\\.xml|media/MediaSessionManager|util/(ScrimUtils|WeakListenerManager)|penguin/(CompactText|StatusBarIsland|PenguinHooksModule)|island_custom_strings",
+    null
+   ],
+   [
+    "frameworks/base",
+    "penguin_qs_strings",
+    "dynamic_island"
+   ],
+   [
+    "packages/apps/Settings",
+    "dynamic_island|display/island",
+    null
+   ]
+  ],
+  "authors": [
+   "Ghosuto <clash.raja10@gmail.com>",
+   "Saikiran <bjsaikiran@gmail.com>",
+   "grepfox <grepfox@tutamail.com>",
+   "redducc <sushmit718@gmail.com>",
+   "TwistedVision518 <pranavpraveen0@gmail.com>"
+  ],
+  "files": [],
+  "sources": [
+   "https://github.com/Project-PenguinOS/penguin_packages_apps_PenguinSystemUI/tree/celerity",
+   "https://github.com/Project-PenguinOS/packages_apps_Settings/tree/celerity"
+  ]
+ },
+ {
+  "id": "styles",
+  "title": "Add the Liquid Glass and ported Quick Settings styles",
+  "body": "Penguin, Harmony, MyUI, OneUI, ColorOS and Lunaris layouts from PenguinOS, with tiles that can be resized, options for each style and the settings page to choose them.",
+  "commits": [
+   [
+    "frameworks/base",
+    "^(QS/LiquidGlass|QS: |SystemUI: Wire QuickSettingsShadeOverlay)"
+   ],
+   [
+    "packages/apps/Settings",
+    "^Settings: (Add Liquid|Expose OneUI)"
+   ],
+   [
+    "vendor/lineage",
+    "dual_shade"
+   ],
+   [
+    "frameworks/base",
+    "^Add the Liquid Glass"
+   ],
+   [
+    "vendor/lineage",
+    "scene_container"
+   ],
+   [
+    "frameworks/base",
+    "^Quick Settings: (Stop the bounce|Drag sliders)"
+   ]
+  ],
+  "local": [
+   [
+    "packages/apps/Settings",
+    "liquid_glass|LiquidGlassSettings|display/glass",
+    null
+   ]
+  ],
+  "authors": [
+   "Saikiran <bjsaikiran@gmail.com>",
+   "redducc <sushmit718@gmail.com>",
+   "Ghosuto <clash.raja10@gmail.com>",
+   "grepfox <grepfox@tutamail.com>",
+   "TwistedVision518 <pranavpraveen0@gmail.com>",
+   "Joey <joey@evolution-x.org>"
+  ],
+  "files": [],
+  "rest": "frameworks/base",
+  "sources": [
+   "https://github.com/Project-PenguinOS/penguin_packages_apps_PenguinSystemUI/tree/celerity",
+   "https://github.com/Project-PenguinOS/penguin_packages_apps_PenguinLaboratory/tree/celerity",
+   "https://github.com/Project-PenguinOS/frameworks_base/tree/celerity"
+  ]
+ },
+ {
+  "id": "chrome",
+  "title": "Add the Chrome Quick Settings style",
+  "body": "",
+  "commits": [
+   [
+    "",
+    "^Add the Chrome Quick Settings"
+   ]
+  ],
+  "local": [
+   [
+    "frameworks/base",
+    "ChromeQuickSettings|ChromeLook|ChromeLevel",
+    null
+   ],
+   [
+    "packages/apps/Settings",
+    "liquid_glass|LiquidGlass",
+    "qs_chrome_(finish|corners|colou?r)|ChromeColour|COLOURED_FINISHES|STYLE_CHROME"
+   ]
+  ],
+  "authors": [],
+  "files": []
+ },
+ {
+  "id": "classic",
+  "title": "Add the Classic Quick Settings style",
+  "body": "Android 13's panel, for the combined shade, with tile finishes.",
+  "commits": [],
+  "local": [
+   [
+    "frameworks/base",
+    "ClassicQuickSettings\\.kt|QuickSettingsScene\\.kt|/ShadeScene\\.kt|QsPanelStyle(Repository)?\\.kt|PenguinShadeMotion\\.kt|ConnectivityFolder\\.kt|QsBrightnessSlider|TileFinish",
+    null
+   ],
+   [
+    "frameworks/base",
+    "StyledQuickSettingsContent\\.kt",
+    "ClassicQuickSettingsContent"
+   ],
+   [
+    "frameworks/base",
+    "QuickSettingsShadeOverlay\\.kt",
+    "VerticalSeparator"
+   ],
+   [
+    "packages/apps/Settings",
+    "liquid_glass|LiquidGlass",
+    "qs_classic|STYLE_CLASSIC|qs_panel_style_classic"
+   ]
+  ],
+  "authors": [],
+  "files": []
+ },
+ {
+  "id": "flow",
+  "title": "Add the Flow Quick Settings style",
+  "body": "Tiles that are on are cards, and the others are chips.",
+  "commits": [],
+  "local": [
+   [
+    "frameworks/base",
+    "FlowQuickSettings|FlowLevel",
+    null
+   ],
+   [
+    "frameworks/base",
+    "QsPanelStyle\\.kt",
+    "\\+    Flow\\("
+   ],
+   [
+    "frameworks/base",
+    "StyledQuickSettingsContent\\.kt",
+    "FlowQuickSettingsContent"
+   ],
+   [
+    "packages/apps/Settings",
+    "liquid_glass|LiquidGlass",
+    "qs_flow|STYLE_FLOW|addFlowPreview|flow_preview"
+   ],
+   [
+    "packages/apps/Settings",
+    "liquid_glass_flow_preview",
+    null
+   ]
+  ],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "lollipop",
+  "title": "Add the Lollipop look",
+  "body": "Android 5 Quick Settings, navigation buttons, cards and the Marshmallow Land game.",
+  "commits": [],
+  "local": [
+   [
+    "frameworks/base",
+    "LollipopQuickSettings|EasterEgg/",
+    null
+   ],
+   [
+    "frameworks/base",
+    "(QsPanelStyle|StyledQuickSettingsContent|/ShadeScene|QuickSettingsScene|PenguinShadeMotion)\\.kt",
+    "(?i)LollipopQuickSettingsContent|\\+    Lollipop\\(|lollipop"
+   ],
+   [
+    "packages/apps/Settings",
+    "pokedex/Lollipop",
+    null
+   ],
+   [
+    "packages/apps/Settings",
+    "\\.(xml|java)$",
+    "(?i)lollipop|mland|marshmallow"
+   ],
+   [
+    "vendor/lineage",
+    "Lollipop",
+    null
+   ],
+   [
+    "vendor/lineage",
+    "common\\.mk",
+    "Lollipop"
+   ]
+  ],
+  "authors": [],
+  "files": [],
+  "sources": [
+   "https://github.com/aosp-mirror/platform_frameworks_base/commit/8df3cfe6b8e6a871bcc69efdd19a632229b50384 (M Land)"
+  ],
+  "co": [
+   "Dan Sandler <dsandler@android.com>"
+  ]
+ },
+ {
+  "id": "shade",
+  "title": "Swipe between the split panels and let them fill the screen",
+  "body": "",
+  "commits": [],
+  "local": [
+   [
+    "frameworks/base",
+    "OverlayShade(SwitchTransition)?\\.kt|ShadeOverlayActionsViewModel|TransitionKeys|SceneContainer(Transitions)?\\.kt",
+    null
+   ],
+   [
+    "frameworks/base",
+    "QuickSettingsShadeOverlay\\.kt|QuickSettingsContainerViewModel",
+    "(?i)switchableMediaBehavior"
+   ],
+   [
+    "packages/apps/Settings",
+    "\\.xml$",
+    "shade_full_page"
+   ]
+  ],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "app",
+  "title": "Add the Chrome preview app",
+  "body": "A stand-alone app to try the Chrome Quick Settings look and island on any phone.",
+  "commits": [],
+  "local": [],
+  "authors": [],
+  "files": [
+   "chrome-app"
+  ]
+ },
+ {
+  "id": "neutrals",
+  "title": "SystemUI: Use neutral colours without blur",
+  "body": "",
+  "commits": [
+   [
+    "frameworks/base",
+    "^SystemUI: Use untinted"
+   ],
+   [
+    "frameworks/base",
+    "^SystemUI: Backport selected Neoteric"
+   ]
+  ],
+  "local": [],
+  "authors": [
+   "rbnj <rbnj2112@gmail.com>"
+  ],
+  "files": [],
+  "sources": [
+   "https://github.com/neoteric-os/android_frameworks_base/commit/8636d389c9410281569831396829fae72cc48a79",
+   "https://github.com/neoteric-os/android_frameworks_base/commit/50690a2b0b7b4a8583faf7b9d22d799e8abc1e24",
+   "https://github.com/neoteric-os/android_frameworks_base/commit/df26a5aa2ea730f621e86548268e7e71c71d0389",
+   "https://github.com/neoteric-os/android_frameworks_base/commit/9e2c1556b25b2a3dd23d3b48a12333bbecdc6ae0",
+   "https://github.com/neoteric-os/android_frameworks_base/commit/c78516be128ea21f61413ec522932b75698546f3",
+   "https://github.com/neoteric-os/android_frameworks_base/commit/ab8ffd4c8cec6687e9a798a3452e6012c5a3c6e0"
+  ]
+ },
+ {
+  "id": "blur",
+  "title": "Add blur to dialogs, toasts and more surfaces",
+  "body": "From Evolution X, with our own smoother blur filter, and Liquid Glass on notifications, the volume and power menus and the home screen.",
+  "commits": [
+   [
+    "frameworks/base",
+    "^(core: |BackgroundBlurDrawable|SystemUI: Add more blur)"
+   ],
+   [
+    "vendor/lineage",
+    "blur"
+   ]
+  ],
+  "local": [
+   [
+    "frameworks/native",
+    "renderengine/skia/filters/",
+    null
+   ],
+   [
+    "frameworks/base",
+    "AxBlur|AxDialogBlur|GlobalActionsLayout|volume/dialog|NotificationBackgroundView",
+    null
+   ],
+   [
+    "frameworks/base",
+    "style/LiquidGlass\\.kt",
+    null
+   ],
+   [
+    "packages/apps/Launcher3",
+    "BlurHelper|BlurBackgroundHelper|FolderIcon|PreviewBackground|OseWidgetView",
+    null
+   ]
+  ],
+  "authors": [
+   "Ghosuto"
+  ],
+  "files": [],
+  "sources": [
+   "https://github.com/Evolution-X/frameworks_base/tree/cnb"
+  ]
+ },
+ {
+  "id": "integrity",
+  "title": "Add Play Integrity settings",
+  "body": "Off until the main switch is turned on.",
+  "commits": [
+   [
+    "",
+    "^(spoof: |Settings: Port Play Integrity)"
+   ],
+   [
+    "device/lineage/sepolicy",
+    "Play Integrity"
+   ],
+   [
+    "",
+    "^Add Play Integrity"
+   ]
+  ],
+  "local": [
+   [
+    "frameworks/base",
+    "ActivityThread|PixelPropsUtils|ProcessList|SpoofManager",
+    null
+   ],
+   [
+    "packages/apps/Settings",
+    "spoof",
+    null
+   ],
+   [
+    "device/lineage/sepolicy",
+    "gmscore_app|property|shell\\.te|system_server\\.te|untrusted_app|priv_app|zygote",
+    null
+   ]
+  ],
+  "authors": [
+   "Ashwin Devi Srinivasan"
+  ],
+  "files": [],
+  "sources": [
+   "https://github.com/PixelOS-AOSP/android_frameworks_base/commit/7d1b3158f59220420ffb3da15787dd4c971a9123",
+   "https://github.com/PixelOS-AOSP/android_vendor_custom/commit/c1247c1dd648620e77a2e41155be961885eb6095",
+   "https://github.com/PixelOS-AOSP/android_packages_apps_Settings/commit/ea10bbfcce6f026cb9d001bb810d058005edd98e",
+   "https://github.com/PixelOS-AOSP/android_device_custom_sepolicy/commit/02fd02bdd521ff2dd38e6215a3f9ae64fbbc9055"
+  ]
+ },
+ {
+  "id": "bootanim",
+  "title": "Add our boot animation",
+  "body": "",
+  "commits": [
+   [
+    "device/nothing/asteroids",
+    "boot animation"
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": [
+   "bootanimation"
+  ]
+ },
+ {
+  "id": "display",
+  "title": "asteroids: Add the Boosted colour mode",
+  "body": "",
+  "commits": [
+   [
+    "device/nothing/asteroids",
+    "Boosted"
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": []
+ },
+ {
+  "id": "wallpaper",
+  "title": "asteroids: Add our wallpaper",
+  "body": "",
+  "commits": [
+   [
+    "device/nothing/asteroids",
+    "our wallpaper"
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": []
+ },
+ {
+  "id": "extras",
+  "title": "Choose the default apps and home screen",
+  "body": "With app suggestions made on the phone.",
+  "commits": [
+   [
+    "",
+    "^Choose the default apps"
+   ],
+   [
+    "packages/apps/Launcher3",
+    "^Show the Google search bar"
+   ]
+  ],
+  "local": [
+   [
+    "packages/apps/Launcher3",
+    "LocalAppPredictor|PredictedItemFactory",
+    null
+   ],
+   [
+    "packages/apps/Launcher3",
+    "quickstep/AndroidManifest",
+    null
+   ],
+   [
+    "frameworks/base",
+    "data/etc/com\\.android\\.launcher3",
+    null
+   ]
+  ],
+  "authors": [],
+  "files": []
+ },
+ {
+  "id": "ai",
+  "title": "Turn off Google AI services, the default assistant and usage extras",
+  "body": "",
+  "commits": [
+   [
+    "vendor/pixel/gms",
+    "^Turn off Google AI"
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": []
+ },
+ {
+  "id": "messaging",
+  "title": "Messaging: Use the GrapheneOS app",
+  "body": "",
+  "commits": [
+   [
+    "external/GrapheneMessaging",
+    "."
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": [],
+  "sources": [
+   "https://github.com/GrapheneOS/platform_external_Messaging"
+  ]
+ },
+ {
+  "id": "pokedex",
+  "title": "Settings: Put all ROM additions on one Pokedex page",
+  "body": "",
+  "commits": [
+   [
+    "packages/apps/Settings",
+    "Pokedex page"
+   ]
+  ],
+  "local": [
+   [
+    "packages/apps/Settings",
+    "pokedex/(PokedexSettings|OverlayPreferenceController)|pokedex_settings",
+    null
+   ]
+  ],
+  "authors": [],
+  "files": []
+ },
+ {
+  "id": "notifs",
+  "title": "Add Classic notifications",
+  "body": "Android 13's smaller icons and the system font, as an overlay.",
+  "commits": [],
+  "local": [
+   [
+    "vendor/lineage",
+    "ClassicNotificationsOverlay",
+    null
+   ],
+   [
+    "vendor/lineage",
+    "common\\.mk",
+    "ClassicNotifications"
+   ],
+   [
+    "packages/apps/Settings",
+    "pokedex/ClassicNotifications",
+    null
+   ],
+   [
+    "packages/apps/Settings",
+    "\\.xml$",
+    "classic_notifications"
+   ]
+  ],
+  "authors": [],
+  "files": []
+ },
+ {
+  "id": "status",
+  "title": "Add classic status bar icons and network labels",
+  "body": "Android 11 to 14's filled signal, Wi-Fi and battery icons, and the old 4G and 5G labels.",
+  "commits": [],
+  "local": [
+   [
+    "vendor/lineage",
+    "ClassicStatusIcons|ClassicNetworkLabels",
+    null
+   ],
+   [
+    "vendor/lineage",
+    "common\\.mk",
+    "ClassicStatusIcons|ClassicNetworkLabels"
+   ],
+   [
+    "packages/apps/Settings",
+    "pokedex/Classic(StatusIcons|NetworkLabels)",
+    null
+   ],
+   [
+    "packages/apps/Settings",
+    "\\.xml$",
+    "classic_status_icons|classic_network_labels"
+   ],
+   [
+    "frameworks/base",
+    "statusbar/pipeline|StatusBarIconRefresh|WifiUtils|wifi_level_drawables|SystemUI/res/values/config\\.xml",
+    null
+   ]
+  ],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "clocks",
+  "title": "Add lock screen clock styles",
+  "body": "",
+  "commits": [],
+  "local": [
+   [
+    "frameworks/base",
+    "SystemUI/customization/",
+    null
+   ],
+   [
+    "packages/apps/Settings",
+    "LockClockPreference",
+    null
+   ],
+   [
+    "packages/apps/Settings",
+    "\\.xml$",
+    "lock_clock"
+   ]
+  ],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "glance",
+  "title": "Add At a Glance to the lock and home screens",
+  "body": "Date, weather, what plays and the next event, without Google. The home screen part and the weather service are from crDroid.",
+  "commits": [],
+  "local": [
+   [
+    "frameworks/base",
+    "LockGlance|SmartspaceElement|ic_lock_event|SystemUI/AndroidManifest",
+    null
+   ],
+   [
+    "frameworks/base",
+    "penguin_qs_strings",
+    "lock_glance|LockGlance"
+   ],
+   [
+    "packages/apps/Settings",
+    "\\.xml$",
+    "lock_glance|lockscreen_weather|home_glance"
+   ],
+   [
+    "packages/services/OmniJaws",
+    ".",
+    null
+   ],
+   [
+    "vendor/lineage",
+    "common_mobile",
+    null
+   ],
+   [
+    "packages/apps/Launcher3",
+    ".",
+    null
+   ]
+  ],
+  "authors": [],
+  "files": [],
+  "sources": [
+   "https://github.com/crdroidandroid/android_packages_apps_Launcher3/tree/17.0/src/com/android/launcher3/quickspace",
+   "https://github.com/crdroidandroid/android_packages_services_OmniJaws/commit/8a9dfeb9599e9fb75c1ded64692481f977e13459",
+   "https://github.com/crdroidandroid/android_packages_resources_apps/tree/17.0"
+  ],
+  "co": [
+   "Pranav Vashi <neobuddy89@gmail.com>"
+  ]
+ },
+ {
+  "id": "emoji",
+  "title": "Choose the system emoji",
+  "body": "Fonts come from the list crDroid publishes, and only when picked.",
+  "commits": [],
+  "local": [
+   [
+    "frameworks/base",
+    "graphics/fonts/",
+    null
+   ],
+   [
+    "device/lineage/sepolicy",
+    "file_contexts",
+    null
+   ],
+   [
+    "vendor/lineage",
+    "init\\.lineage-system_ext",
+    null
+   ],
+   [
+    "packages/apps/Settings",
+    "EmojiCatalog|SystemEmoji",
+    null
+   ],
+   [
+    "packages/apps/Settings",
+    "\\.xml$",
+    "emoji"
+   ]
+  ],
+  "authors": [
+   "306bobby-android <306bobby-android@users.noreply.github.com>"
+  ],
+  "files": [],
+  "sources": [
+   "https://github.com/crdroidandroid/android_frameworks_base/commit/6f90b0b2ce9dced12d5ba1cde8e079d9b208b863",
+   "https://github.com/crdroidandroid/android_frameworks_base/commit/211861a4f040"
+  ],
+  "co": [
+   "Pranav Vashi <neobuddy89@gmail.com>"
+  ]
+ },
+ {
+  "id": "dialer",
+  "title": "Dialer: Add the Expressive calling screens, answering machine and app calls",
+  "body": "Also automatic recording, which stays off until chosen.",
+  "commits": [],
+  "local": [
+   [
+    "packages/apps/Dialer",
+    "ic_launcher",
+    null
+   ],
+   [
+    "packages/apps/Dialer",
+    ".",
+    null
+   ],
+   [
+    "packages/services/Telecomm",
+    ".",
+    null
+   ],
+   [
+    "frameworks/base",
+    "AppCallHistory|app/Notification\\.java",
+    null
+   ],
+   [
+    "frameworks/base",
+    "PenguinHooksModule",
+    "AppCallHistory"
+   ],
+   [
+    "packages/apps/Settings",
+    "\\.xml$",
+    "dialer|phone_category"
+   ],
+   [
+    "vendor/lineage",
+    "core/res/res/values/config",
+    null
+   ]
+  ],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "icons",
+  "title": "Use one new set of app icons",
+  "body": "",
+  "commits": [],
+  "local": [
+   [
+    "packages/apps/(Contacts|DeskClock|Etar|ExactCalculator|Glimpse|Jelly|Recorder|Twelve)",
+    ".",
+    null
+   ]
+  ],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "camera",
+  "title": "Camera: Add softer defaults for other camera apps",
+  "body": "Off by default.",
+  "commits": [],
+  "local": [
+   [
+    "frameworks/base",
+    "hardware/camera2",
+    null
+   ],
+   [
+    "packages/apps/Settings",
+    "\\.xml$",
+    "camera_softer"
+   ]
+  ],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "udfps",
+  "title": "Read the fingerprint faster from a dark screen",
+  "body": "Off by default.",
+  "commits": [],
+  "local": [
+   [
+    "frameworks/base",
+    "doze/DozeTriggers",
+    null
+   ],
+   [
+    "packages/apps/Settings",
+    "\\.xml$",
+    "udfps"
+   ]
+  ],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "screenshot",
+  "title": "SystemUI: Don't crash when no app can edit a screenshot",
+  "body": "",
+  "commits": [],
+  "local": [
+   [
+    "frameworks/base",
+    "ActionIntent",
+    null
+   ]
+  ],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "shaders",
+  "title": "hwui: Raise the shader cache limit to 8 MB",
+  "body": "",
+  "commits": [],
+  "local": [
+   [
+    "frameworks/base",
+    "ShaderCache",
+    null
+   ]
+  ],
+  "authors": [],
+  "files": []
+ },
+ {
+  "id": "build",
+  "title": "Use less memory while Soong sets up the build",
+  "body": "",
+  "commits": [],
+  "local": [
+   [
+    "build/soong",
+    ".",
+    null
+   ]
+  ],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "crashes",
+  "title": "Fixes picked from other projects",
+  "body": "",
+  "commits": [
+   [
+    "frameworks/base",
+    "."
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": [],
+  "each": true
+ }
+]
