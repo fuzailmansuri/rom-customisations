@@ -1,0 +1,991 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ghosuto <clash.raja10@gmail.com>
+Date: Thu, 22 Oct 2026 13:55:49 +0530
+Subject: [PATCH 036/140] SystemUI: Add more blur support in system
+
+Arman-ATI: Adapted for Android 17
+
+Co-authored-by: Arman Altafi <altafiarman5@gmail.com>
+Change-Id: I19e030219dec03bb6c8ac2a528b680079d2f339c
+Signed-off-by: Ghosuto <clash.raja10@gmail.com>
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/fe35fd41635d6772056706ffe73ef0a4f8bca057
+
+---
+ core/java/android/app/Dialog.java             |   5 +
+ core/java/android/view/ThreadedRenderer.java  |   3 +
+ core/java/android/view/View.java              |  29 +-
+ core/java/android/view/ViewRootImpl.java      |   5 +
+ core/java/android/widget/ToastPresenter.java  |  31 +-
+ .../drawable/BackgroundBlurDrawable.java      |  61 ++-
+ .../policy/AxDialogBlurController.java        | 375 ++++++++++++++++++
+ .../android/internal/policy/DecorView.java    |  29 +-
+ .../LocalFloatingToolbarPopup.java            |  20 +-
+ core/res/res/values/ids.xml                   |   1 +
+ core/res/res/values/symbols.xml               |   1 +
+ ...GhostedViewTransitionAnimatorController.kt |  47 ++-
+ 12 files changed, 554 insertions(+), 53 deletions(-)
+ create mode 100644 core/java/com/android/internal/policy/AxDialogBlurController.java
+
+diff --git a/core/java/android/app/Dialog.java b/core/java/android/app/Dialog.java
+index 3a3f66caf745..3d33551cdf99 100644
+--- a/core/java/android/app/Dialog.java
++++ b/core/java/android/app/Dialog.java
+@@ -66,6 +66,7 @@ import android.window.WindowOnBackInvokedDispatcher;
+ 
+ import com.android.internal.R;
+ import com.android.internal.app.WindowDecorActionBar;
++import com.android.internal.policy.DecorView;
+ import com.android.internal.policy.PhoneWindow;
+ 
+ import java.lang.ref.WeakReference;
+@@ -435,6 +436,10 @@ public class Dialog implements DialogInterface, Window.Callback,
+         if (!mCreated) {
+             onCreate(savedInstanceState);
+             mCreated = true;
++            final ApplicationInfo app = mContext.getApplicationInfo();
++            if (app.isSystemApp() || app.isUpdatedSystemApp()) {
++                ((DecorView) mWindow.getDecorView()).prepareSystemDialogBlur(true);
++            }
+         }
+     }
+ 
+diff --git a/core/java/android/view/ThreadedRenderer.java b/core/java/android/view/ThreadedRenderer.java
+index 7452d5176ad5..a0c2650684e0 100644
+--- a/core/java/android/view/ThreadedRenderer.java
++++ b/core/java/android/view/ThreadedRenderer.java
+@@ -730,6 +730,7 @@ public final class ThreadedRenderer extends HardwareRenderer {
+     private void updateRootDisplayList(View view, DrawCallbacks callbacks) {
+         Trace.traceBegin(Trace.TRACE_TAG_VIEW, "Record View#draw()");
+         updateViewTreeDisplayList(view);
++        callbacks.onContentDrawn();
+ 
+         // Consume and set the frame callback after we dispatch draw to the view above, but before
+         // onPostDraw below which may reset the callback for the next frame.  This ensures that
+@@ -792,6 +793,8 @@ public final class ThreadedRenderer extends HardwareRenderer {
+      * a threaded renderer instance.
+      */
+     interface DrawCallbacks {
++        void onContentDrawn();
++
+         /**
+          * Invoked before a view is drawn by a threaded renderer.
+          * This method can be used to apply transformations to the
+diff --git a/core/java/android/view/View.java b/core/java/android/view/View.java
+index 50b7ad76802a..ba7fc7cd4d34 100644
+--- a/core/java/android/view/View.java
++++ b/core/java/android/view/View.java
+@@ -228,6 +228,7 @@ import android.window.OnBackInvokedDispatcher;
+ 
+ import com.android.internal.R;
+ import com.android.internal.annotations.VisibleForTesting;
++import com.android.internal.policy.AxDialogBlurController;
+ import com.android.internal.util.ArrayUtils;
+ import com.android.internal.util.FrameworkStatsLog;
+ import com.android.internal.util.Preconditions;
+@@ -5151,6 +5152,7 @@ public class View implements Drawable.Callback, KeyEvent.Callback,
+     @ViewDebug.ExportedProperty(deepExport = true, prefix = "bg_")
+     @UnsupportedAppUsage(maxTargetSdk = Build.VERSION_CODES.R, trackingBug = 170729553)
+     private Drawable mBackground;
++    private AxDialogBlurController.BackgroundRenderer mAxDialogBlurRenderer;
+     private TintInfo mBackgroundTint;
+ 
+     @ViewDebug.ExportedProperty(deepExport = true, prefix = "fg_")
+@@ -21637,7 +21639,8 @@ public class View implements Drawable.Callback, KeyEvent.Callback,
+         //   - Background is opaque
+         //   - Doesn't have scrollbars or scrollbars overlay
+ 
+-        if (mBackground != null && mBackground.getOpacity() == PixelFormat.OPAQUE) {
++        if (mBackground != null && mAxDialogBlurRenderer == null
++                && mBackground.getOpacity() == PixelFormat.OPAQUE) {
+             mPrivateFlags |= PFLAG_OPAQUE_BACKGROUND;
+         } else {
+             mPrivateFlags &= ~PFLAG_OPAQUE_BACKGROUND;
+@@ -25818,7 +25821,11 @@ public class View implements Drawable.Callback, KeyEvent.Callback,
+         canvas.translate(-bounds.left, -bounds.top);
+ 
+         try {
+-            drawable.draw(canvas);
++            if (mAxDialogBlurRenderer != null) {
++                mAxDialogBlurRenderer.draw(canvas, drawable);
++            } else {
++                drawable.draw(canvas);
++            }
+         } finally {
+             renderNode.endRecording();
+         }
+@@ -27034,6 +27041,24 @@ public class View implements Drawable.Callback, KeyEvent.Callback,
+         return mBackground;
+     }
+ 
++    /** @hide */
++    public void setAxDialogBlurRenderer(
++            @Nullable AxDialogBlurController.BackgroundRenderer renderer) {
++        if (mAxDialogBlurRenderer == renderer) return;
++        if (mAxDialogBlurRenderer != null) {
++            mAxDialogBlurRenderer.clear();
++        }
++        mAxDialogBlurRenderer = renderer;
++        computeOpaqueFlags();
++        invalidate(true);
++    }
++
++    /** @hide */
++    @Nullable
++    public AxDialogBlurController.BackgroundRenderer getAxDialogBlurRenderer() {
++        return mAxDialogBlurRenderer;
++    }
++
+     /**
+      * Applies a tint to the background drawable. Does not modify the current tint
+      * mode, which is {@link BlendMode#SRC_IN} by default.
+diff --git a/core/java/android/view/ViewRootImpl.java b/core/java/android/view/ViewRootImpl.java
+index 2f0939c573c8..2eb10330f5ed 100644
+--- a/core/java/android/view/ViewRootImpl.java
++++ b/core/java/android/view/ViewRootImpl.java
+@@ -13709,6 +13709,11 @@ public final class ViewRootImpl implements ViewParent,
+         return mBlurRegionAggregator.createBackgroundBlurDrawable(mContext);
+     }
+ 
++    @Override
++    public void onContentDrawn() {
++        mBlurRegionAggregator.onFrameDraw();
++    }
++
+     @Override
+     public void onDescendantUnbufferedRequested() {
+         mUnbufferedInputSource = mView.mUnbufferedInputSource;
+diff --git a/core/java/android/widget/ToastPresenter.java b/core/java/android/widget/ToastPresenter.java
+index 17981fa8256d..a354443a1d0e 100644
+--- a/core/java/android/widget/ToastPresenter.java
++++ b/core/java/android/widget/ToastPresenter.java
+@@ -40,6 +40,7 @@ import android.view.accessibility.IAccessibilityManager;
+ 
+ import com.android.internal.R;
+ import com.android.internal.annotations.VisibleForTesting;
++import com.android.internal.policy.AxDialogBlurController;
+ import com.android.internal.util.ArrayUtils;
+ 
+ import java.lang.ref.WeakReference;
+@@ -99,6 +100,7 @@ public class ToastPresenter {
+     private final WindowManager.LayoutParams mParams;
+     @Nullable private View mView;
+     @Nullable private IBinder mToken;
++    @Nullable private AxDialogBlurController mAxToastBlurController;
+ 
+     public ToastPresenter(Context context, IAccessibilityManager accessibilityManager,
+             INotificationManager notificationManager, String packageName) {
+@@ -274,8 +276,12 @@ public class ToastPresenter {
+         checkState(mView != null, "No toast to hide.");
+ 
+         final WindowManager windowManager = getWindowManager(mView);
+-        if (mView.getParent() != null && windowManager != null) {
+-            windowManager.removeViewImmediate(mView);
++        try {
++            if (mView.getParent() != null && windowManager != null) {
++                windowManager.removeViewImmediate(mView);
++            }
++        } finally {
++            clearToastBlur();
+         }
+         try {
+             mNotificationManager.finishToken(mPackageName, mToken);
+@@ -343,6 +349,13 @@ public class ToastPresenter {
+         accessibilityManager.removeClient();
+     }
+ 
++    private void clearToastBlur() {
++        if (mAxToastBlurController != null) {
++            mAxToastBlurController.stop();
++            mAxToastBlurController = null;
++        }
++    }
++
+     private void addToastView() {
+         final WindowManager windowManager = getWindowManager(mView);
+         if (windowManager == null) {
+@@ -351,8 +364,18 @@ public class ToastPresenter {
+         if (mView.getParent() != null) {
+             windowManager.removeView(mView);
+         }
++        boolean added = false;
+         try {
++            final Context presenterContext = mContext.get();
++            final Context context = presenterContext != null ? presenterContext : mView.getContext();
++            mAxToastBlurController =
++                    AxDialogBlurController.createToast(context, mView, windowManager, mParams);
++            if (mAxToastBlurController != null) {
++                mParams.flags |= WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
++                mAxToastBlurController.attachToView();
++            }
+             windowManager.addView(mView, mParams);
++            added = true;
+         } catch (WindowManager.BadTokenException e) {
+             // Since the notification manager service cancels the token right after it notifies us
+             // to cancel the toast there is an inherent race and we may attempt to add a window
+@@ -362,6 +385,10 @@ public class ToastPresenter {
+             // Display the toast was scheduled on might have been meanwhile removed.
+             Log.w(TAG, "Cannot show toast from " + mPackageName
+                     + " on display it was scheduled on.", e);
++        } finally {
++            if (!added) {
++                clearToastBlur();
++            }
+         }
+     }
+ }
+diff --git a/core/java/com/android/internal/graphics/drawable/BackgroundBlurDrawable.java b/core/java/com/android/internal/graphics/drawable/BackgroundBlurDrawable.java
+index dd1797156f00..bf426a39f7a8 100644
+--- a/core/java/com/android/internal/graphics/drawable/BackgroundBlurDrawable.java
++++ b/core/java/com/android/internal/graphics/drawable/BackgroundBlurDrawable.java
+@@ -37,7 +37,6 @@ import android.util.ArraySet;
+ import android.util.Log;
+ import android.util.LongSparseArray;
+ import android.view.ViewRootImpl;
+-import android.view.ViewTreeObserver;
+ 
+ import java.util.ArrayList;
+ 
+@@ -237,10 +236,10 @@ public final class BackgroundBlurDrawable extends Drawable {
+         mTmpRadii[1] = mCornerRadiusTLY;
+         mTmpRadii[2] = mCornerRadiusTRX;
+         mTmpRadii[3] = mCornerRadiusTRY;
+-        mTmpRadii[4] = mCornerRadiusBLX;
+-        mTmpRadii[5] = mCornerRadiusBLY;
+-        mTmpRadii[6] = mCornerRadiusBRX;
+-        mTmpRadii[7] = mCornerRadiusBRY;
++        mTmpRadii[4] = mCornerRadiusBRX;
++        mTmpRadii[5] = mCornerRadiusBRY;
++        mTmpRadii[6] = mCornerRadiusBLX;
++        mTmpRadii[7] = mCornerRadiusBLY;
+         mRectPath.reset();
+         if (getAlpha() == 0 || !isVisible()) {
+             return;
+@@ -292,7 +291,6 @@ public final class BackgroundBlurDrawable extends Drawable {
+         private final ViewRootImpl mViewRoot;
+         private BlurRegion[] mTmpBlurRegionsForFrame = new BlurRegion[0];
+         private boolean mHasUiUpdates;
+-        private ViewTreeObserver.OnPreDrawListener mOnPreDrawListener;
+ 
+         public Aggregator(ViewRootImpl viewRoot) {
+             mViewRoot = viewRoot;
+@@ -336,41 +334,28 @@ public final class BackgroundBlurDrawable extends Drawable {
+                 }
+             }
+ 
+-            if (mOnPreDrawListener == null && mViewRoot.getView() != null
+-                    && hasRegions()) {
+-                registerPreDrawListener();
+-
+-                if (mHasUiUpdates) {
+-                    mViewRoot.getView().invalidate();
+-                }
++            if (mHasUiUpdates && mViewRoot.getView() != null) {
++                mViewRoot.getView().invalidate();
+             }
+         }
+ 
+-        private void registerPreDrawListener() {
+-            mOnPreDrawListener = () -> {
+-                final boolean hasUiUpdates = hasUpdates();
+-
+-                if (hasUiUpdates || hasRegions()) {
+-                    final BlurRegion[] blurRegionsForNextFrame = getBlurRegionsCopyForRT();
+-
+-                    mViewRoot.registerRtFrameCallback(frame -> {
+-                        synchronized (mRtLock) {
+-                            mLastFrameNumber = frame;
+-                            mLastFrameBlurRegions = blurRegionsForNextFrame;
+-                            handleDispatchBlurTransactionLocked(
+-                                    frame, blurRegionsForNextFrame, hasUiUpdates);
+-                        }
+-                    });
+-                }
+-                if (!hasRegions() && mViewRoot.getView() != null) {
+-                    mViewRoot.getView().getViewTreeObserver()
+-                            .removeOnPreDrawListener(mOnPreDrawListener);
+-                    mOnPreDrawListener = null;
+-                }
+-                return true;
+-            };
+-
+-            mViewRoot.getView().getViewTreeObserver().addOnPreDrawListener(mOnPreDrawListener);
++        /** Called for each rendered content frame. */
++        @UiThread
++        public void onFrameDraw() {
++            final boolean hasUiUpdates = hasUpdates();
++
++            if (hasUiUpdates || hasRegions()) {
++                final BlurRegion[] blurRegionsForNextFrame = getBlurRegionsCopyForRT();
++
++                mViewRoot.registerRtFrameCallback(frame -> {
++                    synchronized (mRtLock) {
++                        mLastFrameNumber = frame;
++                        mLastFrameBlurRegions = blurRegionsForNextFrame;
++                        handleDispatchBlurTransactionLocked(
++                                frame, blurRegionsForNextFrame, hasUiUpdates);
++                    }
++                });
++            }
+         }
+ 
+         // Called from a thread pool
+diff --git a/core/java/com/android/internal/policy/AxDialogBlurController.java b/core/java/com/android/internal/policy/AxDialogBlurController.java
+new file mode 100644
+index 000000000000..19d270b76002
+--- /dev/null
++++ b/core/java/com/android/internal/policy/AxDialogBlurController.java
+@@ -0,0 +1,375 @@
++/*
++ * Copyright (C) 2026 Lunaris AOSP
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.internal.policy;
++
++import android.app.ActivityManager;
++import android.content.ContentResolver;
++import android.content.Context;
++import android.content.pm.ApplicationInfo;
++import android.database.ContentObserver;
++import android.graphics.Canvas;
++import android.graphics.Color;
++import android.graphics.PixelFormat;
++import android.graphics.Rect;
++import android.graphics.drawable.ColorDrawable;
++import android.graphics.drawable.Drawable;
++import android.graphics.drawable.DrawableWrapper;
++import android.graphics.drawable.GradientDrawable;
++import android.graphics.drawable.LayerDrawable;
++import android.os.Handler;
++import android.os.Looper;
++import android.os.SystemProperties;
++import android.provider.Settings;
++import android.util.ArrayMap;
++import android.util.ArraySet;
++import android.view.CrossWindowBlurListeners;
++import android.view.View;
++import android.view.ViewGroup;
++import android.view.ViewRootImpl;
++import android.view.ViewTreeObserver;
++import android.view.Window;
++import android.view.WindowManager;
++
++import com.android.internal.R;
++import com.android.internal.app.AlertActivity;
++import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
++
++import java.util.function.Consumer;
++
++/** @hide */
++public final class AxDialogBlurController {
++    private static final String BLUR_RADIUS = "system_blur_radius";
++    private static final float MAX_BLUR_RADIUS_DP = 34f;
++    private static final int SURFACE_ALPHA = 0x8A;
++
++    private final Context mContext;
++    private final Window mWindow;
++    private final View mRootView;
++    private final WindowManager.LayoutParams mToastParams;
++    private final ContentResolver mResolver;
++    private final Handler mHandler;
++    private final WindowManager mWindowManager;
++    private final ArrayMap<View, BackgroundRenderer> mBackgrounds = new ArrayMap<>();
++    private final ArraySet<BackgroundRenderer> mActiveRenderers = new ArraySet<>();
++    private final ContentObserver mSettingsObserver;
++    private final Consumer<Boolean> mBlurListener;
++    private final ViewTreeObserver.OnPreDrawListener mPreDrawListener = () -> {
++        updateBackgrounds();
++        return true;
++    };
++    private final View.OnAttachStateChangeListener mAttachListener =
++            new View.OnAttachStateChangeListener() {
++                @Override
++                public void onViewAttachedToWindow(View view) {
++                    start();
++                }
++
++                @Override
++                public void onViewDetachedFromWindow(View view) {
++                    stop();
++                }
++            };
++    private boolean mStarted;
++    private boolean mCrossWindowBlurEnabled;
++    private int mRadius;
++    private int mGeneration;
++
++    public static AxDialogBlurController create(Window window, DecorView decor, boolean isDialog) {
++        if ((!isDialog && !window.isFloating()
++                && !(window.getCallback() instanceof AlertActivity))
++                || !isSupported(window.getContext())) {
++            return null;
++        }
++        return new AxDialogBlurController(window.getContext(), decor, window, null,
++                window.getWindowManager());
++    }
++
++    public static AxDialogBlurController createToast(Context context, View view,
++            WindowManager windowManager, WindowManager.LayoutParams params) {
++        if (params.type != WindowManager.LayoutParams.TYPE_TOAST || !isSupported(context)) {
++            return null;
++        }
++        return new AxDialogBlurController(context, view, null, params, windowManager);
++    }
++
++    private static boolean isSupported(Context context) {
++        final ApplicationInfo app = context.getApplicationInfo();
++        return (app.isSystemApp() || app.isUpdatedSystemApp())
++                && CrossWindowBlurListeners.CROSS_WINDOW_BLUR_SUPPORTED
++                && ActivityManager.isHighEndGfx()
++                && !SystemProperties.getBoolean("persist.sysui.disableBlur", false);
++    }
++
++    private AxDialogBlurController(Context context, View rootView, Window window,
++            WindowManager.LayoutParams toastParams, WindowManager windowManager) {
++        mContext = context;
++        mWindow = window;
++        mRootView = rootView;
++        mToastParams = toastParams;
++        mResolver = context.getContentResolver();
++        mHandler = new Handler(Looper.getMainLooper());
++        mWindowManager = windowManager;
++        mSettingsObserver = new ContentObserver(mHandler) {
++            @Override
++            public void onChange(boolean selfChange) {
++                updateSettings();
++            }
++        };
++        mBlurListener = enabled -> {
++            mCrossWindowBlurEnabled = enabled;
++            updateSettings();
++        };
++    }
++
++    public void prepare() {
++        mCrossWindowBlurEnabled = mWindowManager.isCrossWindowBlurEnabled();
++        readSettings();
++        updateBackgrounds();
++    }
++
++    public void attachToView() {
++        mRootView.addOnAttachStateChangeListener(mAttachListener);
++        prepare();
++        if (mRootView.isAttachedToWindow()) {
++            start();
++        }
++    }
++
++    public void start() {
++        if (mStarted) return;
++        mStarted = true;
++        mCrossWindowBlurEnabled = mWindowManager.isCrossWindowBlurEnabled();
++        mResolver.registerContentObserver(
++                Settings.Global.getUriFor(Settings.Global.DISABLE_WINDOW_BLURS), false,
++                mSettingsObserver);
++        mResolver.registerContentObserver(Settings.Secure.getUriFor(BLUR_RADIUS), false,
++                mSettingsObserver);
++        mWindowManager.addCrossWindowBlurEnabledListener(mHandler::post, mBlurListener);
++        mRootView.getViewTreeObserver().addOnPreDrawListener(mPreDrawListener);
++        updateSettings();
++    }
++
++    public void stop() {
++        mRootView.removeOnAttachStateChangeListener(mAttachListener);
++        if (mStarted) {
++            mStarted = false;
++            mResolver.unregisterContentObserver(mSettingsObserver);
++            mWindowManager.removeCrossWindowBlurEnabledListener(mBlurListener);
++            if (mRootView.getViewTreeObserver().isAlive()) {
++                mRootView.getViewTreeObserver().removeOnPreDrawListener(mPreDrawListener);
++            }
++        }
++        mRadius = 0;
++        updateBackgrounds();
++        for (int i = mActiveRenderers.size() - 1; i >= 0; i--) {
++            final BackgroundRenderer renderer = mActiveRenderers.valueAt(i);
++            renderer.clear();
++            renderer.mView.invalidate();
++        }
++    }
++
++    boolean hasBlurBackgrounds() {
++        return !mBackgrounds.isEmpty();
++    }
++
++    private void updateSettings() {
++        if (!mStarted) return;
++        readSettings();
++        updateBackgrounds();
++        for (int i = 0; i < mActiveRenderers.size(); i++) {
++            final BackgroundRenderer renderer = mActiveRenderers.valueAt(i);
++            renderer.mBlur.setBlurRadius(mRadius);
++            renderer.mView.invalidate();
++        }
++        for (int i = 0; i < mBackgrounds.size(); i++) {
++            mBackgrounds.keyAt(i).invalidate();
++        }
++        mRootView.invalidate();
++    }
++
++    private void readSettings() {
++        final int defaultDisabled =
++                SystemProperties.getBoolean("ro.custom.blur.enable", true) ? 0 : 1;
++        final boolean enabled = mCrossWindowBlurEnabled
++                && Settings.Global.getInt(mResolver, Settings.Global.DISABLE_WINDOW_BLURS,
++                        defaultDisabled) == 0;
++        final float maxRadius = MAX_BLUR_RADIUS_DP
++                * mContext.getResources().getDisplayMetrics().density;
++        final float radius = Settings.Secure.getFloat(mResolver, BLUR_RADIUS, maxRadius);
++        mRadius = enabled ? Math.round(Float.isFinite(radius)
++                ? Math.max(0f, Math.min(radius, maxRadius)) : maxRadius) : 0;
++    }
++
++    private void updateBackgrounds() {
++        final boolean hadBackgrounds = hasBlurBackgrounds();
++        mGeneration++;
++        if (mRadius > 0) {
++            addBackgrounds(mRootView);
++        }
++        for (int i = mBackgrounds.size() - 1; i >= 0; i--) {
++            final BackgroundRenderer renderer = mBackgrounds.valueAt(i);
++            if (renderer.mGeneration != mGeneration) {
++                final View view = mBackgrounds.keyAt(i);
++                if (view.getAxDialogBlurRenderer() == renderer) {
++                    view.setAxDialogBlurRenderer(null);
++                } else {
++                    renderer.clear();
++                }
++                mBackgrounds.removeAt(i);
++            }
++        }
++        if (mWindow != null && hadBackgrounds != hasBlurBackgrounds()) {
++            ((DecorView) mRootView).updateSystemDialogBlurOpacity();
++        }
++    }
++
++    private void addBackgrounds(View view) {
++        if (Boolean.TRUE.equals(view.getTag(R.id.ax_dialog_blur_owned))) return;
++        final Drawable background = view.getBackground();
++        final boolean fullScreenDecor = mWindow != null && view == mRootView
++                && mWindow.getAttributes().width == ViewGroup.LayoutParams.MATCH_PARENT
++                && mWindow.getAttributes().height == ViewGroup.LayoutParams.MATCH_PARENT;
++        BackgroundRenderer renderer = mBackgrounds.get(view);
++        if (!fullScreenDecor && background != null) {
++            if (renderer != null && renderer.mBackground == background
++                    && view.getAxDialogBlurRenderer() == renderer) {
++                renderer.mGeneration = mGeneration;
++                return;
++            }
++            if (background.getOpacity() != PixelFormat.TRANSPARENT) {
++                if (surfaceDrawable(background) != null) {
++                    renderer = new BackgroundRenderer(view, background);
++                    mBackgrounds.put(view, renderer);
++                    view.setAxDialogBlurRenderer(renderer);
++                    renderer.mGeneration = mGeneration;
++                }
++                return;
++            }
++        }
++        if (view instanceof ViewGroup) {
++            final ViewGroup group = (ViewGroup) view;
++            for (int i = 0; i < group.getChildCount(); i++) {
++                final View child = group.getChildAt(i);
++                if (child instanceof ViewGroup) {
++                    addBackgrounds(child);
++                }
++            }
++        }
++    }
++
++    private static Drawable surfaceDrawable(Drawable drawable) {
++        if (drawable == null || drawable instanceof BackgroundBlurDrawable) return null;
++        if (drawable.getCurrent() != drawable) {
++            return surfaceDrawable(drawable.getCurrent());
++        }
++        if (drawable instanceof DrawableWrapper) {
++            return surfaceDrawable(((DrawableWrapper) drawable).getDrawable());
++        }
++        if (drawable instanceof LayerDrawable) {
++            final LayerDrawable layers = (LayerDrawable) drawable;
++            for (int i = 0; i < layers.getNumberOfLayers(); i++) {
++                if (layers.getDrawable(i) instanceof BackgroundBlurDrawable) return null;
++            }
++            for (int i = 0; i < layers.getNumberOfLayers(); i++) {
++                final Drawable surface = surfaceDrawable(layers.getDrawable(i));
++                if (surface != null && surface.getOpacity() != PixelFormat.TRANSPARENT) {
++                    return surface;
++                }
++            }
++            return null;
++        }
++        if (drawable instanceof ColorDrawable) return drawable;
++        if (drawable instanceof GradientDrawable) {
++            final GradientDrawable gradient = (GradientDrawable) drawable;
++            return gradient.getShape() == GradientDrawable.RECTANGLE ? gradient : null;
++        }
++        return null;
++    }
++
++    public final class BackgroundRenderer {
++        private final View mView;
++        private final Drawable mBackground;
++        private BackgroundBlurDrawable mBlur;
++        private ViewRootImpl mBlurRoot;
++        private int mGeneration;
++
++        private BackgroundRenderer(View view, Drawable background) {
++            mView = view;
++            mBackground = background;
++        }
++
++        public BackgroundRenderer copyForView(View view) {
++            return new BackgroundRenderer(view, mBackground);
++        }
++
++        public void draw(Canvas canvas, Drawable background) {
++            final ViewRootImpl root = mView.getViewRootImpl();
++            if (mRadius <= 0 || !canvas.isHardwareAccelerated() || root == null
++                    || background.getAlpha() == 0
++                    || Boolean.TRUE.equals(mView.getTag(R.id.ax_dialog_blur_owned))) {
++                clear();
++                background.draw(canvas);
++                return;
++            }
++            final Drawable surface = surfaceDrawable(background);
++            if (surface == null || surface.getBounds().isEmpty()) {
++                clear();
++                background.draw(canvas);
++                return;
++            }
++            if (mBlurRoot != root) {
++                clear();
++            }
++            if (mBlur == null) {
++                mBlurRoot = root;
++                mBlur = root.createBackgroundBlurDrawable();
++                mBlur.setColor(Color.TRANSPARENT);
++                mActiveRenderers.add(this);
++            }
++            mBlur.setBounds(surface.getBounds());
++            mBlur.setBlurRadius(mRadius);
++            final float windowAlpha =
++                    mWindow != null ? mWindow.getAttributes().alpha : mToastParams.alpha;
++            final float viewAlpha = mView.getAlpha();
++            mBlur.setAlpha(Float.isFinite(windowAlpha) && Float.isFinite(viewAlpha)
++                    ? Math.round(background.getAlpha()
++                            * Math.max(0f, Math.min(1f, windowAlpha))
++                            * Math.max(0f, Math.min(1f, viewAlpha))) : 0);
++            if (surface instanceof GradientDrawable) {
++                final GradientDrawable gradient = (GradientDrawable) surface;
++                final float[] radii = gradient.getCornerRadii();
++                if (radii != null && radii.length >= 8) {
++                    mBlur.setCornerRadius((radii[0] + radii[1]) * 0.5f,
++                            (radii[2] + radii[3]) * 0.5f,
++                            (radii[6] + radii[7]) * 0.5f,
++                            (radii[4] + radii[5]) * 0.5f);
++                } else {
++                    mBlur.setCornerRadius(gradient.getCornerRadius());
++                }
++            } else {
++                mBlur.setCornerRadius(0f);
++            }
++            mBlur.draw(canvas);
++            final Rect bounds = background.getBounds();
++            final int save = canvas.saveLayerAlpha(bounds.left, bounds.top,
++                    bounds.right, bounds.bottom, SURFACE_ALPHA);
++            try {
++                background.draw(canvas);
++            } finally {
++                canvas.restoreToCount(save);
++            }
++        }
++
++        public void clear() {
++            if (mBlur != null) {
++                mBlur.setBlurRadius(0);
++                mBlur = null;
++            }
++            mBlurRoot = null;
++            mActiveRenderers.remove(this);
++        }
++    }
++}
+diff --git a/core/java/com/android/internal/policy/DecorView.java b/core/java/com/android/internal/policy/DecorView.java
+index 020b98d9cf32..84c497f7485a 100644
+--- a/core/java/com/android/internal/policy/DecorView.java
++++ b/core/java/com/android/internal/policy/DecorView.java
+@@ -235,6 +235,8 @@ public class DecorView extends FrameLayout implements RootViewSurfaceTaker, Wind
+ 
+     @UnsupportedAppUsage
+     private PhoneWindow mWindow;
++    private AxDialogBlurController mAxDialogBlurController;
++    private boolean mIsDialogWindow;
+ 
+     ViewGroup mContentRoot;
+ 
+@@ -1581,7 +1583,8 @@ public class DecorView extends FrameLayout implements RootViewSurfaceTaker, Wind
+         final boolean renderShadowsInCompositor = mWindow.mRenderShadowsInCompositor;
+         // If we draw shadows in the compositor we don't need to force the surface to be
+         // translucent.
+-        if (winConfig.hasWindowShadow() && !renderShadowsInCompositor) {
++        if ((mAxDialogBlurController != null && mAxDialogBlurController.hasBlurBackgrounds())
++                || (winConfig.hasWindowShadow() && !renderShadowsInCompositor)) {
+             // If the window has a shadow, it must be translucent.
+             opacity = PixelFormat.TRANSLUCENT;
+         } else{
+@@ -1655,6 +1658,21 @@ public class DecorView extends FrameLayout implements RootViewSurfaceTaker, Wind
+         updateElevation();
+     }
+ 
++    void updateSystemDialogBlurOpacity() {
++        drawableChanged();
++    }
++
++    public void prepareSystemDialogBlur(boolean isDialog) {
++        mIsDialogWindow |= isDialog;
++        if (mFeatureId < 0 && mAxDialogBlurController == null) {
++            mAxDialogBlurController = AxDialogBlurController.create(
++                    mWindow, this, mIsDialogWindow);
++        }
++        if (mAxDialogBlurController != null) {
++            mAxDialogBlurController.prepare();
++        }
++    }
++
+     @Override
+     protected void onAttachedToWindow() {
+         super.onAttachedToWindow();
+@@ -1684,11 +1702,20 @@ public class DecorView extends FrameLayout implements RootViewSurfaceTaker, Wind
+ 
+         updateBackgroundBlurRadius();
+ 
++        prepareSystemDialogBlur(false);
++        if (mAxDialogBlurController != null) {
++            mAxDialogBlurController.start();
++        }
++
+         mWindow.onViewRootImplSet(getViewRootImpl());
+     }
+ 
+     @Override
+     protected void onDetachedFromWindow() {
++        if (mAxDialogBlurController != null) {
++            mAxDialogBlurController.stop();
++            mAxDialogBlurController = null;
++        }
+         super.onDetachedFromWindow();
+ 
+         final Window.Callback cb = mWindow.getCallback();
+diff --git a/core/java/com/android/internal/widget/floatingtoolbar/LocalFloatingToolbarPopup.java b/core/java/com/android/internal/widget/floatingtoolbar/LocalFloatingToolbarPopup.java
+index f6671b55cc42..345d20d242a7 100644
+--- a/core/java/com/android/internal/widget/floatingtoolbar/LocalFloatingToolbarPopup.java
++++ b/core/java/com/android/internal/widget/floatingtoolbar/LocalFloatingToolbarPopup.java
+@@ -44,6 +44,7 @@ import android.view.ViewConfiguration;
+ import android.view.ViewGroup;
+ import android.view.ViewTreeObserver;
+ import android.view.WindowManager;
++import android.view.WindowManagerGlobal;
+ import android.view.animation.Animation;
+ import android.view.animation.AnimationSet;
+ import android.view.animation.AnimationUtils;
+@@ -368,7 +369,7 @@ public final class LocalFloatingToolbarPopup implements FloatingToolbarPopup {
+         // TODO: Consider to use PopupWindow.setIsLaidOutInScreen(true) so that we can
+         // specify the popup position in screen coordinates.
+         mPopupWindow.showAtLocation(
+-                mParent, Gravity.NO_GRAVITY, mCoordsOnWindow.x, mCoordsOnWindow.y);
++                getPopupParent(), Gravity.NO_GRAVITY, mCoordsOnWindow.x, mCoordsOnWindow.y);
+         setTouchableSurfaceInsetsComputer();
+         runShowAnimation();
+     }
+@@ -525,10 +526,11 @@ public final class LocalFloatingToolbarPopup implements FloatingToolbarPopup {
+         // location of the rootview is supposed to be least expensive.
+         // TODO: Consider to use PopupWindow.setIsLaidOutInScreen(true) so that we can avoid
+         // the following calculation.
+-        mParent.getRootView().getLocationOnScreen(mTmpCoords);
++        final View popupParent = getPopupParent();
++        popupParent.getLocationOnScreen(mTmpCoords);
+         int rootViewLeftOnScreen = mTmpCoords[0];
+         int rootViewTopOnScreen = mTmpCoords[1];
+-        mParent.getRootView().getLocationInWindow(mTmpCoords);
++        popupParent.getLocationInWindow(mTmpCoords);
+         int rootViewLeftOnWindow = mTmpCoords[0];
+         int rootViewTopOnWindow = mTmpCoords[1];
+         int windowLeftOnScreen = rootViewLeftOnScreen - rootViewLeftOnWindow;
+@@ -555,6 +557,18 @@ public final class LocalFloatingToolbarPopup implements FloatingToolbarPopup {
+         }
+     }
+ 
++    private View getPopupParent() {
++        final View rootView = mParent.getRootView();
++        if (rootView.getWindowToken() != rootView.getApplicationWindowToken()) {
++            final View appRootView = WindowManagerGlobal.getInstance().getWindowView(
++                    rootView.getApplicationWindowToken());
++            if (appRootView != null) {
++                return appRootView;
++            }
++        }
++        return rootView;
++    }
++
+     /**
+      * Performs the "show" animation on the floating popup.
+      */
+diff --git a/core/res/res/values/ids.xml b/core/res/res/values/ids.xml
+index 5b5ef0954098..b471b1eb2b1c 100644
+--- a/core/res/res/values/ids.xml
++++ b/core/res/res/values/ids.xml
+@@ -17,6 +17,7 @@
+ */
+ -->
+ <resources>
++  <item type="id" name="ax_dialog_blur_owned" />
+   <item type="id" name="background" />
+   <item type="id" name="checkbox" />
+   <item type="id" name="content" />
+diff --git a/core/res/res/values/symbols.xml b/core/res/res/values/symbols.xml
+index f20a2b6a0e74..c4eb5f257973 100644
+--- a/core/res/res/values/symbols.xml
++++ b/core/res/res/values/symbols.xml
+@@ -5088,6 +5088,7 @@
+   <java-symbol type="dimen" name="config_defaultBinderHeavyHitterAutoSamplerThreshold" />
+ 
+   <java-symbol type="dimen" name="default_background_blur_radius" />
++  <java-symbol type="id" name="ax_dialog_blur_owned" />
+   <java-symbol type="array" name="config_keep_warming_services" />
+   <java-symbol type="string" name="config_virtual_gamepad_package_name" />
+   <java-symbol type="string" name="config_virtual_gamepad_activity_name" />
+diff --git a/packages/SystemUI/animation/src/com/android/systemui/animation/GhostedViewTransitionAnimatorController.kt b/packages/SystemUI/animation/src/com/android/systemui/animation/GhostedViewTransitionAnimatorController.kt
+index c9eace8f4f96..d9b24c63faa1 100644
+--- a/packages/SystemUI/animation/src/com/android/systemui/animation/GhostedViewTransitionAnimatorController.kt
++++ b/packages/SystemUI/animation/src/com/android/systemui/animation/GhostedViewTransitionAnimatorController.kt
+@@ -36,6 +36,7 @@ import android.view.ViewGroupOverlay
+ import android.widget.FrameLayout
+ import com.android.internal.jank.Cuj.CujType
+ import com.android.internal.jank.InteractionJankMonitor
++import com.android.internal.policy.AxDialogBlurController
+ import com.android.systemui.Flags
+ import java.util.LinkedList
+ import kotlin.math.min
+@@ -129,6 +130,7 @@ constructor(
+      * then set back to its initial value at the end of the animation.
+      */
+     private val background: Drawable?
++    private val backgroundSourceView: View?
+ 
+     /** CUJ identifier accounting for whether this controller is for a launch or a return. */
+     private val cujType: Int?
+@@ -187,9 +189,9 @@ constructor(
+         }
+ 
+         /** Find the first view with a background in [view] and its children. */
+-        fun findBackground(view: View): Drawable? {
++        fun findBackground(view: View): View? {
+             if (view.background != null) {
+-                return view.background
++                return view
+             }
+ 
+             // Perform a BFS to find the largest View with background.
+@@ -198,7 +200,7 @@ constructor(
+             while (views.isNotEmpty()) {
+                 val v = views.removeAt(0)
+                 if (v.background != null) {
+-                    return v.background
++                    return v
+                 }
+ 
+                 if (v is ViewGroup) {
+@@ -211,12 +213,14 @@ constructor(
+             return null
+         }
+ 
+-        background = findBackground(ghostedView)
++        backgroundSourceView = findBackground(ghostedView)
++        background = backgroundSourceView?.background
+ 
+         if (isEphemeral) ghostedView.addOnAttachStateChangeListener(detachListener)
+     }
+ 
+     override fun onDispose() {
++        backgroundDrawable?.clearBlur()
+         ghostedView.removeOnAttachStateChangeListener(detachListener)
+         transitionToken?.let { token -> transitionRegistry?.unregister(token) }
+     }
+@@ -300,7 +304,7 @@ constructor(
+         // We wrap the ghosted view background and use it to draw the expandable background. Its
+         // alpha will be set to 0 as soon as we start drawing the expanding background.
+         startBackgroundAlpha = background?.alpha ?: 0xFF
+-        backgroundDrawable = WrappedDrawable(background)
++        backgroundDrawable = WrappedDrawable(background, backgroundSourceView, backgroundView)
+         backgroundView?.background = backgroundDrawable
+ 
+         // Delay the calls to `ghostedView.setVisibility()` during the animation. This must be
+@@ -416,6 +420,7 @@ constructor(
+     }
+ 
+     override fun onTransitionAnimationEnd(isExpandingFullyAbove: Boolean) {
++        backgroundDrawable?.clearBlur()
+         if (ghostView == null) {
+             // We didn't actually run the animation.
+             return
+@@ -481,7 +486,14 @@ constructor(
+         }
+     }
+ 
+-    private class WrappedDrawable(val wrapped: Drawable?) : Drawable() {
++    private class WrappedDrawable(
++        val wrapped: Drawable?,
++        private val sourceView: View?,
++        private val drawingView: View?,
++    ) : Drawable() {
++        private var sourceBlurRenderer: AxDialogBlurController.BackgroundRenderer? = null
++        private var blurRenderer: AxDialogBlurController.BackgroundRenderer? = null
++        private var blurReleased = false
+         private var currentAlpha = 0xFF
+         private var previousBounds = Rect()
+ 
+@@ -497,7 +509,18 @@ constructor(
+             wrapped.bounds = bounds
+             applyBackgroundRadii()
+ 
+-            wrapped.draw(canvas)
++            val sourceRenderer = if (blurReleased) null else sourceView?.axDialogBlurRenderer
++            if (sourceRenderer !== sourceBlurRenderer) {
++                blurRenderer?.clear()
++                sourceBlurRenderer = sourceRenderer
++                blurRenderer = drawingView?.let { sourceRenderer?.copyForView(it) }
++            }
++            val renderer = blurRenderer
++            if (renderer != null) {
++                renderer.draw(canvas, wrapped)
++            } else {
++                wrapped.draw(canvas)
++            }
+ 
+             // The background view (and therefore this drawable) is drawn before the ghost view, so
+             // the ghosted view background alpha should always be 0 when it is drawn above the
+@@ -518,6 +541,9 @@ constructor(
+ 
+         override fun getOpacity(): Int {
+             val wrapped = this.wrapped ?: return PixelFormat.TRANSPARENT
++            if (!blurReleased && sourceView?.axDialogBlurRenderer != null) {
++                return PixelFormat.TRANSLUCENT
++            }
+ 
+             val previousAlpha = wrapped.alpha
+             wrapped.alpha = currentAlpha
+@@ -530,6 +556,13 @@ constructor(
+             wrapped?.colorFilter = filter
+         }
+ 
++        fun clearBlur() {
++            blurReleased = true
++            blurRenderer?.clear()
++            blurRenderer = null
++            sourceBlurRenderer = null
++        }
++
+         fun setBackgroundRadius(topCornerRadius: Float, bottomCornerRadius: Float) {
+             updateRadii(cornerRadii, topCornerRadius, bottomCornerRadius)
+             invalidateSelf()

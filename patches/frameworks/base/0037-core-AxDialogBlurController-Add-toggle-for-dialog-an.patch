@@ -1,0 +1,67 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Joey <joey@evolution-x.org>
+Date: Thu, 12 Nov 2026 15:39:33 +0000
+Subject: [PATCH 037/140] core: AxDialogBlurController: Add toggle for dialog
+ and toast blur
+
+Add Settings.System.DIALOG_BLUR_ENABLED so the blur applied to system
+dialogs and toasts can be turned off without disabling window blur
+globally. The controller observes the setting and drops its blur
+backgrounds when it is off, so changes apply to open windows without
+needing to recreate them.
+
+Defaults to enabled to keep the current behavior.
+
+Change-Id: I95e5bbb73f566222460ac3c20253f7f458c55848
+Assisted-by: LLM
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/1afd64c55bea8869200259a43811f73285e527ae
+
+---
+ core/java/android/provider/Settings.java                  | 8 ++++++++
+ .../android/internal/policy/AxDialogBlurController.java   | 6 +++++-
+ 2 files changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/core/java/android/provider/Settings.java b/core/java/android/provider/Settings.java
+index 42cb95bf050b..a009ccce9c39 100644
+--- a/core/java/android/provider/Settings.java
++++ b/core/java/android/provider/Settings.java
+@@ -5549,6 +5549,14 @@ public final class Settings {
+         @Readable
+         public static final String SCREEN_BRIGHTNESS_MODE = "screen_brightness_mode";
+ 
++        /**
++         * Whether system dialogs and toasts should use background blur.
++         *   0 = disabled
++         *   1 = enabled (default)
++         * @hide
++         */
++        public static final String DIALOG_BLUR_ENABLED = "dialog_blur_enabled";
++
+         /**
+          * Adjustment to auto-brightness to make it generally more (>0.0 <1.0)
+          * or less (<0.0 >-1.0) bright.
+diff --git a/core/java/com/android/internal/policy/AxDialogBlurController.java b/core/java/com/android/internal/policy/AxDialogBlurController.java
+index 19d270b76002..c3b82ab46362 100644
+--- a/core/java/com/android/internal/policy/AxDialogBlurController.java
++++ b/core/java/com/android/internal/policy/AxDialogBlurController.java
+@@ -147,6 +147,9 @@ public final class AxDialogBlurController {
+                 mSettingsObserver);
+         mResolver.registerContentObserver(Settings.Secure.getUriFor(BLUR_RADIUS), false,
+                 mSettingsObserver);
++        mResolver.registerContentObserver(
++                Settings.System.getUriFor(Settings.System.DIALOG_BLUR_ENABLED), false,
++                mSettingsObserver);
+         mWindowManager.addCrossWindowBlurEnabledListener(mHandler::post, mBlurListener);
+         mRootView.getViewTreeObserver().addOnPreDrawListener(mPreDrawListener);
+         updateSettings();
+@@ -195,7 +198,8 @@ public final class AxDialogBlurController {
+                 SystemProperties.getBoolean("ro.custom.blur.enable", true) ? 0 : 1;
+         final boolean enabled = mCrossWindowBlurEnabled
+                 && Settings.Global.getInt(mResolver, Settings.Global.DISABLE_WINDOW_BLURS,
+-                        defaultDisabled) == 0;
++                        defaultDisabled) == 0
++                && Settings.System.getInt(mResolver, Settings.System.DIALOG_BLUR_ENABLED, 1) != 0;
+         final float maxRadius = MAX_BLUR_RADIUS_DP
+                 * mContext.getResources().getDisplayMetrics().density;
+         final float radius = Settings.Secure.getFloat(mResolver, BLUR_RADIUS, maxRadius);

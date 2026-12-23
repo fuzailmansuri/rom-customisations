@@ -1,0 +1,223 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Mon, 21 Dec 2026 14:26:45 +0530
+Subject: [PATCH 2/2] release: Enable blur on more surfaces and lockscreen blur
+ flags in cp2a
+
+Matches Evolution X: volume, power menu, lockscreen, lockscreen notifications, folders and recents blur, plus the QS reveal animation, NSSL touch fix, double tap to sleep and flashlight strength.
+
+Change-Id: I9c1c57504b00bc1cadc46c1381cfbecda7937640
+
+---
+ .../Android.bp                                | 20 +++++++++++++++++++
+ ..._region_improvements_flag_values.textproto |  6 ++++++
+ ...lur_on_more_surfaces_flag_values.textproto |  6 ++++++
+ ...urred_home_animation_flag_values.textproto |  6 ++++++
+ ...lur_on_more_surfaces_flag_values.textproto |  6 ++++++
+ .../double_tap_to_sleep_flag_values.textproto |  6 ++++++
+ ...able_lockscreen_blur_flag_values.textproto |  6 ++++++
+ .../flashlight_strength_flag_values.textproto |  6 ++++++
+ ...ur_for_notifications_flag_values.textproto |  6 ++++++
+ ...l_touch_dispatch_fix_flag_values.textproto |  6 ++++++
+ ...les_reveal_animation_flag_values.textproto |  6 ++++++
+ .../cp2a/com.android.window.flags/Android.bp  | 20 +++++++++++++++++++
+ ...r_wallpaper_in_shell_flag_values.textproto |  6 ++++++
+ 13 files changed, 106 insertions(+)
+ create mode 100644 release/aconfig/cp2a/com.android.graphics.surfaceflinger.flags/Android.bp
+ create mode 100644 release/aconfig/cp2a/com.android.graphics.surfaceflinger.flags/small_blur_region_improvements_flag_values.textproto
+ create mode 100644 release/aconfig/cp2a/com.android.launcher3/blur_on_more_surfaces_flag_values.textproto
+ create mode 100644 release/aconfig/cp2a/com.android.launcher3/blurred_home_animation_flag_values.textproto
+ create mode 100644 release/aconfig/cp2a/com.android.systemui/blur_on_more_surfaces_flag_values.textproto
+ create mode 100644 release/aconfig/cp2a/com.android.systemui/double_tap_to_sleep_flag_values.textproto
+ create mode 100644 release/aconfig/cp2a/com.android.systemui/enable_lockscreen_blur_flag_values.textproto
+ create mode 100644 release/aconfig/cp2a/com.android.systemui/flashlight_strength_flag_values.textproto
+ create mode 100644 release/aconfig/cp2a/com.android.systemui/lockscreen_blur_for_notifications_flag_values.textproto
+ create mode 100644 release/aconfig/cp2a/com.android.systemui/nssl_touch_dispatch_fix_flag_values.textproto
+ create mode 100644 release/aconfig/cp2a/com.android.systemui/qs_tiles_reveal_animation_flag_values.textproto
+ create mode 100644 release/aconfig/cp2a/com.android.window.flags/Android.bp
+ create mode 100644 release/aconfig/cp2a/com.android.window.flags/app_compat_enable_blur_wallpaper_in_shell_flag_values.textproto
+
+diff --git a/release/aconfig/cp2a/com.android.graphics.surfaceflinger.flags/Android.bp b/release/aconfig/cp2a/com.android.graphics.surfaceflinger.flags/Android.bp
+new file mode 100644
+index 0000000..296013c
+--- /dev/null
++++ b/release/aconfig/cp2a/com.android.graphics.surfaceflinger.flags/Android.bp
+@@ -0,0 +1,20 @@
++// Copyright 2025 Google Inc. All rights reserved.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++aconfig_values {
++  name: "aconfig-values-lineage-cp2a-com.android.graphics.surfaceflinger.flags-all",
++  package: "com.android.graphics.surfaceflinger.flags",
++  srcs: [
++    "*_flag_values.textproto",
++  ]
++}
+diff --git a/release/aconfig/cp2a/com.android.graphics.surfaceflinger.flags/small_blur_region_improvements_flag_values.textproto b/release/aconfig/cp2a/com.android.graphics.surfaceflinger.flags/small_blur_region_improvements_flag_values.textproto
+new file mode 100644
+index 0000000..701848e
+--- /dev/null
++++ b/release/aconfig/cp2a/com.android.graphics.surfaceflinger.flags/small_blur_region_improvements_flag_values.textproto
+@@ -0,0 +1,6 @@
++flag_value {
++  package: "com.android.graphics.surfaceflinger.flags"
++  name: "small_blur_region_improvements"
++  state: ENABLED
++  permission: READ_ONLY
++}
+diff --git a/release/aconfig/cp2a/com.android.launcher3/blur_on_more_surfaces_flag_values.textproto b/release/aconfig/cp2a/com.android.launcher3/blur_on_more_surfaces_flag_values.textproto
+new file mode 100644
+index 0000000..2c54b04
+--- /dev/null
++++ b/release/aconfig/cp2a/com.android.launcher3/blur_on_more_surfaces_flag_values.textproto
+@@ -0,0 +1,6 @@
++flag_value {
++  package: "com.android.launcher3"
++  name: "blur_on_more_surfaces"
++  state: ENABLED
++  permission: READ_ONLY
++}
+diff --git a/release/aconfig/cp2a/com.android.launcher3/blurred_home_animation_flag_values.textproto b/release/aconfig/cp2a/com.android.launcher3/blurred_home_animation_flag_values.textproto
+new file mode 100644
+index 0000000..a151b9b
+--- /dev/null
++++ b/release/aconfig/cp2a/com.android.launcher3/blurred_home_animation_flag_values.textproto
+@@ -0,0 +1,6 @@
++flag_value {
++  package: "com.android.launcher3"
++  name: "blurred_home_animation"
++  state: ENABLED
++  permission: READ_ONLY
++}
+diff --git a/release/aconfig/cp2a/com.android.systemui/blur_on_more_surfaces_flag_values.textproto b/release/aconfig/cp2a/com.android.systemui/blur_on_more_surfaces_flag_values.textproto
+new file mode 100644
+index 0000000..7985f5e
+--- /dev/null
++++ b/release/aconfig/cp2a/com.android.systemui/blur_on_more_surfaces_flag_values.textproto
+@@ -0,0 +1,6 @@
++flag_value {
++  package: "com.android.systemui"
++  name: "blur_on_more_surfaces"
++  state: ENABLED
++  permission: READ_ONLY
++}
+diff --git a/release/aconfig/cp2a/com.android.systemui/double_tap_to_sleep_flag_values.textproto b/release/aconfig/cp2a/com.android.systemui/double_tap_to_sleep_flag_values.textproto
+new file mode 100644
+index 0000000..b9f4937
+--- /dev/null
++++ b/release/aconfig/cp2a/com.android.systemui/double_tap_to_sleep_flag_values.textproto
+@@ -0,0 +1,6 @@
++flag_value {
++  package: "com.android.systemui"
++  name: "double_tap_to_sleep"
++  state: ENABLED
++  permission: READ_ONLY
++}
+diff --git a/release/aconfig/cp2a/com.android.systemui/enable_lockscreen_blur_flag_values.textproto b/release/aconfig/cp2a/com.android.systemui/enable_lockscreen_blur_flag_values.textproto
+new file mode 100644
+index 0000000..5aa1fce
+--- /dev/null
++++ b/release/aconfig/cp2a/com.android.systemui/enable_lockscreen_blur_flag_values.textproto
+@@ -0,0 +1,6 @@
++flag_value {
++  package: "com.android.systemui"
++  name: "enable_lockscreen_blur"
++  state: ENABLED
++  permission: READ_ONLY
++}
+diff --git a/release/aconfig/cp2a/com.android.systemui/flashlight_strength_flag_values.textproto b/release/aconfig/cp2a/com.android.systemui/flashlight_strength_flag_values.textproto
+new file mode 100644
+index 0000000..1ddd7bc
+--- /dev/null
++++ b/release/aconfig/cp2a/com.android.systemui/flashlight_strength_flag_values.textproto
+@@ -0,0 +1,6 @@
++flag_value {
++  package: "com.android.systemui"
++  name: "flashlight_strength"
++  state: ENABLED
++  permission: READ_ONLY
++}
+diff --git a/release/aconfig/cp2a/com.android.systemui/lockscreen_blur_for_notifications_flag_values.textproto b/release/aconfig/cp2a/com.android.systemui/lockscreen_blur_for_notifications_flag_values.textproto
+new file mode 100644
+index 0000000..68893cd
+--- /dev/null
++++ b/release/aconfig/cp2a/com.android.systemui/lockscreen_blur_for_notifications_flag_values.textproto
+@@ -0,0 +1,6 @@
++flag_value {
++  package: "com.android.systemui"
++  name: "lockscreen_blur_for_notifications"
++  state: ENABLED
++  permission: READ_ONLY
++}
+diff --git a/release/aconfig/cp2a/com.android.systemui/nssl_touch_dispatch_fix_flag_values.textproto b/release/aconfig/cp2a/com.android.systemui/nssl_touch_dispatch_fix_flag_values.textproto
+new file mode 100644
+index 0000000..18f2e2e
+--- /dev/null
++++ b/release/aconfig/cp2a/com.android.systemui/nssl_touch_dispatch_fix_flag_values.textproto
+@@ -0,0 +1,6 @@
++flag_value {
++  package: "com.android.systemui"
++  name: "nssl_touch_dispatch_fix"
++  state: ENABLED
++  permission: READ_ONLY
++}
+diff --git a/release/aconfig/cp2a/com.android.systemui/qs_tiles_reveal_animation_flag_values.textproto b/release/aconfig/cp2a/com.android.systemui/qs_tiles_reveal_animation_flag_values.textproto
+new file mode 100644
+index 0000000..d311794
+--- /dev/null
++++ b/release/aconfig/cp2a/com.android.systemui/qs_tiles_reveal_animation_flag_values.textproto
+@@ -0,0 +1,6 @@
++flag_value {
++  package: "com.android.systemui"
++  name: "qs_tiles_reveal_animation"
++  state: ENABLED
++  permission: READ_ONLY
++}
+diff --git a/release/aconfig/cp2a/com.android.window.flags/Android.bp b/release/aconfig/cp2a/com.android.window.flags/Android.bp
+new file mode 100644
+index 0000000..697c3be
+--- /dev/null
++++ b/release/aconfig/cp2a/com.android.window.flags/Android.bp
+@@ -0,0 +1,20 @@
++// Copyright 2025 Google Inc. All rights reserved.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++aconfig_values {
++  name: "aconfig-values-lineage-cp2a-com.android.window.flags-all",
++  package: "com.android.window.flags",
++  srcs: [
++    "*_flag_values.textproto",
++  ]
++}
+diff --git a/release/aconfig/cp2a/com.android.window.flags/app_compat_enable_blur_wallpaper_in_shell_flag_values.textproto b/release/aconfig/cp2a/com.android.window.flags/app_compat_enable_blur_wallpaper_in_shell_flag_values.textproto
+new file mode 100644
+index 0000000..0c59d80
+--- /dev/null
++++ b/release/aconfig/cp2a/com.android.window.flags/app_compat_enable_blur_wallpaper_in_shell_flag_values.textproto
+@@ -0,0 +1,6 @@
++flag_value {
++  package: "com.android.window.flags"
++  name: "app_compat_enable_blur_wallpaper_in_shell"
++  state: ENABLED
++  permission: READ_ONLY
++}

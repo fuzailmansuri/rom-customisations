@@ -1,0 +1,403 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add blur to dialogs, toasts and more surfaces
+
+From Evolution X, with our own smoother blur filter, and Liquid Glass on notifications, the volume and power menus and the home screen.
+
+Source: https://github.com/Evolution-X/frameworks_base/tree/cnb
+---
+
+diff --git a/quickstep/src/com/android/launcher3/util/QuickstepBackgroundBlurHelper.kt b/quickstep/src/com/android/launcher3/util/QuickstepBackgroundBlurHelper.kt
+index cbe566af3856c69ca14db7251d78ffac4e536167..95e9c8b0dcbec9d2ea18ab032d9b7553b51eea2d 100644
+--- a/quickstep/src/com/android/launcher3/util/QuickstepBackgroundBlurHelper.kt
++++ b/quickstep/src/com/android/launcher3/util/QuickstepBackgroundBlurHelper.kt
+@@ -17,15 +17,22 @@
+ package com.android.launcher3.util
+ 
+ import android.graphics.Canvas
++import android.graphics.Color
+ import android.graphics.Outline
++import android.graphics.Paint
+ import android.graphics.Path
+ import android.graphics.Rect
++import android.graphics.RectF
+ import android.graphics.RenderEffect
+ import android.graphics.RenderNode
+ import android.graphics.Shader
++import android.net.Uri
++import android.provider.Settings
+ import android.view.View
++import android.view.ViewTreeObserver
+ import com.android.internal.graphics.drawable.BackgroundBlurDrawable
+ import com.android.launcher3.Flags.blurOnMoreSurfaces
++import com.android.launcher3.Launcher
+ import com.android.launcher3.R
+ import com.android.launcher3.dagger.ActivityContextSingleton
+ import com.android.launcher3.folder.Folder
+@@ -55,6 +62,9 @@ constructor(
+     private val workspaceBlurRenderNode = RenderNode("workspaceBlur")
+     private val workspaceBlurRenderNodeOutline = Outline()
+     private val bounds = Rect()
++    private val glasses = mutableSetOf<WallpaperGlass>()
++    /** Set while a folder is open: its backdrop holds a copy of the views the glass is behind. */
++    private var glassPaused = false
+     private val folderBlurDrawable: BackgroundBlurDrawable? by lazy {
+         if (!isBlurEnabled()) null
+         else
+@@ -77,6 +87,7 @@ constructor(
+         folderIcon.setTextVisible(false)
+         folderIcon.setIconVisible(false)
+ 
++        pauseGlass(true)
+         val dragLayer = activityContext.dragLayer
+         val canvas =
+             workspaceBlurRenderNode.beginRecording(dragLayer.getWidth(), dragLayer.getHeight())
+@@ -149,9 +160,143 @@ constructor(
+             workspaceBlurRenderNode.discardDisplayList()
+         }
+         folderBlurDrawable?.setVisible(false, false)
++        pauseGlass(false)
+     }
+ 
+     override fun isBlurEnabled(): Boolean {
+         return blurOnMoreSurfaces() && blurState.value
+     }
++
++    override fun createGlass(view: View, key: Uri): Glass? =
++        if (activityContext is Launcher) WallpaperGlass(view, key) else null
++
++    private fun pauseGlass(paused: Boolean) {
++        if (glassPaused == paused) return
++        glassPaused = paused
++        glasses.forEach { it.invalidate() }
++    }
++
++    /**
++     * SurfaceFlinger draws the blur and knows nothing of the views, so its alpha follows that of
++     * [view] and its parents on every frame.
++     */
++    private inner class WallpaperGlass(private val view: View, private val key: Uri) :
++        Glass, View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
++        private val rect = Rect()
++        private val edgePaint =
++            Paint(Paint.ANTI_ALIAS_FLAG).apply {
++                style = Paint.Style.STROKE
++                strokeWidth = view.resources.displayMetrics.density
++                color = GLASS_EDGE
++            }
++        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
++        private val settings = SettingsCache.INSTANCE.get(view.context)
++        private val listeners = RunnableList()
++        private var blur: BackgroundBlurDrawable? = null
++
++        init {
++            view.addOnAttachStateChangeListener(this)
++            if (view.isAttachedToWindow) onViewAttachedToWindow(view)
++        }
++
++        fun invalidate() = view.invalidate()
++
++        override fun onViewAttachedToWindow(v: View) {
++            glasses.add(this)
++            for (ref in
++                listOf(
++                    settings.getListenableRef(GLASS),
++                    settings.getListenableRef(key),
++                    blurState,
++                )) {
++                listeners.add(ref.forEach(activityContext.uiExecutor) { invalidate() }::close)
++            }
++            view.viewTreeObserver.addOnPreDrawListener(this)
++        }
++
++        override fun onViewDetachedFromWindow(v: View) {
++            glasses.remove(this)
++            listeners.executeAllAndClear()
++            view.viewTreeObserver.removeOnPreDrawListener(this)
++            hide()
++            blur = null
++        }
++
++        override fun onPreDraw(): Boolean {
++            blur?.let { if (it.isVisible) it.alpha = alphaOnScreen() }
++            return true
++        }
++
++        private fun alphaOnScreen(): Int {
++            var alpha = 1f
++            var current: View? = view
++            while (current != null) {
++                if (current.visibility != View.VISIBLE) return 0
++                alpha *= current.alpha * current.transitionAlpha
++                current = current.parent as? View
++            }
++            return (alpha * 255).toInt().coerceIn(0, 255)
++        }
++
++        private fun hide() {
++            blur?.setVisible(false, false)
++        }
++
++        override fun draw(
++            canvas: Canvas,
++            bounds: RectF,
++            cornerRadius: Float,
++            color: Int,
++        ): Boolean {
++            // A drag shadow or a screenshot, which the blur cannot be part of.
++            if (!canvas.isHardwareAccelerated) return false
++            if (
++                cornerRadius <= 0f ||
++                    !isBlurEnabled() ||
++                    !settings.getValue(GLASS) ||
++                    !settings.getValue(key)
++            ) {
++                hide()
++                return false
++            }
++            if (glassPaused) hide() else drawBlur(canvas, bounds, cornerRadius)
++            fillPaint.color = color
++            canvas.drawRoundRect(bounds, cornerRadius, cornerRadius, fillPaint)
++            val inset = edgePaint.strokeWidth / 2
++            canvas.drawRoundRect(
++                bounds.left + inset,
++                bounds.top + inset,
++                bounds.right - inset,
++                bounds.bottom - inset,
++                cornerRadius - inset,
++                cornerRadius - inset,
++                edgePaint,
++            )
++            return true
++        }
++
++        private fun drawBlur(canvas: Canvas, bounds: RectF, cornerRadius: Float) {
++            val drawable =
++                blur
++                    ?: view.viewRootImpl?.createBackgroundBlurDrawable()?.also {
++                        it.setColor(Color.TRANSPARENT)
++                        it.setBlurRadius(folderBlurRadius.toInt())
++                        blur = it
++                    }
++                    ?: return
++            bounds.round(rect)
++            drawable.bounds = rect
++            drawable.setCornerRadius(cornerRadius)
++            drawable.setVisible(true, false)
++            // It draws nothing at zero alpha, and the view isn't drawn again when it fades in.
++            drawable.alpha = 255
++            drawable.draw(canvas)
++            drawable.alpha = alphaOnScreen()
++        }
++    }
++
++    private companion object {
++        val GLASS: Uri = Settings.Secure.getUriFor("penguin_liquid_glass")
++        const val GLASS_EDGE = 0x24FFFFFF
++    }
+ }
+diff --git a/src/com/android/launcher3/folder/FolderIcon.java b/src/com/android/launcher3/folder/FolderIcon.java
+index c426a7c52f2e0c10ab07ef4ed629a1e16db1d4d3..1c0542428ca2b32922005c00b8b4142c81ed8234 100644
+--- a/src/com/android/launcher3/folder/FolderIcon.java
++++ b/src/com/android/launcher3/folder/FolderIcon.java
+@@ -89,6 +89,7 @@ import com.android.launcher3.touch.CustomActionsListener;
+ import com.android.launcher3.touch.CustomEventsTouchHandler;
+ import com.android.launcher3.touch.CustomTouchDelegate;
+ import com.android.launcher3.touch.WorkspaceItemCustomActionsListener;
++import com.android.launcher3.util.BlurBackgroundHelper;
+ import com.android.launcher3.util.MultiPropertyFactory;
+ import com.android.launcher3.util.MultiTranslateDelegate;
+ import com.android.launcher3.util.Themes;
+@@ -128,6 +129,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
+     @Thunk BubbleTextView mFolderName;
+ 
+     PreviewBackground mBackground = new PreviewBackground(getContext());
++    @Nullable private BlurBackgroundHelper.Glass mGlass;
+     private boolean mBackgroundIsVisible = true;
+ 
+     FolderGridOrganizer mPreviewVerifier;
+@@ -239,6 +241,8 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
+         icon.setCustomActionsListener(WorkspaceItemCustomActionsListener.INSTANCE);
+         icon.mInfo = folderInfo;
+         icon.mActivity = activity;
++        icon.mGlass = activity.getActivityComponent().getBlurBackgroundHelper()
++                .createGlass(icon, BlurBackgroundHelper.GLASS_FOLDERS);
+         icon.mDotRenderer = new DotRenderer(
+                 grid.getWorkspaceProfile().getIconSizePx()
+         );
+@@ -623,7 +627,9 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
+         mPreviewItemManager.recomputePreviewDrawingParams();
+ 
+         if (!mBackground.drawingDelegated()) {
+-            mBackground.drawBackground(canvas);
++            if (mGlass == null || !mBackground.drawGlass(canvas, mGlass)) {
++                mBackground.drawBackground(canvas);
++            }
+         }
+ 
+         if (mCurrentPreviewItems.isEmpty() && !mAnimating) return;
+diff --git a/src/com/android/launcher3/folder/PreviewBackground.java b/src/com/android/launcher3/folder/PreviewBackground.java
+index 1493b0aa65fcf310214700b7607d8b26c86272f5..1e90d5e32915bbe666ae9a9a78c1e6376c44887f 100644
+--- a/src/com/android/launcher3/folder/PreviewBackground.java
++++ b/src/com/android/launcher3/folder/PreviewBackground.java
+@@ -51,6 +51,7 @@ import com.android.launcher3.celllayout.DelegatedCellDrawing;
+ import com.android.launcher3.graphics.PathWrapper;
+ import com.android.launcher3.graphics.ShapeDelegate;
+ import com.android.launcher3.graphics.ThemeManager;
++import com.android.launcher3.util.BlurBackgroundHelper;
+ import com.android.launcher3.views.ActivityContext;
+ 
+ /**
+@@ -102,6 +103,8 @@ public class PreviewBackground extends DelegatedCellDrawing {
+     private static final int BG_OPACITY = 255;
+     private static final int MAX_BG_OPACITY = 255;
+     private static final int SHADOW_OPACITY = 40;
++    private static final int GLASS_ALPHA = 0x73;
++    private final PathWrapper mGlassPath = new PathWrapper();
+ 
+     @VisibleForTesting protected ValueAnimator mScaleAnimator;
+     private ObjectAnimator mStrokeAlphaAnimator;
+@@ -254,6 +257,15 @@ public class PreviewBackground extends DelegatedCellDrawing {
+         drawShadow(canvas);
+     }
+ 
++    /** Draws the background as glass. Returns false if there is none for this shape. */
++    boolean drawGlass(Canvas canvas, BlurBackgroundHelper.Glass glass) {
++        mGlassPath.reset();
++        mGlassPath.setCornerRadius(0);
++        getShape().addToPath(mGlassPath, getOffsetX(), getOffsetY(), getScaledRadius());
++        return glass.draw(canvas, mGlassPath.getBounds(), mGlassPath.getCornerRadius(),
++                setColorAlphaBound(getBgColor(), GLASS_ALPHA));
++    }
++
+     private ShapeDelegate getShape() {
+         return ThemeManager.INSTANCE.get(mContext).getFolderShape();
+     }
+diff --git a/src/com/android/launcher3/qsb/OseWidgetView.kt b/src/com/android/launcher3/qsb/OseWidgetView.kt
+index fd30810035c81d097a1dcac152c9423202526644..3e919761291539de60f29c3df7355bd2327b5f71 100644
+--- a/src/com/android/launcher3/qsb/OseWidgetView.kt
++++ b/src/com/android/launcher3/qsb/OseWidgetView.kt
+@@ -23,6 +23,12 @@ import android.content.ComponentName
+ import android.content.Context
+ import android.content.Intent
+ import android.content.pm.PackageManager
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.Outline
++import android.graphics.Rect
++import android.graphics.RectF
++import android.graphics.drawable.Drawable
+ import android.os.Process.myUserHandle
+ import android.util.AttributeSet
+ import android.util.Log
+@@ -39,12 +45,14 @@ import com.android.launcher3.model.data.AppInfo
+ import com.android.launcher3.model.data.ItemInfo
+ import com.android.launcher3.model.data.LauncherAppWidgetInfo
+ import com.android.launcher3.popup.PopupContainer
++import com.android.launcher3.util.BlurBackgroundHelper
+ import com.android.launcher3.util.ComponentKey
+ import com.android.launcher3.util.RunnableList
+ import com.android.launcher3.util.SafeCloseable
+ import com.android.launcher3.util.ViewEx.registerLifecycleTask
+ import com.android.launcher3.views.ActivityContext
+ import com.android.launcher3.widget.LauncherAppWidgetHostView
++import com.android.launcher3.widget.RoundedCornerEnforcement
+ 
+ /**
+  * Renders the On-device search engine's widget [RemoteViews] based on [AppWidgetProviderInfo] by
+@@ -61,6 +69,15 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
+ 
+     internal var autoUpdateTag = true
+ 
++    private val glass =
++        activityContext.activityComponent
++            .getBlurBackgroundHelper()
++            .createGlass(this, BlurBackgroundHelper.GLASS_SEARCH)
++    private val glassRect = Rect()
++    private val glassBounds = RectF()
++    private val glassOutline = Outline()
++    private var glassBackground: Drawable? = null
++
+     init {
+         activityContext.appWidgetHolder?.onViewCreationCallback?.accept(this)
+         setOnLongClickListener {
+@@ -72,6 +89,30 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
+         }
+     }
+ 
++    override fun dispatchDraw(canvas: Canvas) {
++        drawGlass(canvas)
++        super.dispatchDraw(canvas)
++    }
++
++    /** Puts glass behind the widget and lets it show through the widget's own background. */
++    private fun drawGlass(canvas: Canvas) {
++        val glass = glass ?: return
++        val background = RoundedCornerEnforcement.findBackground(this) ?: return
++        val drawable = background.background ?: return
++        RoundedCornerEnforcement.computeRoundedRectangle(this, background, glassRect)
++        glassBounds.set(glassRect)
++        drawable.getOutline(glassOutline.apply { setEmpty() })
++        val pill = minOf(glassBounds.width(), glassBounds.height()) / 2
++        val radius = glassOutline.radius.takeIf { it > 0 }?.coerceAtMost(pill) ?: pill
++        val alpha =
++            if (glass.draw(canvas, glassBounds, radius, Color.TRANSPARENT)) GLASS_ALPHA else 255
++        // Other widgets' backgrounds are left alone until the glass is first turned on.
++        if (alpha != 255 || glassBackground === drawable) {
++            if (drawable.alpha != alpha) drawable.mutate().alpha = alpha
++            glassBackground = drawable
++        }
++    }
++
+     override fun onAttachedToWindow() {
+         super.onAttachedToWindow()
+         attachedToWindow()
+@@ -205,6 +246,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
+ 
+     companion object {
+         private const val TAG = "OseWidgetView"
++        private const val GLASS_ALPHA = 0x80
+ 
+         private val STABLE_ID = Object()
+ 
+diff --git a/src/com/android/launcher3/util/BlurBackgroundHelper.kt b/src/com/android/launcher3/util/BlurBackgroundHelper.kt
+index ca9ba98990b44ea6ac6d1fcb08d8ab11215449a2..08231c543f47e5ba8e50f091b3a6de5ae9a564ae 100644
+--- a/src/com/android/launcher3/util/BlurBackgroundHelper.kt
++++ b/src/com/android/launcher3/util/BlurBackgroundHelper.kt
+@@ -17,6 +17,9 @@
+ package com.android.launcher3.util
+ 
+ import android.graphics.Canvas
++import android.graphics.RectF
++import android.net.Uri
++import android.provider.Settings
+ import android.view.View
+ import com.android.launcher3.dagger.ActivityContextSingleton
+ import com.android.launcher3.folder.Folder
+@@ -39,4 +42,25 @@ constructor() {
+     open fun folderCloseComplete() {}
+ 
+     open fun isBlurEnabled() = false
++
++    /**
++     * Returns the glass to draw behind [view] while the secure setting [key] is on, or null where
++     * there is none.
++     */
++    open fun createGlass(view: View, key: Uri): Glass? = null
++
++    /** Liquid Glass behind one view of the home screen. For the main thread. */
++    interface Glass {
++        /**
++         * Draws the blurred wallpaper with [color] over it. Returns false, having drawn nothing,
++         * when the view should draw its own background.
++         */
++        fun draw(canvas: Canvas, bounds: RectF, cornerRadius: Float, color: Int): Boolean
++    }
++
++    companion object {
++        @JvmField val GLASS_FOLDERS: Uri = Settings.Secure.getUriFor("penguin_liquid_glass_folders")
++        @JvmField
++        val GLASS_SEARCH: Uri = Settings.Secure.getUriFor("penguin_liquid_glass_search_pill")
++    }
+ }

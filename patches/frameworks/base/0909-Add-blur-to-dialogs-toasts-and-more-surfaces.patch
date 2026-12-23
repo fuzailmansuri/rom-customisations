@@ -1,0 +1,484 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add blur to dialogs, toasts and more surfaces
+
+From Evolution X, with our own smoother blur filter, and Liquid Glass on notifications, the volume and power menus and the home screen.
+
+Source: https://github.com/Evolution-X/frameworks_base/tree/cnb
+---
+
+diff --git a/core/java/com/android/internal/graphics/drawable/AxBlurCustomization.java b/core/java/com/android/internal/graphics/drawable/AxBlurCustomization.java
+index 07df61af80fc186d32036e2fbbe1d45f04db9887..df3b96b512714851b8e8ea6d825d59bb2450c7cd 100644
+--- a/core/java/com/android/internal/graphics/drawable/AxBlurCustomization.java
++++ b/core/java/com/android/internal/graphics/drawable/AxBlurCustomization.java
+@@ -66,6 +66,14 @@ public final class AxBlurCustomization {
+     public static final int DEFAULT_RIM_GLASS_EDGE_WIDTH_TENTHS = 80;
+     public static final int DEFAULT_RIM_GLASS_EDGE_POW_TENTHS = 30;
+ 
++    // The Liquid Glass page. While the glass is on, its switches shape pop-ups.
++    public static final String GLASS = "penguin_liquid_glass";
++    public static final int DEFAULT_GLASS_LIGHT_ANGLE = 135;
++    public static final int DEFAULT_GLASS_LIGHT_INTENSITY = 65;
++    private static final String[] GLASS_KEYS = {
++            GLASS, TINT_ENABLED, RIM_LIGHT_ANGLE, RIM_LIGHT_INTENSITY,
++    };
++
+     private static final String[] KEYS = {
+             TINT_ENABLED, TINT_MODE, TINT_COLOR, TINT_ALPHA,
+             RIM_ENABLED, RIM_COLOR, RIM_STRENGTH, RIM_TOP_ALPHA, RIM_BOTTOM_ALPHA,
+@@ -139,6 +147,9 @@ public final class AxBlurCustomization {
+             for (String key : KEYS) {
+                 mResolver.registerContentObserver(Settings.Global.getUriFor(key), false, mObserver);
+             }
++            for (String key : GLASS_KEYS) {
++                mResolver.registerContentObserver(Settings.Secure.getUriFor(key), false, mObserver);
++            }
+             if (mCanObserveConfiguration) {
+                 mContext.registerComponentCallbacks(mConfigurationListener);
+             }
+@@ -181,7 +192,10 @@ public final class AxBlurCustomization {
+     }
+ 
+     private State readState() {
+-        final boolean tintEnabled = Settings.Global.getInt(mResolver, TINT_ENABLED, 0) != 0;
++        final boolean glass = Settings.Secure.getInt(mResolver, GLASS, 0) != 0;
++        final boolean tintEnabled = glass
++                ? Settings.Secure.getInt(mResolver, TINT_ENABLED, 0) != 0
++                : Settings.Global.getInt(mResolver, TINT_ENABLED, 0) != 0;
+         final int mode = tintEnabled
+                 ? Math.max(TINT_ACCENT, Math.min(TINT_CUSTOM,
+                         Settings.Global.getInt(mResolver, TINT_MODE, TINT_ACCENT))) : TINT_ACCENT;
+@@ -189,7 +203,27 @@ public final class AxBlurCustomization {
+                 ? Settings.Global.getInt(mResolver, TINT_COLOR, 0xff448aff) & 0x00ffffff : 0;
+         final int alpha = tintEnabled
+                 ? Math.max(0, Math.min(100, Settings.Global.getInt(mResolver, TINT_ALPHA, 50))) : 0;
+-        return new State(tintEnabled, mode, color, alpha, readRim());
++        return new State(glass, tintEnabled, mode, color, alpha,
++                glass ? readGlassRim() : readRim());
++    }
++
++    private Rim readGlassRim() {
++        final int intensity = Math.max(0, Math.min(100, Settings.Secure.getInt(mResolver,
++                RIM_LIGHT_INTENSITY, DEFAULT_GLASS_LIGHT_INTENSITY)));
++        if (intensity == 0) return Rim.NONE;
++        final int angle = Settings.Secure.getInt(
++                mResolver, RIM_LIGHT_ANGLE, DEFAULT_GLASS_LIGHT_ANGLE);
++        return new Rim(true, DEFAULT_RIM_COLOR, DEFAULT_RIM_STRENGTH / 100f,
++                DEFAULT_RIM_TOP_ALPHA / 100f, DEFAULT_RIM_BOTTOM_ALPHA / 100f,
++                DEFAULT_RIM_SIDE_ALPHA / 100f, DEFAULT_RIM_EDGE_WIDTH_TENTHS / 10f,
++                DEFAULT_RIM_GLOW_DEPTH_TENTHS / 10f, DEFAULT_RIM_GLOW_ALPHA / 100f,
++                DEFAULT_RIM_CORNER_WIDTH_SCALE / 100f, DEFAULT_RIM_CORNER_ALPHA_SCALE / 100f,
++                DEFAULT_RIM_CORNER_TAPER_POWER_TENTHS / 10f, RIM_STYLE_DIRECTIONAL_GLASS,
++                ((angle % 360) + 360) % 360, intensity / 100f,
++                intensity / 100f * DEFAULT_RIM_OPPOSITE_INTENSITY / DEFAULT_RIM_LIGHT_INTENSITY,
++                DEFAULT_RIM_LIGHT_ANGLE_RANGE / 100f,
++                DEFAULT_RIM_GLASS_EDGE_WIDTH_TENTHS / 10f,
++                DEFAULT_RIM_GLASS_EDGE_POW_TENTHS / 10f);
+     }
+ 
+     private Rim readRim() {
+@@ -325,6 +359,8 @@ public final class AxBlurCustomization {
+     }
+ 
+     public static final class State {
++        /** Set by the Liquid Glass page. The tint then lies under a pop-up's own color. */
++        public final boolean glass;
+         public final boolean tintEnabled;
+         public final Rim rim;
+         private final int mTintMode;
+@@ -332,7 +368,9 @@ public final class AxBlurCustomization {
+         private final int mTintAlphaPercent;
+         private final int mTintAlpha;
+ 
+-        private State(boolean tintEnabled, int mode, int color, int alpha, Rim rim) {
++        private State(boolean glass, boolean tintEnabled, int mode, int color, int alpha,
++                Rim rim) {
++            this.glass = glass;
+             this.tintEnabled = tintEnabled;
+             mTintMode = mode;
+             mTintColor = color;
+@@ -366,7 +404,7 @@ public final class AxBlurCustomization {
+         }
+ 
+         private boolean matches(State other) {
+-            return tintEnabled == other.tintEnabled
++            return glass == other.glass && tintEnabled == other.tintEnabled
+                     && mTintMode == other.mTintMode && mTintColor == other.mTintColor
+                     && mTintAlpha == other.mTintAlpha
+                     && rim.matches(other.rim);
+diff --git a/core/java/com/android/internal/policy/AxDialogBlurController.java b/core/java/com/android/internal/policy/AxDialogBlurController.java
+index d4f03bdcd8e3b391605786c16afba98282fac2a5..8a5780f56db8b438610cde989e00fd3ec7fa4115 100644
+--- a/core/java/com/android/internal/policy/AxDialogBlurController.java
++++ b/core/java/com/android/internal/policy/AxDialogBlurController.java
+@@ -422,7 +422,7 @@ public final class AxDialogBlurController {
+                     mBlur.setCornerRadius(cornerRadius);
+                 }
+                 mBlur.draw(canvas);
+-                if (!mCustomizationState.tintEnabled) {
++                if (!mCustomizationState.tintEnabled || mCustomizationState.glass) {
+                     final Rect bounds = background.getBounds();
+                     final int save = canvas.saveLayerAlpha(bounds.left, bounds.top,
+                             bounds.right, bounds.bottom, SURFACE_ALPHA);
+diff --git a/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsLayout.java b/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsLayout.java
+index a400f6fb82d8182cf8ce58bf2be808175d9fe587..3d81a2b77a581883b50957aea2cd560e22667db9 100644
+--- a/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsLayout.java
++++ b/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsLayout.java
+@@ -29,6 +29,7 @@ import android.view.ViewGroup;
+ import com.android.internal.annotations.VisibleForTesting;
+ import com.android.systemui.HardwareBgDrawable;
+ import com.android.systemui.MultiListLayout;
++import com.android.systemui.qs.shared.style.LiquidGlass;
+ import com.android.systemui.res.R;
+ import com.android.systemui.util.leak.RotationUtils;
+ 
+@@ -83,10 +84,11 @@ public abstract class GlobalActionsLayout extends MultiListLayout {
+ 
+     private void updateIsBlurSupported() {
+         if (isVolumeAndPowerBlurEnabled() && mBackgroundsSet && mIsBlurSupported != null) {
+-            updateBackground(mContext.getColor(
+-                    mIsBlurSupported && mTranslucentPowerMenu
+-                            ? R.color.global_actions_grid_background_blur
+-                            : R.color.global_actions_grid_background_blur_fallback));
++            final boolean blur = mIsBlurSupported && mTranslucentPowerMenu;
++            final Integer glass = blur ? LiquidGlass.panelColor(mContext) : null;
++            updateBackground(glass != null ? glass : mContext.getColor(blur
++                    ? R.color.global_actions_grid_background_blur
++                    : R.color.global_actions_grid_background_blur_fallback));
+         }
+     }
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/shared/style/LiquidGlass.kt b/packages/SystemUI/src/com/android/systemui/qs/shared/style/LiquidGlass.kt
+index 74328223808e3b2ccb816b6814fff784569f1bcd..3a952209ad020c104847bdf4c5aae5553322bf82 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/shared/style/LiquidGlass.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/shared/style/LiquidGlass.kt
+@@ -259,11 +259,11 @@ object LiquidGlass {
+ 
+     private const val NOTIFICATION_GAP_DP = 8
+ 
+-    /** Notification card blur, in percent of the default (0 to 200). */
++    /** Notification card blur, 0 to 100, where 50 is the default. */
+     const val NOTIF_BLUR = "penguin_liquid_glass_notif_blur"
+     /** Lock screen glass blur, in percent of the default (0 to 200): cards and the clock. */
+     const val LOCK_BLUR = "penguin_liquid_glass_lock_blur"
+-    /** Notification card tint, darker (-100) to lighter (100). */
++    /** How solid the notification card tint is, 0 to 100. */
+     const val NOTIF_TINT = "penguin_liquid_glass_notif_tint"
+     /** Size of the app name in the notification header, in percent (80 to 130). */
+     const val NOTIF_HEADER_SIZE = "penguin_liquid_glass_notif_header_size"
+@@ -287,21 +287,64 @@ object LiquidGlass {
+             UserHandle.USER_CURRENT,
+         )
+ 
+-    /** [color] moved towards white or black by the notification tint setting. */
++    /** The look of notification cards from the glass settings, replaced when one changes. */
++    class NotificationGlass(val blurScale: Float, private val tintAlpha: Float) {
++        /** The theme's surface with a little of the wallpaper's color, as clear as was asked. */
++        fun color(context: Context): Int {
++            return surfaceColor(context, tintAlpha)
++        }
++    }
++
++    private fun surfaceColor(context: Context, alpha: Float): Int {
++        val surface =
++            context.getColor(com.android.internal.R.color.materialColorSurfaceContainerHigh)
++        val accent = context.getColor(com.android.internal.R.color.materialColorPrimary)
++        val tint = androidx.core.graphics.ColorUtils.blendARGB(surface, accent, 0.18f)
++        return androidx.core.graphics.ColorUtils.setAlphaComponent(tint, (alpha * 255).roundToInt())
++    }
++
++    /**
++     * The color of blurred panels, the volume panel and the power menu, or null while Liquid Glass
++     * is off. For the main thread.
++     */
+     @JvmStatic
+-    fun tintNotification(context: Context, color: Int): Int {
+-        val tint = notifLook(context, NOTIF_TINT, 0).coerceIn(-100, 100)
+-        if (tint == 0) return color
+-        val amount = kotlin.math.abs(tint) / 100f
+-        val target = if (tint > 0) 255 else 0
+-        fun mix(c: Int) = (c + (target - c) * amount * 0.6f).toInt().coerceIn(0, 255)
+-        val alpha = android.graphics.Color.alpha(color)
+-        return android.graphics.Color.argb(
+-            (alpha + (255 - alpha) * amount * 0.35f).toInt().coerceIn(0, 255),
+-            mix(android.graphics.Color.red(color)),
+-            mix(android.graphics.Color.green(color)),
+-            mix(android.graphics.Color.blue(color)),
+-        )
++    fun panelColor(context: Context): Int? =
++        if (notificationGlass(context) == null) null else surfaceColor(context, 0.6f)
++
++    private var notificationGlassRead = false
++    private var notificationGlass: NotificationGlass? = null
++
++    /** Null while Liquid Glass is off. For the main thread. */
++    @JvmStatic
++    fun notificationGlass(context: Context): NotificationGlass? {
++        if (!notificationGlassRead) {
++            notificationGlassRead = true
++            val app = context.applicationContext
++            notificationGlass = readNotificationGlass(app)
++            val observer =
++                object : ContentObserver(Handler(Looper.getMainLooper())) {
++                    override fun onChange(selfChange: Boolean) {
++                        notificationGlass = readNotificationGlass(app)
++                    }
++                }
++            for (key in listOf(SETTING, NOTIF_BLUR, NOTIF_TINT)) {
++                app.contentResolver.registerContentObserver(
++                    Settings.Secure.getUriFor(key),
++                    false,
++                    observer,
++                    UserHandle.USER_ALL,
++                )
++            }
++        }
++        return notificationGlass
++    }
++
++    private fun readNotificationGlass(context: Context): NotificationGlass? {
++        if (notifLook(context, SETTING, 0) == 0) return null
++        val blur = notifLook(context, NOTIF_BLUR, 50).coerceIn(0, 100)
++        val tint = notifLook(context, NOTIF_TINT, 30).coerceIn(0, 100)
++        // Even the clearest card keeps enough color for its text to be read.
++        return NotificationGlass(blur / 50f, 0.3f + 0.65f * tint / 100f)
+     }
+ 
+     @JvmStatic fun viewSurface(): Int = LiquidGlassTune.color("view_surface", 0x59121216)
+@@ -778,6 +821,15 @@ object LiquidGlassTune {
+         val ax = AxBlurCustomization.getInstance(context)
+         ax.addListener {
+             val state = ax.state
++            // The page's edge light and tint are for pop-ups; Quick Settings has its own look.
++            if (state.glass) {
++                if (axRim == null && axTint == 0) return@addListener
++                axRim = null
++                axTint = 0
++                values.clear()
++                generation.value++
++                return@addListener
++            }
+             axRim = state.rim
+             axTint = state.resolveTint(context, 0)
+             values.clear()
+@@ -807,7 +859,9 @@ object LiquidGlassTune {
+ val liquidGlassOn: Boolean
+     @Composable
+     @ReadOnlyComposable
+-    get() = LiquidGlass.enabled(LocalContext.current).value.also { LiquidGlassTune.generation.value }
++    get() =
++        LiquidGlass.enabled(LocalContext.current).value.also { LiquidGlassTune.generation.value } &&
++            LocalQsPanelStyle.current != QsPanelStyle.Flow
+ 
+ val liquidGlassCos: Boolean
+     @Composable
+@@ -840,7 +894,8 @@ val LiquidGlassBrightness = Color(0xFFFFCC00)
+ fun liquidGlassEnabled(): Boolean {
+     val context = LocalContext.current
+     LiquidGlassTune.generation.value
+-    return remember(context) { LiquidGlass.enabled(context) }.value
++    return remember(context) { LiquidGlass.enabled(context) }.value &&
++        LocalQsPanelStyle.current != QsPanelStyle.Flow
+ }
+ 
+ fun Modifier.liquidGlassRim(shape: Shape, strength: Float = 1f): Modifier =
+@@ -1196,7 +1251,12 @@ fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0, clipSideways: Bool
+         // Over the COS shade glass, tiles at the panel's radius reuse its blur pass in
+         // SurfaceFlinger instead of blurring the screen a second time.
+         else if (cosShade) LiquidGlassTune.f("tile_blur_cos", panelBlur).toInt()
+-        else LiquidGlassTune.f("tile_blur", 90.0f).toInt()
++        else {
++            // The open shade's own radius, so SurfaceFlinger blurs the screen once for both.
++            val shadeRadius =
++                view.resources.getDimensionPixelSize(R.dimen.max_shade_window_blur_radius)
++            LiquidGlassTune.f("tile_blur", shadeRadius.toFloat()).toInt()
++        }
+     // The blur slider at 0 keeps a region, so the tile shows what is behind the shade clearly
+     // instead of the shade's own blur.
+     val tileRadius = glassRadius.coerceAtLeast(1)
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java
+index 22525f49239b1368b8e3accc1106f2e8a4e49fe4..3b4c37b0d094b2a1aa412c5c3c3fabdbc45b0e4d 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java
+@@ -32,6 +32,7 @@ import android.graphics.drawable.LayerDrawable;
+ import android.graphics.drawable.RippleDrawable;
+ import android.util.AttributeSet;
+ import android.view.View;
++import android.view.ViewTreeObserver;
+ 
+ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
+@@ -42,6 +43,7 @@ import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
+ import com.android.internal.util.ContrastColorUtil;
+ import com.android.systemui.Dumpable;
+ import com.android.systemui.common.shared.colors.SurfaceEffectColors;
++import com.android.systemui.qs.shared.style.LiquidGlass;
+ import com.android.systemui.res.R;
+ import com.android.systemui.statusbar.notification.shared.NotificationAddXOnHoverToDismiss;
+ import com.android.systemui.util.Assert;
+@@ -81,6 +83,8 @@ public class NotificationBackgroundView extends View implements Dumpable,
+     private final int convexR = 9;
+     private final int concaveR = 22;
+     private BackgroundBlurDrawable mBackgroundBlurDrawable;
++    @Nullable private LiquidGlass.NotificationGlass mGlass;
++    private final ViewTreeObserver.OnPreDrawListener mBlurUpdater = this::updateBlur;
+     @VisibleForTesting
+     protected View.OnAttachStateChangeListener mOnAttachStateChangeListener;
+ 
+@@ -347,13 +351,11 @@ public class NotificationBackgroundView extends View implements Dumpable,
+                             if (mBackgroundBlurDrawable == null) {
+                                 mBackgroundBlurDrawable =
+                                         view.getViewRootImpl().createBackgroundBlurDrawable();
+-                                mBackgroundBlurDrawable.setBlurRadius(
+-                                        getResources().getDimensionPixelSize(
+-                                                R.dimen.notification_background_blur_radius));
+                                 mBackgroundBlurDrawable.setXfermode(null);
+                                 mBackgroundBlurDrawable.setCallback(
+                                         NotificationBackgroundView.this);
+-                                mBackgroundBlurDrawable.setColor(mNormalColor);
++                                updateBlurLook();
++                                updateBlurAlpha();
+ 
+                                 updateBackgroundRadii();
+                                 invalidate();
+@@ -382,6 +384,57 @@ public class NotificationBackgroundView extends View implements Dumpable,
+         }
+     }
+ 
++    @Override
++    protected void onAttachedToWindow() {
++        super.onAttachedToWindow();
++        if (lockscreenBlurForNotifications()) {
++            getViewTreeObserver().addOnPreDrawListener(mBlurUpdater);
++        }
++    }
++
++    @Override
++    protected void onDetachedFromWindow() {
++        getViewTreeObserver().removeOnPreDrawListener(mBlurUpdater);
++        super.onDetachedFromWindow();
++    }
++
++    private boolean updateBlur() {
++        if (mBackgroundBlurDrawable != null) {
++            updateBlurAlpha();
++            if (mGlass != LiquidGlass.notificationGlass(getContext())) {
++                updateBlurLook();
++            }
++        }
++        return true;
++    }
++
++    /**
++     * The blur behind the row is drawn by SurfaceFlinger, which does not see the alpha of the views
++     * around it. Without this it stays on screen after the row, its group or the whole stack has
++     * faded out, as when unlocking.
++     */
++    private void updateBlurAlpha() {
++        float alpha = mDrawableAlpha;
++        for (View view = this; view != null && alpha > 0f;
++                view = view.getParent() instanceof View parent ? parent : null) {
++            alpha *= view.getVisibility() == VISIBLE ? view.getAlpha() : 0f;
++        }
++        mBackgroundBlurDrawable.setAlpha(Math.round(alpha));
++    }
++
++    private void updateBlurLook() {
++        mGlass = LiquidGlass.notificationGlass(getContext());
++        // An untinted row has no color at all here, which would leave the bare blur.
++        final boolean plain = mTintColor == 0 || mTintColor == mNormalColor;
++        final int plainColor = mGlass != null ? mGlass.color(getContext()) : mNormalColor;
++        mBackgroundBlurDrawable.setColor(plain ? plainColor : mTintColor);
++        final int radius = getResources().getDimensionPixelSize(
++                R.dimen.notification_background_blur_radius);
++        mBackgroundBlurDrawable.setBlurRadius(
++                mGlass != null ? Math.round(radius * mGlass.getBlurScale()) : radius);
++        invalidate();
++    }
++
+     public Drawable getBaseBackgroundLayer() {
+         return ((LayerDrawable) mBackground).getDrawable(0);
+     }
+@@ -398,10 +451,10 @@ public class NotificationBackgroundView extends View implements Dumpable,
+             baseLayer.mutate().setTintMode(PorterDuff.Mode.SRC_ATOP);
+             baseLayer.setTint(tintColor);
+         }
++        mTintColor = tintColor;
+         if (mBackgroundBlurDrawable != null) {
+-            mBackgroundBlurDrawable.setColor(tintColor);
++            updateBlurLook();
+         }
+-        mTintColor = tintColor;
+         setStatefulColors();
+         invalidate();
+     }
+@@ -498,7 +551,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
+         }
+         mBackground.setAlpha(drawableAlpha);
+         if (mBackgroundBlurDrawable != null) {
+-            mBackgroundBlurDrawable.setAlpha(drawableAlpha);
++            updateBlurAlpha();
+         }
+     }
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/volume/dialog/ringer/ui/binder/VolumeDialogRingerViewBinder.kt b/packages/SystemUI/src/com/android/systemui/volume/dialog/ringer/ui/binder/VolumeDialogRingerViewBinder.kt
+index 4e1f921e1ef19411deaa5e9a945482dc17f72e01..d0e0443c7f91a3b768851e6c9e218278e7d80e65 100644
+--- a/packages/SystemUI/src/com/android/systemui/volume/dialog/ringer/ui/binder/VolumeDialogRingerViewBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/volume/dialog/ringer/ui/binder/VolumeDialogRingerViewBinder.kt
+@@ -39,6 +39,7 @@ import com.android.app.tracing.coroutines.launchInTraced
+ import com.android.app.tracing.coroutines.launchTraced
+ import com.android.internal.R as internalR
+ import com.android.internal.graphics.drawable.BackgroundBlurDrawable
++import com.android.systemui.qs.shared.style.LiquidGlass
+ import com.android.systemui.res.R
+ import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
+ import com.android.systemui.volume.dialog.ringer.ui.util.VolumeDialogRingerDrawerTransitionListener
+@@ -336,10 +337,12 @@ constructor(
+                 }
+             )
+             (layers.getDrawable(1) as GradientDrawable).setColor(
+-                context.getColor(
+-                    if (supported) R.color.volume_dialog_view_background_blur
+-                    else R.color.volume_dialog_view_background_blur_fallback
+-                )
++                if (supported) {
++                    LiquidGlass.panelColor(context)
++                        ?: context.getColor(R.color.volume_dialog_view_background_blur)
++                } else {
++                    context.getColor(R.color.volume_dialog_view_background_blur_fallback)
++                }
+             )
+         }
+     }
+diff --git a/packages/SystemUI/src/com/android/systemui/volume/dialog/sliders/ui/VolumeDialogSlidersViewBinder.kt b/packages/SystemUI/src/com/android/systemui/volume/dialog/sliders/ui/VolumeDialogSlidersViewBinder.kt
+index 7322fd8b5597f17e69ee5d4a5dc54f964cc8a6ca..92329c88b627d1f50b7763ab767561595b556965 100644
+--- a/packages/SystemUI/src/com/android/systemui/volume/dialog/sliders/ui/VolumeDialogSlidersViewBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/volume/dialog/sliders/ui/VolumeDialogSlidersViewBinder.kt
+@@ -27,6 +27,7 @@ import androidx.compose.ui.util.fastForEachIndexed
+ import com.android.app.tracing.coroutines.launchInTraced
+ import com.android.app.tracing.coroutines.launchTraced
+ import com.android.internal.graphics.drawable.BackgroundBlurDrawable
++import com.android.systemui.qs.shared.style.LiquidGlass
+ import com.android.systemui.res.R
+ import com.android.systemui.util.children
+ import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
+@@ -130,13 +131,12 @@ constructor(
+             }
+         )
+         (layers.getDrawable(1) as GradientDrawable).setColor(
+-            context.getColor(
+-                if (supported) {
+-                    R.color.volume_dialog_view_background_blur
+-                } else {
+-                    R.color.volume_dialog_view_background_blur_fallback
+-                }
+-            )
++            if (supported) {
++                LiquidGlass.panelColor(context)
++                    ?: context.getColor(R.color.volume_dialog_view_background_blur)
++            } else {
++                context.getColor(R.color.volume_dialog_view_background_blur_fallback)
++            }
+         )
+     }
+ 

@@ -1,0 +1,211 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ghosuto <clash.raja10@gmail.com>
+Date: Thu, 3 Dec 2026 02:21:05 +0530
+Subject: [PATCH 039/140] core: Dispatch customization updates on view looper
+ from dialog blur
+
+Change-Id: I0a0ffbe84e062f9329a4612845455959b384e299
+Signed-off-by: Ghosuto <clash.raja10@gmail.com>
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/7c65aa4ca8c433f0f3e23766f51af878ac112255
+
+---
+ .../policy/AxDialogBlurController.java        | 61 +++++++++++--------
+ .../android/internal/policy/DecorView.java    | 35 ++++++-----
+ 2 files changed, 51 insertions(+), 45 deletions(-)
+
+diff --git a/core/java/com/android/internal/policy/AxDialogBlurController.java b/core/java/com/android/internal/policy/AxDialogBlurController.java
+index 999a02cddfb9..5c19f5da0e40 100644
+--- a/core/java/com/android/internal/policy/AxDialogBlurController.java
++++ b/core/java/com/android/internal/policy/AxDialogBlurController.java
+@@ -20,7 +20,6 @@ import android.graphics.drawable.DrawableWrapper;
+ import android.graphics.drawable.GradientDrawable;
+ import android.graphics.drawable.LayerDrawable;
+ import android.os.Handler;
+-import android.os.Looper;
+ import android.os.SystemProperties;
+ import android.provider.Settings;
+ import android.util.ArrayMap;
+@@ -59,12 +58,10 @@ public final class AxDialogBlurController {
+     private final View mRootView;
+     private final WindowManager.LayoutParams mToastParams;
+     private final ContentResolver mResolver;
+-    private final Handler mHandler;
+     private final WindowManager mWindowManager;
+     private final ArrayMap<View, BackgroundRenderer> mBackgrounds = new ArrayMap<>();
+     private final ArraySet<BackgroundRenderer> mActiveRenderers = new ArraySet<>();
+-    private final ContentObserver mSettingsObserver;
+-    private final Consumer<Boolean> mBlurListener;
++    private BlurObservers mObservers;
+     private final ViewTreeObserver.OnPreDrawListener mPreDrawListener = () -> {
+         updateBackgrounds();
+         return true;
+@@ -81,7 +78,6 @@ public final class AxDialogBlurController {
+                     stop();
+                 }
+             };
+-    private boolean mStarted;
+     private boolean mCrossWindowBlurEnabled;
+     private int mRadius;
+     private int mGeneration;
+@@ -122,18 +118,7 @@ public final class AxDialogBlurController {
+         mRootView = rootView;
+         mToastParams = toastParams;
+         mResolver = context.getContentResolver();
+-        mHandler = new Handler(Looper.getMainLooper());
+         mWindowManager = windowManager;
+-        mSettingsObserver = new ContentObserver(mHandler) {
+-            @Override
+-            public void onChange(boolean selfChange) {
+-                updateSettings();
+-            }
+-        };
+-        mBlurListener = enabled -> {
+-            mCrossWindowBlurEnabled = enabled;
+-            updateSettings();
+-        };
+     }
+ 
+     public void prepare() {
+@@ -151,28 +136,32 @@ public final class AxDialogBlurController {
+     }
+ 
+     public void start() {
+-        if (mStarted) return;
+-        mStarted = true;
++        final Handler handler = mRootView.getHandler();
++        if (mObservers != null || handler == null) return;
++
++        final BlurObservers observers = new BlurObservers(handler);
++        mObservers = observers;
+         mCrossWindowBlurEnabled = mWindowManager.isCrossWindowBlurEnabled();
+         mResolver.registerContentObserver(
+                 Settings.Global.getUriFor(Settings.Global.DISABLE_WINDOW_BLURS), false,
+-                mSettingsObserver);
++                observers.mSettingsObserver);
+         mResolver.registerContentObserver(Settings.Secure.getUriFor(BLUR_RADIUS), false,
+-                mSettingsObserver);
++                observers.mSettingsObserver);
+         mResolver.registerContentObserver(
+                 Settings.System.getUriFor(Settings.System.DIALOG_BLUR_ENABLED), false,
+-                mSettingsObserver);
+-        mWindowManager.addCrossWindowBlurEnabledListener(mHandler::post, mBlurListener);
++                observers.mSettingsObserver);
++        mWindowManager.addCrossWindowBlurEnabledListener(handler::post, observers.mBlurListener);
+         mRootView.getViewTreeObserver().addOnPreDrawListener(mPreDrawListener);
+         updateSettings();
+     }
+ 
+     public void stop() {
+         mRootView.removeOnAttachStateChangeListener(mAttachListener);
+-        if (mStarted) {
+-            mStarted = false;
+-            mResolver.unregisterContentObserver(mSettingsObserver);
+-            mWindowManager.removeCrossWindowBlurEnabledListener(mBlurListener);
++        final BlurObservers observers = mObservers;
++        if (observers != null) {
++            mObservers = null;
++            mResolver.unregisterContentObserver(observers.mSettingsObserver);
++            mWindowManager.removeCrossWindowBlurEnabledListener(observers.mBlurListener);
+             if (mRootView.getViewTreeObserver().isAlive()) {
+                 mRootView.getViewTreeObserver().removeOnPreDrawListener(mPreDrawListener);
+             }
+@@ -190,8 +179,26 @@ public final class AxDialogBlurController {
+         return !mBackgrounds.isEmpty();
+     }
+ 
++    private final class BlurObservers {
++        private final ContentObserver mSettingsObserver;
++        private final Consumer<Boolean> mBlurListener;
++
++        BlurObservers(Handler handler) {
++            mSettingsObserver = new ContentObserver(handler) {
++                @Override
++                public void onChange(boolean selfChange) {
++                    if (mObservers == BlurObservers.this) updateSettings();
++                }
++            };
++            mBlurListener = enabled -> {
++                if (mObservers != BlurObservers.this) return;
++                mCrossWindowBlurEnabled = enabled;
++                updateSettings();
++            };
++        }
++    }
++
+     private void updateSettings() {
+-        if (!mStarted) return;
+         readSettings();
+         updateBackgrounds();
+         for (int i = 0; i < mActiveRenderers.size(); i++) {
+diff --git a/core/java/com/android/internal/policy/DecorView.java b/core/java/com/android/internal/policy/DecorView.java
+index 84c497f7485a..e98d1fcaf625 100644
+--- a/core/java/com/android/internal/policy/DecorView.java
++++ b/core/java/com/android/internal/policy/DecorView.java
+@@ -71,8 +71,6 @@ import android.graphics.drawable.Drawable;
+ import android.graphics.drawable.InsetDrawable;
+ import android.graphics.drawable.LayerDrawable;
+ import android.os.Handler;
+-import android.os.HandlerExecutor;
+-import android.os.Looper;
+ import android.util.DisplayMetrics;
+ import android.util.Log;
+ import android.util.Pair;
+@@ -123,7 +121,6 @@ import com.android.internal.widget.BackgroundFallback;
+ import com.android.internal.widget.floatingtoolbar.FloatingToolbar;
+ 
+ import java.util.List;
+-import java.util.concurrent.Executor;
+ import java.util.function.Consumer;
+ 
+ /** @hide */
+@@ -1295,24 +1292,26 @@ public class DecorView extends FrameLayout implements RootViewSurfaceTaker, Wind
+     void setBackgroundBlurRadius(int blurRadius) {
+         mOriginalBackgroundBlurRadius = blurRadius;
+         if (blurRadius > 0) {
++            final Handler handler = getHandler();
++            if (handler == null) return;
++
+             if (mCrossWindowBlurEnabledListener == null) {
+-                mCrossWindowBlurEnabledListener = enabled -> {
+-                    mCrossWindowBlurEnabled = enabled;
+-                    updateBackgroundBlurRadius();
++                final WindowManager windowManager =
++                        getContext().getSystemService(WindowManager.class);
++                mCrossWindowBlurEnabled = windowManager.isCrossWindowBlurEnabled();
++                mCrossWindowBlurEnabledListener = new Consumer<Boolean>() {
++                    @Override
++                    public void accept(Boolean enabled) {
++                        if (mCrossWindowBlurEnabledListener != this) return;
++                        mCrossWindowBlurEnabled = enabled;
++                        updateBackgroundBlurRadius();
++                    }
+                 };
+-                // The executor to receive callback {@link mCrossWindowBlurEnabledListener}. It
+-                // should be the executor for this {@link DecorView}'s ui thread (not necessarily
+-                // the main thread).
+-                final Executor executor = Looper.myLooper() == Looper.getMainLooper()
+-                        ? getContext().getMainExecutor()
+-                        : new HandlerExecutor(new Handler(Looper.myLooper()));
+-                getContext().getSystemService(WindowManager.class)
+-                        .addCrossWindowBlurEnabledListener(
+-                                executor, mCrossWindowBlurEnabledListener);
++                windowManager.addCrossWindowBlurEnabledListener(
++                        handler::post, mCrossWindowBlurEnabledListener);
+                 getViewTreeObserver().addOnPreDrawListener(mBackgroundBlurOnPreDrawListener);
+-            } else {
+-                updateBackgroundBlurRadius();
+             }
++            updateBackgroundBlurRadius();
+         } else if (mCrossWindowBlurEnabledListener != null) {
+             updateBackgroundBlurRadius();
+             removeBackgroundBlurDrawable();
+@@ -1700,7 +1699,7 @@ public class DecorView extends FrameLayout implements RootViewSurfaceTaker, Wind
+             mWindowResizeCallbacksAdded = true;
+         }
+ 
+-        updateBackgroundBlurRadius();
++        setBackgroundBlurRadius(mOriginalBackgroundBlurRadius);
+ 
+         prepareSystemDialogBlur(false);
+         if (mAxDialogBlurController != null) {

@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ghosuto <clash.raja10@gmail.com>
+Date: Sat, 14 Nov 2026 11:02:24 +0530
+Subject: [PATCH 038/140] core: Exclude selected apps from automatic dialog and
+ toast blur
+
+Change-Id: Ie17d31bef4965270f408a95039be609c72a03917
+Signed-off-by: Ghosuto <clash.raja10@gmail.com>
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/e67750c53a3ee24909f08c170a5737a01175944e
+
+---
+ core/java/android/widget/ToastPresenter.java     |  3 ++-
+ .../internal/policy/AxDialogBlurController.java  | 16 ++++++++++++++--
+ 2 files changed, 16 insertions(+), 3 deletions(-)
+
+diff --git a/core/java/android/widget/ToastPresenter.java b/core/java/android/widget/ToastPresenter.java
+index a354443a1d0e..1510a862b1d1 100644
+--- a/core/java/android/widget/ToastPresenter.java
++++ b/core/java/android/widget/ToastPresenter.java
+@@ -369,7 +369,8 @@ public class ToastPresenter {
+             final Context presenterContext = mContext.get();
+             final Context context = presenterContext != null ? presenterContext : mView.getContext();
+             mAxToastBlurController =
+-                    AxDialogBlurController.createToast(context, mView, windowManager, mParams);
++                    AxDialogBlurController.createToast(
++                            context, mView, windowManager, mParams, mPackageName);
+             if (mAxToastBlurController != null) {
+                 mParams.flags |= WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
+                 mAxToastBlurController.attachToView();
+diff --git a/core/java/com/android/internal/policy/AxDialogBlurController.java b/core/java/com/android/internal/policy/AxDialogBlurController.java
+index c3b82ab46362..999a02cddfb9 100644
+--- a/core/java/com/android/internal/policy/AxDialogBlurController.java
++++ b/core/java/com/android/internal/policy/AxDialogBlurController.java
+@@ -36,6 +36,7 @@ import android.view.WindowManager;
+ import com.android.internal.R;
+ import com.android.internal.app.AlertActivity;
+ import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
++import com.android.internal.util.ArrayUtils;
+ 
+ import java.util.function.Consumer;
+ 
+@@ -44,6 +45,14 @@ public final class AxDialogBlurController {
+     private static final String BLUR_RADIUS = "system_blur_radius";
+     private static final float MAX_BLUR_RADIUS_DP = 34f;
+     private static final int SURFACE_ALPHA = 0x8A;
++    private static final String[] BLUR_EXCLUDED_PACKAGES = {
++            "com.google.android.projection.gearhead",
++            "com.google.android.youtube",
++            "com.google.android.apps.maps",
++            "ru.yandex.yandexmaps",
++            "ru.yandex.yandexnavi",
++            "com.waze",
++    };
+ 
+     private final Context mContext;
+     private final Window mWindow;
+@@ -88,8 +97,10 @@ public final class AxDialogBlurController {
+     }
+ 
+     public static AxDialogBlurController createToast(Context context, View view,
+-            WindowManager windowManager, WindowManager.LayoutParams params) {
+-        if (params.type != WindowManager.LayoutParams.TYPE_TOAST || !isSupported(context)) {
++            WindowManager windowManager, WindowManager.LayoutParams params, String packageName) {
++        if (params.type != WindowManager.LayoutParams.TYPE_TOAST
++                || ArrayUtils.contains(BLUR_EXCLUDED_PACKAGES, packageName)
++                || !isSupported(context)) {
+             return null;
+         }
+         return new AxDialogBlurController(context, view, null, params, windowManager);
+@@ -98,6 +109,7 @@ public final class AxDialogBlurController {
+     private static boolean isSupported(Context context) {
+         final ApplicationInfo app = context.getApplicationInfo();
+         return (app.isSystemApp() || app.isUpdatedSystemApp())
++                && !ArrayUtils.contains(BLUR_EXCLUDED_PACKAGES, app.packageName)
+                 && CrossWindowBlurListeners.CROSS_WINDOW_BLUR_SUPPORTED
+                 && ActivityManager.isHighEndGfx()
+                 && !SystemProperties.getBoolean("persist.sysui.disableBlur", false);
