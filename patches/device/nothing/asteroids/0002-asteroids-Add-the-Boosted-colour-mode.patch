@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH 2/3] asteroids: Add the Boosted colour mode
+
+---
+ rro_overlays/AsteroidsFrameworksOverlay/res/values/config.xml | 1 +
+ rro_overlays/AsteroidsSettingsOverlay/res/values/config.xml   | 2 ++
+ 2 files changed, 3 insertions(+)
+
+diff --git a/rro_overlays/AsteroidsFrameworksOverlay/res/values/config.xml b/rro_overlays/AsteroidsFrameworksOverlay/res/values/config.xml
+index 9f27730..0d14912 100644
+--- a/rro_overlays/AsteroidsFrameworksOverlay/res/values/config.xml
++++ b/rro_overlays/AsteroidsFrameworksOverlay/res/values/config.xml
+@@ -83,6 +83,7 @@
+     <integer-array name="config_availableColorModes">
+         <item>260</item>
+         <item>0</item>
++        <item>1</item>
+     </integer-array>
+ 
+     <!-- Messages that should not be shown to the user during face authentication, on keyguard.
+diff --git a/rro_overlays/AsteroidsSettingsOverlay/res/values/config.xml b/rro_overlays/AsteroidsSettingsOverlay/res/values/config.xml
+index 47a5797..97fc474 100644
+--- a/rro_overlays/AsteroidsSettingsOverlay/res/values/config.xml
++++ b/rro_overlays/AsteroidsSettingsOverlay/res/values/config.xml
+@@ -6,6 +6,7 @@
+     <string-array translatable="false" name="config_color_mode_options_strings">
+         <item>Alive</item>
+         <item>Standard</item>
++        <item>Boosted</item>
+     </string-array>
+ 
+     <!-- Display settings screen, Color mode options. Must be the same length and order as
+@@ -14,6 +15,7 @@
+     <integer-array translatable="false" name="config_color_mode_options_values">
+         <item>260</item>
+         <item>0</item>
++        <item>1</item>
+     </integer-array>
+ 
+     <!-- Whether to show Smooth Display feature in Settings Options -->
