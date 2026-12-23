@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add Classic notifications
+
+Android 13's smaller icons and the system font, as an overlay.
+
+---
+
+diff --git a/res/values/pokedex_settings_strings.xml b/res/values/pokedex_settings_strings.xml
+index 16309681ae1e89b89e3d7277e90d1039e16aca2c..13f02dd818abb977f4178829ea6f2e3450bfefb5 100644
+--- a/res/values/pokedex_settings_strings.xml
++++ b/res/values/pokedex_settings_strings.xml
+@@ -8,6 +8,8 @@
+     <string name="pokedex_settings_summary">Dynamic Island, Quick Settings styles, Play Integrity</string>
+     <string name="pokedex_look_category_title">Look and feel</string>
+     <string name="pokedex_system_category_title">System</string>
++    <string name="pokedex_classic_notifications_title">Classic notifications</string>
++    <string name="pokedex_classic_notifications_summary">Smaller icons and the system font, as in Android 13</string>
+     <!-- The panels of the split shade, "separate" under Settings > Notifications. The values are
+          those of OverlayShade in SystemUI. -->
+     <string name="pokedex_shade_full_page_title">Full-page panels in the split shade</string>
+diff --git a/res/xml/pokedex_settings.xml b/res/xml/pokedex_settings.xml
+index 635f256e1f1f91a53d9f72e4c20ed5630a8f066b..0927de039795cd9b3c511e5987cf48e2b6795422 100644
+--- a/res/xml/pokedex_settings.xml
++++ b/res/xml/pokedex_settings.xml
+@@ -40,6 +40,12 @@
+             android:summary="@string/pokedex_dialog_blur_summary"
+             android:defaultValue="true" />
+ 
++        <SwitchPreferenceCompat
++            android:key="classic_notifications"
++            android:title="@string/pokedex_classic_notifications_title"
++            android:summary="@string/pokedex_classic_notifications_summary"
++            settings:controller="com.android.settings.pokedex.ClassicNotificationsPreferenceController" />
++
+     <PreferenceCategory
+         android:key="pokedex_lollipop_category"
+         android:title="@string/pokedex_lollipop_category_title">
+diff --git a/src/com/android/settings/pokedex/ClassicNotificationsPreferenceController.java b/src/com/android/settings/pokedex/ClassicNotificationsPreferenceController.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..328924e66a38cc5f3d9e1e6493854a9d750251fd
+--- /dev/null
++++ b/src/com/android/settings/pokedex/ClassicNotificationsPreferenceController.java
+@@ -0,0 +1,15 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.pokedex;
++
++import android.content.Context;
++
++/** Gives notifications their Android 13 look. */
++public class ClassicNotificationsPreferenceController extends OverlayPreferenceController {
++    public ClassicNotificationsPreferenceController(Context context, String key) {
++        super(context, key, "android.overlay.classic.notifications");
++    }
++}

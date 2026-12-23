@@ -1,0 +1,126 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add Classic notifications
+
+Android 13's smaller icons and the system font, as an overlay.
+
+---
+
+diff --git a/config/common.mk b/config/common.mk
+index e0bc1a41cee73ecaccc7a77a1dd385041f6e07b4..1b5c106a9cb3e09eb375f5d74c756e5dd13ab8d1 100644
+--- a/config/common.mk
++++ b/config/common.mk
+@@ -279,6 +279,7 @@ PRODUCT_PACKAGE_OVERLAYS += \
+     vendor/lineage/overlay/no-rro
+ 
+ PRODUCT_PACKAGES += \
++    ClassicNotificationsOverlay \
+     DocumentsUIOverlay \
+     LineageFrameworksOverlay \
+     LollipopCardsOverlay \
+diff --git a/overlay/rro_packages/ClassicNotificationsOverlay/Android.bp b/overlay/rro_packages/ClassicNotificationsOverlay/Android.bp
+new file mode 100644
+index 0000000000000000000000000000000000000000..7046229fa2b1aab95f3f3d1e9c01084e7d7e6aba
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNotificationsOverlay/Android.bp
+@@ -0,0 +1,9 @@
++//
++// SPDX-FileCopyrightText: 2026 fruitzail
++// SPDX-License-Identifier: Apache-2.0
++//
++
++runtime_resource_overlay {
++    name: "ClassicNotificationsOverlay",
++    product_specific: true,
++}
+diff --git a/overlay/rro_packages/ClassicNotificationsOverlay/AndroidManifest.xml b/overlay/rro_packages/ClassicNotificationsOverlay/AndroidManifest.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..e17341f6ff91af7afc07c056a616271e450dcd66
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNotificationsOverlay/AndroidManifest.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<manifest xmlns:android="http://schemas.android.com/apk/res/android"
++    package="android.overlay.classic.notifications">
++
++    <!-- Off until it's turned on in Settings. -->
++    <overlay
++        android:isStatic="false"
++        android:priority="1"
++        android:targetPackage="android" />
++
++    <application
++        android:hasCode="false"
++        android:label="Classic notifications" />
++</manifest>
+diff --git a/overlay/rro_packages/ClassicNotificationsOverlay/res/drawable/notification_icon_circle.xml b/overlay/rro_packages/ClassicNotificationsOverlay/res/drawable/notification_icon_circle.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..af2ef77a570f92dea31e8f87683eeca5107626e2
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNotificationsOverlay/res/drawable/notification_icon_circle.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<inset xmlns:android="http://schemas.android.com/apk/res/android"
++    android:inset="20%">
++    <shape android:shape="oval">
++        <solid android:color="#333" />
++    </shape>
++</inset>
+diff --git a/overlay/rro_packages/ClassicNotificationsOverlay/res/values/dimens.xml b/overlay/rro_packages/ClassicNotificationsOverlay/res/values/dimens.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..494441f3670f91a87731c8bbc757ec50c99cb7fb
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNotificationsOverlay/res/values/dimens.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <!-- Android 13's 24dp icon circle, drawn in the middle of the 40dp slot that conversation
++         pictures also use, so those keep their size. 12dp = 8dp around the circle + its 4dp. -->
++    <dimen name="notification_2025_icon_circle_padding">12dp</dimen>
++    <dimen name="notification_2025_content_margin_start">64dp</dimen>
++    <dimen name="notification_2025_content_margin_start_summarization">59dp</dimen>
++    <dimen name="notification_2025_actions_margin_start">48dp</dimen>
++    <dimen name="notification_2025_expand_button_pill_height">24dp</dimen>
++</resources>
+diff --git a/overlay/rro_packages/ClassicNotificationsOverlay/res/values/styles.xml b/overlay/rro_packages/ClassicNotificationsOverlay/res/values/styles.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..2d6789b50156b4b14068442cdd171c285ec1d03b
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNotificationsOverlay/res/values/styles.xml
+@@ -0,0 +1,23 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <!-- The device's own fonts, as notifications used through Android 15. -->
++    <style name="TextAppearance.DeviceDefault.Notification" parent="@*android:style/TextAppearance.Material.Notification">
++        <item name="android:fontFamily">@*android:string/config_bodyFontFamily</item>
++    </style>
++    <style name="TextAppearance.DeviceDefault.Notification.Title" parent="@*android:style/TextAppearance.Material.Notification.Title">
++        <item name="android:fontFamily">@*android:string/config_headlineFontFamilyMedium</item>
++    </style>
++    <style name="TextAppearance.DeviceDefault.Notification.Reply" parent="@*android:style/TextAppearance.Material.Notification.Reply">
++        <item name="android:fontFamily">@*android:string/config_bodyFontFamily</item>
++    </style>
++    <style name="TextAppearance.DeviceDefault.Notification.Info" parent="@*android:style/TextAppearance.Material.Notification.Info">
++        <item name="android:fontFamily">@*android:string/config_bodyFontFamily</item>
++    </style>
++    <style name="TextAppearance.DeviceDefault.Notification.Time" parent="@*android:style/TextAppearance.Material.Notification.Time">
++        <item name="android:fontFamily">@*android:string/config_bodyFontFamily</item>
++    </style>
++</resources>
