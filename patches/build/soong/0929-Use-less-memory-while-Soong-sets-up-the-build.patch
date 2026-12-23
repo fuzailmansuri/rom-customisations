@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Use less memory while Soong sets up the build
+
+
+
+---
+
+diff --git a/cmd/soong_build/main.go b/cmd/soong_build/main.go
+index 335d3d8f2e5ec8cf7a7c051ba6acd302374cd677..1bfa5b2d231952ae90eadf20e5bf4358460080c6 100644
+--- a/cmd/soong_build/main.go
++++ b/cmd/soong_build/main.go
+@@ -22,6 +22,7 @@ import (
+ 	"os"
+ 	"path/filepath"
+ 	"runtime"
++	"runtime/debug"
+ 	"strings"
+ 	"time"
+ 
+@@ -316,6 +317,9 @@ func parseAvailableEnv() map[string]string {
+ func main() {
+ 	flag.Parse()
+ 
++	// Collect garbage earlier than Go's default of 100, so the analysis fits in 32 GB of RAM.
++	debug.SetGCPercent(30)
++
+ 	if cmdlineArgs.Memprofile == "" {
+ 		// Go enables memory profile collection automatically if any references
+ 		// are linked in to the binary.
