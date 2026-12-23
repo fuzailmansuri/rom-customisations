@@ -1,0 +1,363 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Swipe between the split panels and let them fill the screen
+
+
+
+---
+
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsShadeOverlay.kt b/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsShadeOverlay.kt
+index 9ce8d5c8f34aebedff036a541388cb53aeb5c063..2dada000d3453800fc2d1e854df2b96f880d43b7 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsShadeOverlay.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsShadeOverlay.kt
+@@ -472,7 +472,7 @@ private fun ContentScope.QuickSettingsLayout(
+             Media(
+                 viewModelFactory = qsContainerViewModel.mediaViewModelFactory,
+                 presentationStyle = MediaPresentationStyle.Compact,
+-                behavior = QuickSettingsContainerViewModel.mediaUiBehavior,
++                behavior = qsContainerViewModel.switchableMediaBehavior,
+                 onDismissed = qsContainerViewModel::onMediaSwipeToDismiss,
+                 modifier = Modifier,
+                 location = Media.Location.QS,
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/scene/ui/composable/SceneContainer.kt b/packages/SystemUI/compose/features/src/com/android/systemui/scene/ui/composable/SceneContainer.kt
+index 414b1c157022b0a87ae853fcc6507f178aa3ec75..b3b92f156e12def62601e1348c678bbe873cda17 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/scene/ui/composable/SceneContainer.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/scene/ui/composable/SceneContainer.kt
+@@ -20,6 +20,7 @@ package com.android.systemui.scene.ui.composable
+ 
+ import android.os.Build
+ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
++import androidx.compose.animation.core.spring
+ import androidx.compose.foundation.LocalOverscrollFactory
+ import androidx.compose.foundation.gestures.awaitEachGesture
+ import androidx.compose.foundation.gestures.awaitFirstDown
+@@ -69,6 +70,9 @@ import com.android.systemui.shade.ui.composable.OverlayShade
+ import kotlinx.coroutines.CoroutineScope
+ import platform.test.motion.compose.values.isRunningMotionTest
+ 
++/** Settles the combined shade after a fast pull with a small bounce instead of a long one. */
++private val ShadeOverscrollSpring = spring<Float>(dampingRatio = 0.95f, stiffness = 500f)
++
+ /**
+  * Renders a container of a collection of "scenes" that the user can switch between using certain
+  * user actions (for instance, swiping up and down) or that can be switched automatically based on
+@@ -278,7 +282,7 @@ private fun InternalSceneContainer(
+ 
+     // Overlays use the offset overscroll effect when shown on large screens, otherwise they
+     // stretch. All scenes use the OffsetOverscrollEffect.
+-    val offsetOverscrollEffectFactory = rememberOffsetOverscrollEffectFactory()
++    val offsetOverscrollEffectFactory = rememberOffsetOverscrollEffectFactory(ShadeOverscrollSpring)
+     val stretchOverscrollEffectFactory = checkNotNull(LocalOverscrollFactory.current)
+     val overlayEffectFactory =
+         if (isFullWidthShade) {
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/scene/ui/composable/SceneContainerTransitions.kt b/packages/SystemUI/compose/features/src/com/android/systemui/scene/ui/composable/SceneContainerTransitions.kt
+index 58ca0236f96690e855be2104bb0b2b3aaaa3eef5..9cba5acf20845700b59513bc86e230a5ee9dc72f 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/scene/ui/composable/SceneContainerTransitions.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/scene/ui/composable/SceneContainerTransitions.kt
+@@ -3,6 +3,7 @@ package com.android.systemui.scene.ui.composable
+ import android.content.res.Resources
+ import com.android.compose.animation.scene.DefaultInterruptionHandler
+ import com.android.compose.animation.scene.SceneTransitions
++import com.android.compose.animation.scene.Edge
+ import com.android.compose.animation.scene.TransitionKey
+ import com.android.compose.animation.scene.reveal.ContainerRevealHaptics
+ import com.android.compose.animation.scene.transitions
+@@ -16,6 +17,8 @@ import com.android.systemui.scene.shared.model.Overlays
+ import com.android.systemui.scene.shared.model.Scenes
+ import com.android.systemui.scene.shared.model.TransitionKeys
+ import com.android.systemui.scene.shared.model.TransitionKeys.SlightlyFasterShadeTransition
++import com.android.systemui.scene.shared.model.TransitionKeys.SwitchShadePanelToEnd
++import com.android.systemui.scene.shared.model.TransitionKeys.SwitchShadePanelToStart
+ import com.android.systemui.scene.shared.model.TransitionKeys.SystemCommunalTransition
+ import com.android.systemui.scene.shared.model.TransitionKeys.ToAlwaysOnDisplay
+ import com.android.systemui.scene.shared.model.TransitionKeys.ToSplitShade
+@@ -57,6 +60,8 @@ import com.android.systemui.scene.ui.composable.transitions.shadeToAlwaysOnDispl
+ import com.android.systemui.scene.ui.composable.transitions.shadeToQuickSettingsTransition
+ import com.android.systemui.scene.ui.composable.transitions.sharedBouncerTransitions
+ import com.android.systemui.scene.ui.composable.transitions.toBouncerTransition
++import com.android.systemui.scene.ui.composable.transitions.swipeToNotificationsShadeTransition
++import com.android.systemui.scene.ui.composable.transitions.swipeToQuickSettingsShadeTransition
+ import com.android.systemui.scene.ui.composable.transitions.toNotificationsShadeTransition
+ import com.android.systemui.scene.ui.composable.transitions.toQuickActionsTransition
+ import com.android.systemui.scene.ui.composable.transitions.toQuickSettingsShadeTransition
+@@ -410,6 +415,43 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
+ 
+             to(Overlays.QuickActions) { toQuickActionsTransition() }
+ 
++            from(
++                Overlays.NotificationsShade,
++                to = Overlays.QuickSettingsShade,
++                key = SwitchShadePanelToStart,
++                cuj = Cuj.CUJ_NOTIFICATION_SHADE_QS_EXPAND_COLLAPSE,
++                cujTag = TAG_EXPAND,
++            ) {
++                swipeToQuickSettingsShadeTransition(towards = Edge.Start)
++            }
++            from(
++                Overlays.NotificationsShade,
++                to = Overlays.QuickSettingsShade,
++                key = SwitchShadePanelToEnd,
++                cuj = Cuj.CUJ_NOTIFICATION_SHADE_QS_EXPAND_COLLAPSE,
++                cujTag = TAG_EXPAND,
++            ) {
++                swipeToQuickSettingsShadeTransition(towards = Edge.End)
++            }
++            from(
++                Overlays.QuickSettingsShade,
++                to = Overlays.NotificationsShade,
++                key = SwitchShadePanelToStart,
++                cuj = Cuj.CUJ_NOTIFICATION_SHADE_EXPAND_COLLAPSE,
++                cujTag = TAG_EXPAND,
++            ) {
++                swipeToNotificationsShadeTransition(towards = Edge.Start)
++            }
++            from(
++                Overlays.QuickSettingsShade,
++                to = Overlays.NotificationsShade,
++                key = SwitchShadePanelToEnd,
++                cuj = Cuj.CUJ_NOTIFICATION_SHADE_EXPAND_COLLAPSE,
++                cujTag = TAG_EXPAND,
++            ) {
++                swipeToNotificationsShadeTransition(towards = Edge.End)
++            }
++
+             sharedBouncerTransitions(toBouncerTransitionViewModel = toBouncerTransitionViewModel)
+             from(Overlays.Bouncer, to = Scenes.Gone) { bouncerToGoneTransition() }
+             from(Scenes.Dream, to = Overlays.Bouncer) {
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/OverlayShade.kt b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/OverlayShade.kt
+index a9d81b73cbdb32b43fd67a8ce179231d4ccf509b..0395d6d4e875730b4375511ef11e2a31680fdd4b 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/OverlayShade.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/OverlayShade.kt
+@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.PaddingValues
+ import androidx.compose.foundation.layout.WindowInsets
++import androidx.compose.foundation.layout.fillMaxHeight
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.safeDrawing
+ import androidx.compose.foundation.layout.union
+@@ -56,14 +57,22 @@ import com.android.systemui.qs.ui.composable.TileRevealFlag
+ import com.android.systemui.penguin.LocalQsPanels
+ import com.android.systemui.qs.shared.style.LocalQsPanelStyle
+ import com.android.systemui.res.R
++import com.android.systemui.notifications.ui.composable.NotificationsShade
+ import com.android.systemui.scene.ui.composable.LocalSceneContainerPreloadedResources
+ import com.android.systemui.shade.ui.ShadeColors.shadePanel
+ import com.android.systemui.shade.ui.ShadeColors.shadePanelScrimBehind
+ import com.android.systemui.shade.ui.composable.OverlayShade.Colors
+ import com.android.systemui.shade.ui.composable.OverlayShade.Dimensions
+ import com.android.systemui.shade.ui.composable.OverlayShade.rememberShadeExpansionMotion
++import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberIslandInt
+ import kotlin.math.min
+ 
++/** Which panels of the split shade cover the whole screen on phones. None by default. */
++private const val FULL_PAGE_SETTING = "shade_full_page"
++private const val FULL_PAGE_BOTH = 1
++private const val FULL_PAGE_NOTIFICATIONS = 2
++private const val FULL_PAGE_QUICK_SETTINGS = 3
++
+ /** Renders a lightweight shade UI container, as an overlay. */
+ @Composable
+ fun ContentScope.OverlayShade(
+@@ -80,6 +89,16 @@ fun ContentScope.OverlayShade(
+     content: @Composable () -> Unit,
+ ) {
+     val isFullWidth = LocalSceneContainerPreloadedResources.current.isFullWidthShade
++    val fullPage = rememberIslandInt(FULL_PAGE_SETTING, 0).value
++    val isNotifications = panelElement == NotificationsShade.Elements.Panel
++    val isFullPage =
++        isFullWidth &&
++            when (fullPage) {
++                FULL_PAGE_BOTH -> true
++                FULL_PAGE_NOTIFICATIONS -> isNotifications
++                FULL_PAGE_QUICK_SETTINGS -> !isNotifications
++                else -> false
++            }
+     val panelSpec = rememberShadeExpansionMotion(isFullWidth)
+     val panelCornerRadiusPx = with(LocalDensity.current) { panelSpec.radius.toPx() }
+     val panelAlignment =
+@@ -114,6 +133,7 @@ fun ContentScope.OverlayShade(
+                             )
+                         }
+                         .width(Dimensions.PanelWidth)
++                        .thenIf(isFullPage) { Modifier.fillMaxHeight() }
+                         // TODO(440566878): Investigate if this can be optimized by replacing with
+                         // onLayoutRectChanged.
+                         .onPlaced { coordinates ->
+@@ -188,6 +208,20 @@ private fun ContentScope.Panel(
+     }
+ }
+ 
++/** Tablets switch between their side-by-side COS panels by fading instead of sliding. */
++@Composable
++fun isTabletPanelSwitch(): Boolean =
++    !LocalSceneContainerPreloadedResources.current.isFullWidthShade &&
++        LocalConfiguration.current.smallestScreenWidthDp >= 600
++
++@Composable
++fun isLandscapeSplitShade(): Boolean {
++    val configuration = LocalConfiguration.current
++    return !LocalSceneContainerPreloadedResources.current.isFullWidthShade &&
++        configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
++        configuration.smallestScreenWidthDp < 600
++}
++
+ @Composable
+ @ReadOnlyComposable
+ @SuppressLint("ConfigurationScreenWidthHeight")
+diff --git a/packages/SystemUI/src/com/android/systemui/notifications/ui/viewmodel/NotificationsShadeOverlayActionsViewModel.kt b/packages/SystemUI/src/com/android/systemui/notifications/ui/viewmodel/NotificationsShadeOverlayActionsViewModel.kt
+index b53879479ea303a480bb21d628633c553c5c07a1..58be8f52b5a6e1f63381aab67486f2eb6d82e539 100644
+--- a/packages/SystemUI/src/com/android/systemui/notifications/ui/viewmodel/NotificationsShadeOverlayActionsViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/notifications/ui/viewmodel/NotificationsShadeOverlayActionsViewModel.kt
+@@ -18,12 +18,15 @@ package com.android.systemui.notifications.ui.viewmodel
+ 
+ import com.android.compose.animation.scene.Back
+ import com.android.compose.animation.scene.Swipe
++import com.android.compose.animation.scene.TransitionKey
+ import com.android.compose.animation.scene.UserAction
+ import com.android.compose.animation.scene.UserActionResult
+ import com.android.compose.animation.scene.UserActionResult.HideOverlay
+ import com.android.compose.animation.scene.UserActionResult.ShowOverlay
+ import com.android.compose.animation.scene.UserActionResult.ShowOverlay.HideCurrentOverlays
+ import com.android.systemui.scene.shared.model.Overlays
++import com.android.systemui.scene.shared.model.TransitionKeys.SwitchShadePanelToEnd
++import com.android.systemui.scene.shared.model.TransitionKeys.SwitchShadePanelToStart
+ import com.android.systemui.scene.ui.viewmodel.SceneContainerArea.TopEdgeEndHalf
+ import com.android.systemui.scene.ui.viewmodel.UserActionsViewModel
+ import dagger.assisted.AssistedFactory
+@@ -43,10 +46,19 @@ class NotificationsShadeOverlayActionsViewModel @AssistedInject constructor() :
+                         Overlays.QuickSettingsShade,
+                         hideCurrentOverlays = HideCurrentOverlays.Some(Overlays.NotificationsShade),
+                     ),
++                Swipe.Start to switchToQuickSettings(SwitchShadePanelToStart),
++                Swipe.End to switchToQuickSettings(SwitchShadePanelToEnd),
+             )
+         )
+     }
+ 
++    private fun switchToQuickSettings(transitionKey: TransitionKey) =
++        ShowOverlay(
++            Overlays.QuickSettingsShade,
++            transitionKey = transitionKey,
++            hideCurrentOverlays = HideCurrentOverlays.Some(Overlays.NotificationsShade),
++        )
++
+     @AssistedFactory
+     interface Factory {
+         fun create(): NotificationsShadeOverlayActionsViewModel
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/ui/viewmodel/QuickSettingsContainerViewModel.kt b/packages/SystemUI/src/com/android/systemui/qs/ui/viewmodel/QuickSettingsContainerViewModel.kt
+index a79817e2c1d4b81a59065fb56e70bc31727cd970..a2d943763431a3bb3db1806a3c77f25e66b36d52 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/ui/viewmodel/QuickSettingsContainerViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/ui/viewmodel/QuickSettingsContainerViewModel.kt
+@@ -84,6 +84,16 @@ constructor(
+     val hasMediaCards: Boolean
+         get() = mediaInteractor.sessions.isNotEmpty()
+ 
++    /** Whether something plays now, for a panel that has no room for a player at rest. */
++    val isMediaPlaying: Boolean
++        get() = mediaInteractor.sessions.any { it.state == MediaSessionState.Playing }
++
++    /** With one player, a sideways swipe on it is left to the switch between the panels. */
++    val switchableMediaBehavior: MediaUiBehavior
++        get() =
++            if (mediaInteractor.sessions.size > 1) mediaUiBehavior
++            else mediaUiBehavior.copy(isCarouselScrollingEnabled = false)
++
+     /** Lets the panel take keyboard input, for renaming and searching in the styled editors. */
+     fun setTextInputActive(active: Boolean) = shadeWindowController.setShadeNeedsInput(active)
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/ui/viewmodel/QuickSettingsShadeOverlayActionsViewModel.kt b/packages/SystemUI/src/com/android/systemui/qs/ui/viewmodel/QuickSettingsShadeOverlayActionsViewModel.kt
+index 17ca687762ab00fc9bb5e7204fa7ca13a5707867..d33023ea7f40c9d774b385482e0c195456b9e9e0 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/ui/viewmodel/QuickSettingsShadeOverlayActionsViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/ui/viewmodel/QuickSettingsShadeOverlayActionsViewModel.kt
+@@ -18,6 +18,7 @@ package com.android.systemui.qs.ui.viewmodel
+ 
+ import com.android.compose.animation.scene.Back
+ import com.android.compose.animation.scene.Swipe
++import com.android.compose.animation.scene.TransitionKey
+ import com.android.compose.animation.scene.UserAction
+ import com.android.compose.animation.scene.UserActionResult
+ import com.android.compose.animation.scene.UserActionResult.HideOverlay
+@@ -25,6 +26,8 @@ import com.android.compose.animation.scene.UserActionResult.ShowOverlay
+ import com.android.compose.animation.scene.UserActionResult.ShowOverlay.HideCurrentOverlays
+ import com.android.systemui.qs.panels.ui.viewmodel.EditModeViewModel
+ import com.android.systemui.scene.shared.model.Overlays
++import com.android.systemui.scene.shared.model.TransitionKeys.SwitchShadePanelToEnd
++import com.android.systemui.scene.shared.model.TransitionKeys.SwitchShadePanelToStart
+ import com.android.systemui.scene.ui.viewmodel.SceneContainerArea.BottomEdge
+ import com.android.systemui.scene.ui.viewmodel.SceneContainerArea.TopEdgeStartHalf
+ import com.android.systemui.scene.ui.viewmodel.UserActionsViewModel
+@@ -49,6 +52,8 @@ constructor(private val editModeViewModel: EditModeViewModel) : UserActionsViewM
+                     } else {
+                         put(Back, hideQuickSettings)
+                         put(Swipe.Up, hideQuickSettings)
++                        put(Swipe.Start, switchToNotifications(SwitchShadePanelToStart))
++                        put(Swipe.End, switchToNotifications(SwitchShadePanelToEnd))
+                     }
+ 
+                     put(
+@@ -64,6 +69,13 @@ constructor(private val editModeViewModel: EditModeViewModel) : UserActionsViewM
+             .collect { actions -> setActions(actions) }
+     }
+ 
++    private fun switchToNotifications(transitionKey: TransitionKey) =
++        ShowOverlay(
++            Overlays.NotificationsShade,
++            transitionKey = transitionKey,
++            hideCurrentOverlays = HideCurrentOverlays.Some(Overlays.QuickSettingsShade),
++        )
++
+     @AssistedFactory
+     interface Factory {
+         fun create(): QuickSettingsShadeOverlayActionsViewModel
+diff --git a/packages/SystemUI/src/com/android/systemui/scene/shared/model/TransitionKeys.kt b/packages/SystemUI/src/com/android/systemui/scene/shared/model/TransitionKeys.kt
+index 637f4cfcf4412979d96d8db0599b5099ed102783..321b9418902db305658f52d38000cfc598f85ea7 100644
+--- a/packages/SystemUI/src/com/android/systemui/scene/shared/model/TransitionKeys.kt
++++ b/packages/SystemUI/src/com/android/systemui/scene/shared/model/TransitionKeys.kt
+@@ -41,4 +41,10 @@ object TransitionKeys {
+ 
+     /** A scene transition for swiping up to the gone scene. */
+     val SwipeUpToGone = TransitionKey("SwipeUpToGone")
++
++    /** Swiping sideways between the two dual shade panels, towards the start of the screen. */
++    val SwitchShadePanelToStart = TransitionKey("SwitchShadePanelToStart")
++
++    /** Swiping sideways between the two dual shade panels, towards the end of the screen. */
++    val SwitchShadePanelToEnd = TransitionKey("SwitchShadePanelToEnd")
+ }
+diff --git a/packages/SystemUI/src/com/android/systemui/scene/ui/composable/transitions/OverlayShadeSwitchTransition.kt b/packages/SystemUI/src/com/android/systemui/scene/ui/composable/transitions/OverlayShadeSwitchTransition.kt
+index 9c294ae50896847c6f2c50e3c61eed36c6fa2d3b..deb8c2bc86bce09be01ce1ed189951b3a772a5e3 100644
+--- a/packages/SystemUI/src/com/android/systemui/scene/ui/composable/transitions/OverlayShadeSwitchTransition.kt
++++ b/packages/SystemUI/src/com/android/systemui/scene/ui/composable/transitions/OverlayShadeSwitchTransition.kt
+@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
+ import com.android.compose.animation.scene.Edge
+ import com.android.compose.animation.scene.ElementKey
+ import com.android.compose.animation.scene.TransitionBuilder
++import com.android.systemui.notifications.ui.composable.Notifications
+ import com.android.systemui.notifications.ui.composable.NotificationsShade
+ import com.android.systemui.qs.ui.composable.QuickSettingsShade
+ 
+@@ -68,3 +69,22 @@ fun TransitionBuilder.notificationsToQuickSettingsShadeTransition() {
+     fade(NotificationsShade.Elements.Panel)
+     fade(QuickSettingsShade.Elements.Panel)
+ }
++
++/** Slides from the notifications to Quick Settings, following a sideways swipe [towards] an edge. */
++fun TransitionBuilder.swipeToQuickSettingsShadeTransition(towards: Edge) {
++    spec = controlCentreSpring()
++    translate(NotificationsShade.Elements.Panel, towards)
++    translate(QuickSettingsShade.Elements.Panel, towards.opposite())
++    // The notifications are a View that does not move with the panel, so they fade instead.
++    fractionRange(end = 0.4f) { fade(Notifications.Elements.StackPlaceholder) }
++}
++
++/** Slides from Quick Settings to the notifications, following a sideways swipe [towards] an edge. */
++fun TransitionBuilder.swipeToNotificationsShadeTransition(towards: Edge) {
++    spec = controlCentreSpring()
++    translate(QuickSettingsShade.Elements.Panel, towards)
++    translate(NotificationsShade.Elements.Panel, towards.opposite())
++    fractionRange(start = 0.6f) { fade(Notifications.Elements.StackPlaceholder) }
++}
++
++private fun Edge.opposite(): Edge = if (this == Edge.Start) Edge.End else Edge.Start

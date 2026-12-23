@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Swipe between the split panels and let them fill the screen
+
+
+
+---
+
+diff --git a/res/values/pokedex_settings_strings.xml b/res/values/pokedex_settings_strings.xml
+index edd87301f15e25bb4ce21a58c0c2e3c30910f27a..bebfcb7a568ab08016eeda9ca6a4633e89df218b 100644
+--- a/res/values/pokedex_settings_strings.xml
++++ b/res/values/pokedex_settings_strings.xml
+@@ -8,6 +8,25 @@
+     <string name="pokedex_settings_summary">Dynamic Island, Quick Settings styles, Play Integrity</string>
+     <string name="pokedex_look_category_title">Look and feel</string>
+     <string name="pokedex_system_category_title">System</string>
++    <!-- The panels of the split shade, "separate" under Settings > Notifications. The values are
++         those of OverlayShade in SystemUI. -->
++    <string name="pokedex_shade_full_page_title">Full-page panels in the split shade</string>
++    <string name="pokedex_shade_full_page_off">Off, each as tall as it needs</string>
++    <string name="pokedex_shade_full_page_notifications">Notifications</string>
++    <string name="pokedex_shade_full_page_quick_settings">Quick Settings</string>
++    <string name="pokedex_shade_full_page_both">Notifications and Quick Settings</string>
++    <string-array name="pokedex_shade_full_page_entries" translatable="false">
++        <item>@string/pokedex_shade_full_page_off</item>
++        <item>@string/pokedex_shade_full_page_notifications</item>
++        <item>@string/pokedex_shade_full_page_quick_settings</item>
++        <item>@string/pokedex_shade_full_page_both</item>
++    </string-array>
++    <string-array name="pokedex_shade_full_page_values" translatable="false">
++        <item>0</item>
++        <item>2</item>
++        <item>3</item>
++        <item>1</item>
++    </string-array>
+     <string name="pokedex_dialog_blur_title">Blur dialogs and toasts</string>
+     <string name="pokedex_dialog_blur_summary">Frosted glass behind pop-ups and toasts in every app</string>
+     <string name="pokedex_lollipop_category_title">Lollipop and Marshmallow</string>
+diff --git a/res/xml/pokedex_settings.xml b/res/xml/pokedex_settings.xml
+index 557e9e492549b43ccc3a9c48dd192a0911eaa84b..ab73d9184ed5c0f2fc9e2cb4d10c6fa2aaf6a1f0 100644
+--- a/res/xml/pokedex_settings.xml
++++ b/res/xml/pokedex_settings.xml
+@@ -24,6 +24,14 @@
+             android:summary="@string/liquid_glass_summary"
+             android:fragment="com.android.settings.display.glass.LiquidGlassSettings" />
+ 
++
++        <com.android.settings.display.island.SystemSettingListPreference
++            android:key="shade_full_page"
++            android:title="@string/pokedex_shade_full_page_title"
++            android:summary="%s"
++            android:entries="@array/pokedex_shade_full_page_entries"
++            android:entryValues="@array/pokedex_shade_full_page_values"
++            android:defaultValue="0" />
+         <com.android.settings.display.island.SystemSettingSwitchPreference
+             android:key="dialog_blur_enabled"
+             android:title="@string/pokedex_dialog_blur_title"
