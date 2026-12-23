@@ -1,0 +1,333 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add the Lollipop look
+
+Android 5 Quick Settings, navigation buttons, cards and the Marshmallow Land game.
+
+Co-authored-by: Dan Sandler <dsandler@android.com>
+Source: https://github.com/aosp-mirror/platform_frameworks_base/commit/8df3cfe6b8e6a871bcc69efdd19a632229b50384 (M Land)
+---
+
+diff --git a/res/values/liquid_glass_arrays.xml b/res/values/liquid_glass_arrays.xml
+index 668dfd608f938a4d5700ae0efb87e282290e1642..422685c7cb923b0b5009d90ebb97a18c92235440 100644
+--- a/res/values/liquid_glass_arrays.xml
++++ b/res/values/liquid_glass_arrays.xml
+@@ -14,6 +14,8 @@
+         <item>@string/qs_panel_style_oneui</item>
+         <item>@string/qs_panel_style_lunaris</item>
+         <item>@string/qs_panel_style_chrome</item>
++        <item>@string/qs_panel_style_flow</item>
++        <item>@string/qs_panel_style_lollipop</item>
+     </string-array>
+ 
+     <string-array name="qs_panel_style_values" translatable="false">
+diff --git a/res/values/liquid_glass_strings.xml b/res/values/liquid_glass_strings.xml
+index 45d9368f130e4f92276bf561370c5a16acb8aa3f..4aa54e20c289a338ed231b500f44026c2b426ed1 100644
+--- a/res/values/liquid_glass_strings.xml
++++ b/res/values/liquid_glass_strings.xml
+@@ -22,6 +22,11 @@
+     <string name="qs_panel_style_lunaris">Lunaris</string>
+     <string name="qs_panel_style_chrome">Chrome</string>
+     <string name="qs_panel_style_flow">Flow</string>
++    <string name="qs_panel_style_lollipop">Lollipop (Android 5 and 6)</string>
++    <string name="qs_lollipop_wallpaper_title">Wallpaper colors</string>
++    <string name="qs_lollipop_wallpaper_summary">Colors the panel from your wallpaper, instead of the old blue grey</string>
++    <string name="qs_lollipop_quick_tiles_title">Tiles above notifications</string>
++    <string name="qs_lollipop_quick_tiles_summary">The first five icons, for the combined shade. Lollipop had none</string>
+     <string name="qs_style_flow_preview">Tiles that are on are cards with their state. The others are chips.</string>
+     <string name="qs_chrome_finish_title">Tile finish</string>
+     <string name="qs_chrome_finish_glass">Glass</string>
+diff --git a/res/values/pokedex_settings_strings.xml b/res/values/pokedex_settings_strings.xml
+index edc4831ea9fd177bfdf9a9d74f87f438a5bc707f..edd87301f15e25bb4ce21a58c0c2e3c30910f27a 100644
+--- a/res/values/pokedex_settings_strings.xml
++++ b/res/values/pokedex_settings_strings.xml
+@@ -10,4 +10,44 @@
+     <string name="pokedex_system_category_title">System</string>
+     <string name="pokedex_dialog_blur_title">Blur dialogs and toasts</string>
+     <string name="pokedex_dialog_blur_summary">Frosted glass behind pop-ups and toasts in every app</string>
++    <string name="pokedex_lollipop_category_title">Lollipop and Marshmallow</string>
++    <string name="pokedex_lollipop_look_title">Back to Lollipop</string>
++    <string name="pokedex_lollipop_look_summary">The old Quick Settings, lock screen clock, navigation buttons and cards, all at once. Off brings back your own</string>
++    <string name="pokedex_lollipop_qs_title">Lollipop Quick Settings</string>
++    <string name="pokedex_lollipop_qs_summary">Choose Lollipop under Quick Settings layout. The matching lock screen clock is in the list above</string>
++    <string name="pokedex_lollipop_nav_title">Triangle, circle, square</string>
++    <string name="pokedex_lollipop_nav_summary">Lollipop\u2019s outlined navigation buttons, for 3-button navigation</string>
++    <string name="pokedex_lollipop_cards_title">Paper cards</string>
++    <string name="pokedex_lollipop_cards_summary">Gives notifications the nearly square corners of the first Material Design</string>
++    <string name="pokedex_mland_title">Marshmallow Land</string>
++    <string name="pokedex_mland_summary">The hidden game of Android 6, for up to six players</string>
++    <string name="pokedex_lock_clock_lollipop">Lollipop</string>
++    <string-array name="pokedex_lock_clock_entries" translatable="false">
++        <item>@string/pokedex_lock_clock_google</item>
++        <item>@string/pokedex_lock_clock_google_condensed</item>
++        <item>@string/pokedex_lock_clock_google_light</item>
++        <item>@string/pokedex_lock_clock_google_sharp</item>
++        <item>@string/pokedex_lock_clock_google_condensed_sharp</item>
++        <item>@string/pokedex_lock_clock_classic</item>
++        <item>@string/pokedex_lock_clock_glass</item>
++        <item>@string/pokedex_lock_clock_chrome</item>
++        <item>@string/pokedex_lock_clock_two_tone</item>
++        <item>@string/pokedex_lock_clock_dots</item>
++        <item>@string/pokedex_lock_clock_minimal</item>
++        <item>@string/pokedex_lock_clock_lollipop</item>
++    </string-array>
++    <string-array name="pokedex_lock_clock_values" translatable="false">
++        <item>DEFAULT</item>
++        <item>DEFAULT;wght=800,wdth=30,ROND=100,slnt=0</item>
++        <item>DEFAULT;wght=200,wdth=120,ROND=100,slnt=0</item>
++        <item>DEFAULT;wght=500,wdth=100,ROND=0,slnt=0</item>
++        <item>DEFAULT;wght=800,wdth=30,ROND=0,slnt=0</item>
++        <item>PENGUIN_CLASSIC</item>
++        <item>PENGUIN_GLASS</item>
++        <item>PENGUIN_CHROME</item>
++        <item>PENGUIN_TWO_TONE</item>
++        <item>PENGUIN_DOTS</item>
++        <item>PENGUIN_MINIMAL</item>
++        <item>PENGUIN_LOLLIPOP</item>
++    </string-array>
+ </resources>
+diff --git a/res/xml/pokedex_settings.xml b/res/xml/pokedex_settings.xml
+index cac27c9ab779cd56d85335b62afa87b77502ab5e..557e9e492549b43ccc3a9c48dd192a0911eaa84b 100644
+--- a/res/xml/pokedex_settings.xml
++++ b/res/xml/pokedex_settings.xml
+@@ -29,6 +29,45 @@
+             android:title="@string/pokedex_dialog_blur_title"
+             android:summary="@string/pokedex_dialog_blur_summary"
+             android:defaultValue="true" />
++
++    <PreferenceCategory
++        android:key="pokedex_lollipop_category"
++        android:title="@string/pokedex_lollipop_category_title">
++
++        <SwitchPreferenceCompat
++            android:key="lollipop_look"
++            android:title="@string/pokedex_lollipop_look_title"
++            android:summary="@string/pokedex_lollipop_look_summary"
++            settings:controller="com.android.settings.pokedex.LollipopLookPreferenceController" />
++
++        <Preference
++            android:key="lollipop_quick_settings"
++            android:title="@string/pokedex_lollipop_qs_title"
++            android:summary="@string/pokedex_lollipop_qs_summary"
++            android:fragment="com.android.settings.display.glass.LiquidGlassSettings" />
++
++        <SwitchPreferenceCompat
++            android:key="lollipop_nav_buttons"
++            android:title="@string/pokedex_lollipop_nav_title"
++            android:summary="@string/pokedex_lollipop_nav_summary"
++            settings:controller="com.android.settings.pokedex.LollipopNavButtonsPreferenceController" />
++
++        <SwitchPreferenceCompat
++            android:key="lollipop_cards"
++            android:title="@string/pokedex_lollipop_cards_title"
++            android:summary="@string/pokedex_lollipop_cards_summary"
++            settings:controller="com.android.settings.pokedex.LollipopCardsPreferenceController" />
++
++        <Preference
++            android:key="marshmallow_land"
++            android:title="@string/pokedex_mland_title"
++            android:summary="@string/pokedex_mland_summary">
++            <intent
++                android:action="android.intent.action.MAIN"
++                android:targetPackage="com.android.egg"
++                android:targetClass="com.android.egg.mland.MLandActivity" />
++        </Preference>
++    </PreferenceCategory>
+     </PreferenceCategory>
+ 
+     <PreferenceCategory
+diff --git a/src/com/android/settings/display/glass/LiquidGlassSettings.java b/src/com/android/settings/display/glass/LiquidGlassSettings.java
+index ccb2ac3c385a41bc0c4280863362e1bc429be7dc..b8c8420e2cf7711064d12031684efbf28855fd9b 100644
+--- a/src/com/android/settings/display/glass/LiquidGlassSettings.java
++++ b/src/com/android/settings/display/glass/LiquidGlassSettings.java
+@@ -146,6 +146,23 @@ public class LiquidGlassSettings extends DashboardFragment {
+                 addSliders("qs_flow_");
+                 addColour("qs_flow_", true);
+             }
++            case STYLE_LOLLIPOP -> {
++                addSwitch("qs_lollipop_wallpaper", R.string.qs_lollipop_wallpaper_title,
++                        R.string.qs_lollipop_wallpaper_summary, false);
++                addSwitch("qs_lollipop_quick_tiles", R.string.qs_lollipop_quick_tiles_title,
++                        R.string.qs_lollipop_quick_tiles_summary, false);
++                addGrid("qs_lollipop_", R.array.qs_style_columns, 3, 4);
++                addMedia("qs_lollipop_");
++                addColour("qs_lollipop_", false);
++            }
++            default -> { }
++        }
++        final Preference resize = new Preference(requireContext());
++        resize.setTitle(R.string.qs_style_resize_title);
++        resize.setSummary(R.string.qs_style_resize_summary);
++        resize.setSelectable(false);
++        add(resize);
++    }
+ 
+     private void addGrid(String prefix, int columnValues, int columns, int rows) {
+         addNumber(prefix + "columns", R.string.qs_chrome_columns_title, columnValues, columns);
+diff --git a/src/com/android/settings/pokedex/LollipopCardsPreferenceController.java b/src/com/android/settings/pokedex/LollipopCardsPreferenceController.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..363ceff201eb4de7319247fb07f6ba626a92498b
+--- /dev/null
++++ b/src/com/android/settings/pokedex/LollipopCardsPreferenceController.java
+@@ -0,0 +1,15 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.pokedex;
++
++import android.content.Context;
++
++/** Gives notifications nearly square corners. */
++public class LollipopCardsPreferenceController extends OverlayPreferenceController {
++    public LollipopCardsPreferenceController(Context context, String key) {
++        super(context, key, "android.overlay.lollipop.cards");
++    }
++}
+diff --git a/src/com/android/settings/pokedex/LollipopLookPreferenceController.java b/src/com/android/settings/pokedex/LollipopLookPreferenceController.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..178e67473f5d9d41cb756d1484c91805c54ca005
+--- /dev/null
++++ b/src/com/android/settings/pokedex/LollipopLookPreferenceController.java
+@@ -0,0 +1,118 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.pokedex;
++
++import android.content.ContentResolver;
++import android.content.Context;
++import android.content.om.OverlayInfo;
++import android.content.om.OverlayManager;
++import android.os.UserHandle;
++import android.provider.Settings;
++import android.util.Log;
++
++import androidx.preference.PreferenceScreen;
++import androidx.preference.TwoStatePreference;
++
++import com.android.settings.R;
++import com.android.settings.core.TogglePreferenceController;
++
++/**
++ * Turns every part of the Lollipop look on at once. Turning it off brings back the Quick Settings
++ * layout and the lock screen clock used before.
++ */
++public class LollipopLookPreferenceController extends TogglePreferenceController {
++    private static final String TAG = "LollipopLook";
++    private static final String KEY_CLOCK = "lock_clock_style";
++    private static final String QS_STYLE = "qs_panel_style";
++    // QsPanelStyle values in SystemUI.
++    private static final int QS_STOCK = 6;
++    private static final int QS_LOLLIPOP = 11;
++    private static final String CLOCK_LOLLIPOP = "PENGUIN_LOLLIPOP";
++    private static final String CLOCK_DEFAULT = "DEFAULT";
++    private static final String PREVIOUS_QS = "lollipop_look_previous_qs";
++    private static final String PREVIOUS_CLOCK = "lollipop_look_previous_clock";
++    /** Each overlay's package, and the key of its own switch on this page. */
++    private static final String[][] OVERLAYS = {
++        {"android.overlay.lollipop.navbuttons", "lollipop_nav_buttons"},
++        {"android.overlay.lollipop.cards", "lollipop_cards"},
++    };
++
++    private final OverlayManager mOverlayManager;
++    private PreferenceScreen mScreen;
++
++    public LollipopLookPreferenceController(Context context, String key) {
++        super(context, key);
++        mOverlayManager = context.getSystemService(OverlayManager.class);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    @Override
++    public void displayPreference(PreferenceScreen screen) {
++        super.displayPreference(screen);
++        mScreen = screen;
++    }
++
++    @Override
++    public boolean isChecked() {
++        if (Settings.Secure.getInt(resolver(), QS_STYLE, QS_STOCK) != QS_LOLLIPOP) return false;
++        for (String[] overlay : OVERLAYS) {
++            final OverlayInfo info =
++                    mOverlayManager.getOverlayInfo(overlay[0], UserHandle.of(mContext.getUserId()));
++            if (info != null && !info.isEnabled()) return false;
++        }
++        return true;
++    }
++
++    @Override
++    public boolean setChecked(boolean isChecked) {
++        final ContentResolver resolver = resolver();
++        final LockClockPreference clock =
++                mScreen == null ? null : mScreen.findPreference(KEY_CLOCK);
++        if (isChecked) {
++            final int style = Settings.Secure.getInt(resolver, QS_STYLE, QS_STOCK);
++            if (style != QS_LOLLIPOP) Settings.Secure.putInt(resolver, PREVIOUS_QS, style);
++            Settings.Secure.putInt(resolver, QS_STYLE, QS_LOLLIPOP);
++            if (clock != null && !CLOCK_LOLLIPOP.equals(clock.getValue())) {
++                Settings.Secure.putString(resolver, PREVIOUS_CLOCK, clock.getValue());
++                clock.setValue(CLOCK_LOLLIPOP);
++            }
++        } else {
++            Settings.Secure.putInt(resolver, QS_STYLE,
++                    Settings.Secure.getInt(resolver, PREVIOUS_QS, QS_STOCK));
++            // A clock picked since then stays.
++            if (clock != null && CLOCK_LOLLIPOP.equals(clock.getValue())) {
++                final String previous = Settings.Secure.getString(resolver, PREVIOUS_CLOCK);
++                clock.setValue(previous != null ? previous : CLOCK_DEFAULT);
++            }
++        }
++        for (String[] overlay : OVERLAYS) switchOverlay(overlay[0], overlay[1], isChecked);
++        return true;
++    }
++
++    private void switchOverlay(String overlay, String key, boolean enabled) {
++        try {
++            mOverlayManager.setEnabled(overlay, enabled, UserHandle.of(mContext.getUserId()));
++        } catch (RuntimeException e) {
++            Log.w(TAG, "Couldn't switch " + overlay, e);
++            return;
++        }
++        final TwoStatePreference toggle = mScreen == null ? null : mScreen.findPreference(key);
++        if (toggle != null) toggle.setChecked(enabled);
++    }
++
++    private ContentResolver resolver() {
++        return mContext.getContentResolver();
++    }
++
++    @Override
++    public int getSliceHighlightMenuRes() {
++        return R.string.menu_key_system;
++    }
++}
+diff --git a/src/com/android/settings/pokedex/LollipopNavButtonsPreferenceController.java b/src/com/android/settings/pokedex/LollipopNavButtonsPreferenceController.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..df6ef1fde27df0dcba9df97f785c2eae58cf663a
+--- /dev/null
++++ b/src/com/android/settings/pokedex/LollipopNavButtonsPreferenceController.java
+@@ -0,0 +1,15 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.pokedex;
++
++import android.content.Context;
++
++/** Draws the navigation buttons as Lollipop's triangle, circle and square. */
++public class LollipopNavButtonsPreferenceController extends OverlayPreferenceController {
++    public LollipopNavButtonsPreferenceController(Context context, String key) {
++        super(context, key, "android.overlay.lollipop.navbuttons");
++    }
++}

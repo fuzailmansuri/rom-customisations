@@ -1,0 +1,215 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add the Lollipop look
+
+Android 5 Quick Settings, navigation buttons, cards and the Marshmallow Land game.
+
+Co-authored-by: Dan Sandler <dsandler@android.com>
+Source: https://github.com/aosp-mirror/platform_frameworks_base/commit/8df3cfe6b8e6a871bcc69efdd19a632229b50384 (M Land)
+---
+
+diff --git a/config/common.mk b/config/common.mk
+index c3a9eedfd7f6bcef1874a3fd05b03670271f841f..e0bc1a41cee73ecaccc7a77a1dd385041f6e07b4 100644
+--- a/config/common.mk
++++ b/config/common.mk
+@@ -281,6 +281,8 @@ PRODUCT_PACKAGE_OVERLAYS += \
+ PRODUCT_PACKAGES += \
+     DocumentsUIOverlay \
+     LineageFrameworksOverlay \
++    LollipopCardsOverlay \
++    LollipopNavButtonsOverlay \
+     NetworkStackOverlay \
+     PermissionControllerOverlay
+ 
+diff --git a/overlay/rro_packages/LollipopCardsOverlay/Android.bp b/overlay/rro_packages/LollipopCardsOverlay/Android.bp
+new file mode 100644
+index 0000000000000000000000000000000000000000..05840e6baf1cdccd35945bb36eb0efe3f9cfe338
+--- /dev/null
++++ b/overlay/rro_packages/LollipopCardsOverlay/Android.bp
+@@ -0,0 +1,9 @@
++//
++// SPDX-FileCopyrightText: 2026 fruitzail
++// SPDX-License-Identifier: Apache-2.0
++//
++
++runtime_resource_overlay {
++    name: "LollipopCardsOverlay",
++    product_specific: true,
++}
+diff --git a/overlay/rro_packages/LollipopCardsOverlay/AndroidManifest.xml b/overlay/rro_packages/LollipopCardsOverlay/AndroidManifest.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b4de781dea143720d38d2e7eccc58a206fd5c03
+--- /dev/null
++++ b/overlay/rro_packages/LollipopCardsOverlay/AndroidManifest.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<manifest xmlns:android="http://schemas.android.com/apk/res/android"
++    package="android.overlay.lollipop.cards">
++
++    <!-- Off until it's turned on in Settings. -->
++    <overlay
++        android:isStatic="false"
++        android:priority="1"
++        android:targetPackage="com.android.systemui" />
++
++    <application
++        android:hasCode="false"
++        android:label="Paper cards" />
++</manifest>
+diff --git a/overlay/rro_packages/LollipopCardsOverlay/res/values/dimens.xml b/overlay/rro_packages/LollipopCardsOverlay/res/values/dimens.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..d8245968569141897df2e20c6feef40d28b0e2b5
+--- /dev/null
++++ b/overlay/rro_packages/LollipopCardsOverlay/res/values/dimens.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <!-- 2dp, the corner of every card in Android 5 and 6. -->
++    <dimen name="notification_corner_radius">2dp</dimen>
++    <dimen name="notification_corner_radius_small">2dp</dimen>
++</resources>
+diff --git a/overlay/rro_packages/LollipopNavButtonsOverlay/Android.bp b/overlay/rro_packages/LollipopNavButtonsOverlay/Android.bp
+new file mode 100644
+index 0000000000000000000000000000000000000000..1ce442ce34cad9d59de06b728455e603154d439f
+--- /dev/null
++++ b/overlay/rro_packages/LollipopNavButtonsOverlay/Android.bp
+@@ -0,0 +1,9 @@
++//
++// SPDX-FileCopyrightText: 2026 fruitzail
++// SPDX-License-Identifier: Apache-2.0
++//
++
++runtime_resource_overlay {
++    name: "LollipopNavButtonsOverlay",
++    product_specific: true,
++}
+diff --git a/overlay/rro_packages/LollipopNavButtonsOverlay/AndroidManifest.xml b/overlay/rro_packages/LollipopNavButtonsOverlay/AndroidManifest.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..f047638a2c8c51fdbae22befda0cc0f1edf9aa17
+--- /dev/null
++++ b/overlay/rro_packages/LollipopNavButtonsOverlay/AndroidManifest.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<manifest xmlns:android="http://schemas.android.com/apk/res/android"
++    package="android.overlay.lollipop.navbuttons">
++
++    <!-- Off until it's turned on in Settings. -->
++    <overlay
++        android:isStatic="false"
++        android:priority="1"
++        android:targetPackage="com.android.systemui" />
++
++    <application
++        android:hasCode="false"
++        android:label="Lollipop navigation buttons" />
++</manifest>
+diff --git a/overlay/rro_packages/LollipopNavButtonsOverlay/res/drawable/ic_sysbar_back.xml b/overlay/rro_packages/LollipopNavButtonsOverlay/res/drawable/ic_sysbar_back.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..84002d948af25a224ec6d80b014acd1ed6e8f35c
+--- /dev/null
++++ b/overlay/rro_packages/LollipopNavButtonsOverlay/res/drawable/ic_sysbar_back.xml
+@@ -0,0 +1,19 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<!-- KeyButtonDrawable tints these for light and dark bars. -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="20dp"
++    android:height="20dp"
++    android:autoMirrored="true"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++
++    <path
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="1.9"
++        android:strokeLineJoin="round"
++        android:pathData="M15.4,3.1L15.4,16.9L3.6,10z" />
++</vector>
+diff --git a/overlay/rro_packages/LollipopNavButtonsOverlay/res/drawable/ic_sysbar_home.xml b/overlay/rro_packages/LollipopNavButtonsOverlay/res/drawable/ic_sysbar_home.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..b7fe87f017036247c66d1d6935b8170922d949e2
+--- /dev/null
++++ b/overlay/rro_packages/LollipopNavButtonsOverlay/res/drawable/ic_sysbar_home.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<!-- KeyButtonDrawable tints these for light and dark bars. -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="20dp"
++    android:height="20dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++
++    <path
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="1.9"
++        android:strokeLineJoin="round"
++        android:pathData="M10,2.8a7.2,7.2 0,1 1,0 14.4a7.2,7.2 0,1 1,0 -14.4z" />
++</vector>
+diff --git a/overlay/rro_packages/LollipopNavButtonsOverlay/res/drawable/ic_sysbar_home_quick_step.xml b/overlay/rro_packages/LollipopNavButtonsOverlay/res/drawable/ic_sysbar_home_quick_step.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..b7fe87f017036247c66d1d6935b8170922d949e2
+--- /dev/null
++++ b/overlay/rro_packages/LollipopNavButtonsOverlay/res/drawable/ic_sysbar_home_quick_step.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<!-- KeyButtonDrawable tints these for light and dark bars. -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="20dp"
++    android:height="20dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++
++    <path
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="1.9"
++        android:strokeLineJoin="round"
++        android:pathData="M10,2.8a7.2,7.2 0,1 1,0 14.4a7.2,7.2 0,1 1,0 -14.4z" />
++</vector>
+diff --git a/overlay/rro_packages/LollipopNavButtonsOverlay/res/drawable/ic_sysbar_recent.xml b/overlay/rro_packages/LollipopNavButtonsOverlay/res/drawable/ic_sysbar_recent.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..c5b57065a8ec46dcf0b4eb9c5c92f6a5b49a5c42
+--- /dev/null
++++ b/overlay/rro_packages/LollipopNavButtonsOverlay/res/drawable/ic_sysbar_recent.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<!-- KeyButtonDrawable tints these for light and dark bars. -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="20dp"
++    android:height="20dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++
++    <path
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="1.9"
++        android:strokeLineJoin="round"
++        android:pathData="M3.6,3.6H16.4V16.4H3.6z" />
++</vector>

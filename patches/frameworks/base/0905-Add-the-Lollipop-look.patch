@@ -1,0 +1,3547 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add the Lollipop look
+
+Android 5 Quick Settings, navigation buttons, cards and the Marshmallow Land game.
+
+Co-authored-by: Dan Sandler <dsandler@android.com>
+Source: https://github.com/aosp-mirror/platform_frameworks_base/commit/8df3cfe6b8e6a871bcc69efdd19a632229b50384 (M Land)
+---
+
+diff --git a/packages/EasterEgg/AndroidManifest.xml b/packages/EasterEgg/AndroidManifest.xml
+index 34789819e3166ad32889aa98e0a613c63d5d7001..4c08230fab10ec943f5a2d4c7e2476b351809ef0 100644
+--- a/packages/EasterEgg/AndroidManifest.xml
++++ b/packages/EasterEgg/AndroidManifest.xml
+@@ -27,6 +27,9 @@
+     <!-- used to save cat images -->
+     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+ 
++    <!-- used by Marshmallow Land -->
++    <uses-permission android:name="android.permission.VIBRATE" />
++
+     <!-- controls -->
+     <uses-permission android:name="android.permission.BIND_CONTROLS" />
+ 
+@@ -96,6 +99,22 @@
+             </intent-filter>
+         </activity>
+ 
++        <!-- Android M easter egg, opened from the Pokedex page in Settings -->
++        <activity
++            android:name=".mland.MLandActivity"
++            android:excludeFromRecents="true"
++            android:exported="true"
++            android:hardwareAccelerated="true"
++            android:label="@string/m_egg_name"
++            android:launchMode="singleInstance"
++            android:process=":sweetsweetdesserts"
++            android:screenOrientation="locked"
++            android:theme="@style/MLandTheme">
++            <intent-filter>
++                <action android:name="android.intent.action.MAIN" />
++            </intent-filter>
++        </activity>
++
+         <!-- Android N easter egg bits -->
+         <activity
+             android:name=".neko.NekoLand"
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_android.xml b/packages/EasterEgg/res/drawable-nodpi/mland_android.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..750de057439d0c6cf613fa222ee5607905fe46db
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_android.xml
+@@ -0,0 +1,37 @@
++<!--
++Copyright (C) 2014 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="48dp"
++        android:height="48dp"
++        android:viewportWidth="48"
++        android:viewportHeight="48">
++    <path
++        android:name="torso"
++        android:pathData="M12,36c0,1.1 0.9,2 2,2l2,0l0,7c0,1.7 1.3,3 3,3c1.7,0 3,-1.3 3,-3l0,-7l4,0l0,7c0,1.7 1.3,3 3,3c1.7,0 3,-1.3 3,-3l0,-7l2,0c1.1,0 2,-0.9 2,-2L36,16L12,16L12,36z"
++        android:fillColor="#FFFFFF"/>
++    <path
++        android:name="leftArm"
++        android:pathData="M7,16c-1.7,0 -3,1.3 -3,3l0,14c0,1.7 1.3,3 3,3c1.7,0 3,-1.3 3,-3L10,19C10,17.3 8.7,16 7,16z"
++        android:fillColor="#FFFFFF"/>
++    <path
++        android:name="rightArm"
++        android:pathData="M41,16c-1.7,0 -3,1.3 -3,3l0,14c0,1.7 1.3,3 3,3c1.7,0 3,-1.3 3,-3L44,19C44,17.3 42.7,16 41,16z"
++        android:fillColor="#FFFFFF"/>
++    <path
++        android:name="illFormTheHead"
++        android:pathData="M31.1,4.3l2.6,-2.6c0.4,-0.4 0.4,-1 0,-1.4c-0.4,-0.4 -1,-0.4 -1.4,0l-3,3C27.7,2.5 25.9,2 24,2c-1.9,0 -3.7,0.5 -5.3,1.3l-3,-3c-0.4,-0.4 -1,-0.4 -1.4,0c-0.4,0.4 -0.4,1 0,1.4l2.6,2.6C13.9,6.5 12,10 12,14l24,0C36,10 34.1,6.5 31.1,4.3zM20.31,9c0,0.72 -0.59,1.31 -1.31,1.31c-0.72,0 -1.31,-0.59 -1.31,-1.31c0,-0.72 0.59,-1.31 1.31,-1.31C19.72,7.69 20.31,8.28 20.31,9zM30.31,9c0,0.72 -0.59,1.31 -1.31,1.31c-0.73,0 -1.31,-0.59 -1.31,-1.31c0,-0.72 0.59,-1.31 1.31,-1.31C29.72,7.69 30.31,8.28 30.31,9z"
++        android:fillColor="#FFFFFF"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_cactus1.xml b/packages/EasterEgg/res/drawable-nodpi/mland_cactus1.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..d0c4453b9b664de8aca3db6c55ed6ed99bb0d064
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_cactus1.xml
+@@ -0,0 +1,57 @@
++<!--
++Copyright (C) 2015 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="48dp"
++        android:height="48dp"
++        android:viewportWidth="48.0"
++        android:viewportHeight="48.0">
++    <path
++        android:pathData="M36.3,25.5c-0.4,-0.3,-1,-0.5,-1.5,-0.5c-0.1,0,-0.3,0,-0.4,0c-0.3,0,-0.5,0,-0.7,0.1c-0.6,0.1,-1.1,0.4,-1.5,0.8   c-0.8,0.6,-1.2,1.6,-1.2,2.7v3.5h-1.2V14c0,-1.4,-0.6,-2.7,-1.6,-3.6c-0.4,-0.4,-0.9,-0.8,-1.5,-1c-0.4,-0.1,-0.7,-0.2,-1.1,-0.3   C25.2,9,24.9,9,24.7,9s-0.5,0,-0.8,0.1c-0.4,0.1,-0.8,0.2,-1.1,0.3c-0.6,0.2,-1.1,0.6,-1.5,1c-1,0.9,-1.6,2.2,-1.6,3.6v10.3h-2.4v-4.5   c0,-1.2,-0.6,-2.2,-1.5,-2.8c-0.4,-0.3,-1,-0.5,-1.5,-0.6c-0.2,0,-0.3,-0.1,-0.5,-0.1c-0.2,0,-0.4,0,-0.6,0.1c-0.6,0.1,-1.1,0.3,-1.5,0.7   c-0.8,0.6,-1.4,1.6,-1.4,2.7v8c0,1.1,0.5,2.1,1.4,2.7c0.4,0.3,0.9,0.6,1.5,0.7c0.2,0,0.4,0.1,0.6,0.1h0.5h1.5h3.8V48   c0,1.4,0.6,2.7,1.6,3.6c0.4,0.4,0.9,0.8,1.5,1c0.4,0.1,0.7,0.2,1.1,0.3c0.2,0,0.5,0.1,0.8,0.1s0.5,0,0.8,-0.1   c0.4,-0.1,0.8,-0.2,1.1,-0.3c0.6,-0.2,1.1,-0.6,1.5,-1c1,-0.9,1.6,-2.2,1.6,-3.6v-9.1h1.2h1.2h1.5h0.7c0.1,0,0.3,0,0.4,0   c0.6,-0.1,1.1,-0.2,1.5,-0.5c0.9,-0.6,1.6,-1.7,1.6,-2.9v-7C37.9,27.2,37.3,26.1,36.3,25.5z"
++        android:fillColor="#0D904F"/>
++    <path
++        android:pathData="M22.8,9.4v43.3c0.4,0.1,0.7,0.2,1.1,0.3V9.1C23.5,9.1,23.1,9.2,22.8,9.4z"
++        android:fillColor="#097138"/>
++    <path
++        android:pathData="M29.7,31.9V14c0,-1.4,-0.6,-2.7,-1.6,-3.6v41.3c1,-0.9,1.6,-2.2,1.6,-3.6v-9.1h1.2v-7H29.7z"
++        android:fillColor="#055524"/>
++    <path
++        android:pathData="M30.9,28.4v3.5v7h1.2V25.8C31.4,26.4,30.9,27.4,30.9,28.4z"
++        android:fillColor="#097138"/>
++    <path
++        android:pathData="M36.3,25.5v12.8c0.9,-0.6,1.6,-1.7,1.6,-2.9v-7C37.9,27.2,37.3,26.1,36.3,25.5z"
++        android:fillColor="#055524"/>
++    <path
++        android:pathData="M34.4,24.9c-0.3,0,-0.5,0,-0.7,0.1v13.9h0.7c0.1,0,0.3,0,0.4,0V25C34.7,24.9,34.6,24.9,34.4,24.9z"
++        android:fillColor="#097138"/>
++    <path
++        android:pathData="M26.6,9.4c-0.4,-0.1,-0.7,-0.2,-1.1,-0.3v43.9c0.4,-0.1,0.8,-0.2,1.1,-0.3c0.6,-0.2,1.1,-0.6,1.5,-1V10.4    C27.7,9.9,27.1,9.6,26.6,9.4z"
++        android:fillColor="#097138"/>
++    <path
++        android:pathData="M32.2,25.8v13.2h1.5V25C33.1,25.1,32.6,25.4,32.2,25.8z"
++        android:fillColor="#055524"/>
++    <path
++        android:pathData="M34.8,25v13.9c0.6,-0.1,1.1,-0.2,1.5,-0.5V25.5C35.9,25.2,35.4,25,34.8,25z"
++        android:fillColor="#055524"/>
++    <path
++        android:pathData="M11.7,17v13.5c0.4,0.3,0.9,0.6,1.5,0.7V16.3C12.6,16.4,12.1,16.7,11.7,17z"
++        android:fillColor="#097138"/>
++    <path
++        android:pathData="M19.7,14v10.3h-2.4v-4.5c0,-1.2,-0.6,-2.2,-1.5,-2.8c-0.4,-0.3,-1,-0.5,-1.5,-0.6v15h1.5h3.8V48    c0,1.4,0.6,2.7,1.6,3.6V10.4C20.3,11.3,19.7,12.5,19.7,14z"
++        android:fillColor="#097138"/>
++    <path
++        android:pathData="M17.3,24.2h2.4v7.0h-2.4z"
++        android:fillColor="#055524"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_cactus2.xml b/packages/EasterEgg/res/drawable-nodpi/mland_cactus2.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..613ee83cc57c1d5cf2e5d45fa918bc299d9724bb
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_cactus2.xml
+@@ -0,0 +1,57 @@
++<!--
++Copyright (C) 2015 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="48dp"
++        android:height="48dp"
++        android:viewportWidth="48.0"
++        android:viewportHeight="48.0">
++    <path
++        android:pathData="M30.8,12.9l0.0,0.0l0.0,0.0z"
++        android:fillColor="#0D904F"/>
++    <path
++        android:pathData="M41.1,22.1L41.1,22.1c0,-1.7,-1.3,-3,-3,-3h-4.2v-3.2c0,-1.7,-1.3,-3,-3,-3c0,0,0,0,0,0c0,0,0,0,0,0    c-1.6,0,-3,1.4,-3,3v5l-2,2V6.7c0,-2.2,-1.8,-4,-4,-4s-4,1.8,-4,4v7.3v0L15.8,12v-1.4v-2c0,-1.7,-1.3,-3,-3,-3s-3,1.3,-3,3v4.6    c0,0.8,0.3,1.6,0.9,2.1l7.2,7.2v25.7c0,2.2,1.8,4,4,4s4,-1.8,4,-4V31.3l6.2,-6.2h6C39.7,25.1,41.1,23.7,41.1,22.1    C41.1,22.1,41.1,22.1,41.1,22.1L41.1,22.1z"
++        android:fillColor="#0D904F"/>
++    <path
++        android:pathData="M30.8,12.9"
++        android:fillColor="#0D904F"/>
++    <path
++        android:pathData="M38.1,19.1h-4.2l-3,3v-9.3c-1.6,0,-3,1.4,-3,3v5l-2,2V6.7c0,-2.2,-1.8,-4,-4,-4v24.1v25.4c2.2,0,4,-1.8,4,-4V31.3    l6.2,-6.2l3,-3h6C41.1,20.4,39.7,19.1,38.1,19.1z"
++        android:fillColor="#097138"/>
++    <path
++        android:pathData="M30.8,12.9l0.0,0.0l0.0,0.0z"
++        android:fillColor="#0D904F"/>
++    <path
++        android:pathData="M30.8,12.9C30.8,12.9,30.8,12.9,30.8,12.9C30.8,12.9,30.8,12.9,30.8,12.9l0,9.3l3,-3v-3.2    C33.8,14.2,32.5,12.9,30.8,12.9z"
++        android:fillColor="#055524"/>
++    <path
++        android:pathData="M41.1,22.1l0.0,0.0l0.0,0.0z"
++        android:fillColor="#0D904F"/>
++    <path
++        android:pathData="M41.1,22.1L41.1,22.1l-6,0l-3,3h6C39.7,25.1,41.1,23.7,41.1,22.1C41.1,22.1,41.1,22.1,41.1,22.1z"
++        android:fillColor="#055524"/>
++    <path
++        android:pathData="M17.8,14.1L17.8,14.1l-2.1,-2v-1.4v-2c0,-1.7,-1.3,-3,-3,-3v7.2l5.1,5.1L17.8,14.1L17.8,14.1z"
++        android:fillColor="#097138"/>
++    <path
++        android:pathData="M38.3,16.8l0.29999924,1.5l1.2000008,-1.0l-0.70000076,1.4000015l1.5,0.0l-1.3999977,0.5999985l1.0999985,1.0l-1.3999977,-0.5l0.19999695,1.5l-0.79999924,-1.2999992l-0.79999924,1.2999992l0.20000076,-1.5l-1.4000015,0.5l1.1000023,-1.0l-1.4000015,-0.5999985l1.5,0.0l-0.70000076,-1.4000015l1.2000008,1.0z"
++        android:fillColor="#AB47BC"/>
++    <path
++        android:pathData="M38.9,16.9l-0.10000229,1.5l1.4000015,-0.6000004l-1.1000023,1.1000004l1.5,0.39999962l-1.5,0.20000076l0.80000305,1.2999992l-1.300003,-0.8999996l-0.099998474,1.5l-0.5,-1.3999996l-1.0999985,1.0l0.5999985,-1.3999996l-1.5,0.10000038l1.4000015,-0.70000076l-1.2000008,-0.8999996l1.3999977,0.39999962l-0.29999924,-1.5l0.9000015,1.2000008z"
++        android:fillColor="#BA68C8"/>
++    <path
++        android:pathData="M38.3,19.0m-0.4,0.0a0.4,0.4,0,1,1,0.8,0.0a0.4,0.4,0,1,1,-0.8,0.0"
++        android:fillColor="#FFA726"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_cactus3.xml b/packages/EasterEgg/res/drawable-nodpi/mland_cactus3.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..d070e071408e4926e47d7c8368ac39b5fae6d765
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_cactus3.xml
+@@ -0,0 +1,51 @@
++<!--
++Copyright (C) 2015 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="48dp"
++        android:height="48dp"
++        android:viewportWidth="48.0"
++        android:viewportHeight="48.0">
++    <path
++        android:pathData="M35.9,15.9c-1.7,0,-3,1.3,-3,3v13.6h-1.1h-0.6v-3.9c0,-1.7,-1.3,-3,-3,-3h-0.3h-0.4v-0.8V22c0,-1.4,-1.1,-2.5,-2.5,-2.5   s-2.5,1.1,-2.5,2.5v3.6h-1.8v-6.4c0,-1.7,-1.3,-3,-3,-3s-3,1.3,-3,3v9.4c0,1.7,1.3,3,3,3h7.6V48c0,1.7,1.3,3,3,3c0.5,0,1,-0.1,1.4,-0.4   c0,0,0,0,0,0c0.4,0.3,0.9,0.4,1.5,0.4c1.7,0,3,-1.3,3,-3v-9.5h1.7c1.7,0,3,-1.3,3,-3V18.9C38.9,17.2,37.6,15.9,35.9,15.9z"
++        android:fillColor="#0D904F"/>
++    <path
++        android:pathData="M31.2,51c1.7,0,3,-1.3,3,-3v-9.5h1.7c1.7,0,3,-1.3,3,-3V18.9c0,-1.7,-1.3,-3,-3,-3v19.6h-7.3v15.1c1.1,0,1.1,0,1.1,0   C30.1,50.8,30.6,51,31.2,51z"
++        android:fillColor="#097138"/>
++    <path
++        android:pathData="M20.7,25.6v-6.4c0,-1.7,-1.3,-3,-3,-3v9.4H20.7z"
++        android:fillColor="#097138"/>
++    <path
++        android:pathData="M26.2,35.5h1.2v15.6h-1.2z"
++        android:fillColor="#097138"/>
++    <path
++        android:pathData="M34.1,22.2h0.8v14.2h-0.8z"
++        android:fillColor="#097138"/>
++    <path
++        android:pathData="M16.8,26.5l0.0,-7.0l-0.79999924,0.0l0.0,7.799999l0.79999924,0.0l5.700001,0.0l0.0,-0.79999924z"
++        android:fillColor="#097138"/>
++    <path
++        android:pathData="M29.9,38.5h1.3v11.7h-1.3z"
++        android:fillColor="#055524"/>
++    <path
++        android:pathData="M32.4,38.5h1.8v11.7h-1.8z"
++        android:fillColor="#055524"/>
++    <path
++        android:pathData="M27.5,25.7L27.5,25.7v-0.9v-0.8V22c0,-1.4,-1.1,-2.5,-2.5,-2.5v9.1h0h0C25.1,27.2,26.1,26,27.5,25.7z"
++        android:fillColor="#097138"/>
++    <path
++        android:pathData="M28.6,25.7v6.1v0.7h2.7v-3.8C31.2,27.2,30.1,25.9,28.6,25.7z"
++        android:fillColor="#097138"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_cloud.xml b/packages/EasterEgg/res/drawable-nodpi/mland_cloud.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..17e4ad2ad3853f08702b63c6694298a7f2ffa5f5
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_cloud.xml
+@@ -0,0 +1,24 @@
++<!--
++Copyright (C) 2014 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="48.0dp"
++        android:height="48.0dp"
++        android:viewportWidth="48.0"
++        android:viewportHeight="48.0">
++    <path
++        android:pathData="M38.700001,20.100000C37.299999,13.200000 31.299999,8.000000 24.000000,8.000000c-5.800000,0.000000 -10.800000,3.300000 -13.300000,8.100000C4.700000,16.700001 0.000000,21.799999 0.000000,28.000000c0.000000,6.600000 5.400000,12.000000 12.000000,12.000000l26.000000,0.000000c5.500000,0.000000 10.000000,-4.500000 10.000000,-10.000000C48.000000,24.700001 43.900002,20.400000 38.700001,20.100000z"
++        android:fillColor="#FFFFFF"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_cloud_off.xml b/packages/EasterEgg/res/drawable-nodpi/mland_cloud_off.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..b15ea5fc48a83444169407b1a661614b41b886b2
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_cloud_off.xml
+@@ -0,0 +1,24 @@
++<!--
++Copyright (C) 2014 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="24.0dp"
++        android:height="24.0dp"
++        android:viewportWidth="24.0"
++        android:viewportHeight="24.0">
++    <path
++        android:pathData="M19.400000,10.000000c-0.700000,-3.400000 -3.700000,-6.000000 -7.400000,-6.000000c-1.500000,0.000000 -2.900000,0.400000 -4.000000,1.200000l1.500000,1.500000C10.200000,6.200000 11.100000,6.000000 12.000000,6.000000c3.000000,0.000000 5.500000,2.500000 5.500000,5.500000L17.500000,12.000000L19.000000,12.000000c1.700000,0.000000 3.000000,1.300000 3.000000,3.000000c0.000000,1.100000 -0.600000,2.100000 -1.600000,2.600000l1.500000,1.500000c1.300000,-0.900000 2.100000,-2.400000 2.100000,-4.100000C24.000000,12.400000 21.900000,10.200000 19.400000,10.000000zM3.000000,5.300000L5.800000,8.000000C2.600000,8.200000 0.000000,10.800000 0.000000,14.000000c0.000000,3.300000 2.700000,6.000000 6.000000,6.000000l11.700000,0.000000l2.000000,2.000000l1.300000,-1.300000L4.300000,4.000000L3.000000,5.300000zM7.700000,10.000000l8.000000,8.000000L6.000000,18.000000c-2.200000,0.000000 -4.000000,-1.800000 -4.000000,-4.000000c0.000000,-2.200000 1.800000,-4.000000 4.000000,-4.000000L7.700000,10.000000z"
++        android:fillColor="#FFFFFF"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_minus.xml b/packages/EasterEgg/res/drawable-nodpi/mland_minus.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..a308e0797ff7135fe6a352b14a4cd4066223d25f
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_minus.xml
+@@ -0,0 +1,24 @@
++<!--
++Copyright (C) 2015 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="48.0dp"
++        android:height="48.0dp"
++        android:viewportWidth="48.0"
++        android:viewportHeight="48.0">
++    <path
++        android:pathData="M4.0,20.0l40.0,0.0l0.0,8.0l-40.0,0.0z"
++        android:fillColor="#FFFFFF"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_mm_antennae.xml b/packages/EasterEgg/res/drawable-nodpi/mland_mm_antennae.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..15cd450f6d93229e76a2f9db9933b6b4e9075360
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_mm_antennae.xml
+@@ -0,0 +1,27 @@
++<!--
++Copyright (C) 2015 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="24dp"
++        android:height="24dp"
++        android:viewportWidth="24.0"
++        android:viewportHeight="24.0">
++    <path
++        android:pathData="M15.6,5.3c0,0,-0.1,0,-0.1,0c-0.3,-0.1,-0.4,-0.3,-0.4,-0.6L16,1.4C16,1.1,16.3,0.9,16.6,1   c0.3,0.1,0.4,0.3,0.4,0.6l-0.8,3.3C16.1,5.1,15.9,5.3,15.6,5.3z"
++        android:fillColor="#FFFFFF"/>
++    <path
++        android:pathData="M8.4,5.3c-0.2,0,-0.4,-0.2,-0.5,-0.4L7.1,1.6C7,1.4,7.2,1.1,7.4,1C7.7,0.9,8,1.1,8,1.4l0.8,3.3   c0.1,0.3,-0.1,0.5,-0.4,0.6C8.5,5.3,8.4,5.3,8.4,5.3z"
++        android:fillColor="#FFFFFF"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_mm_antennae2.xml b/packages/EasterEgg/res/drawable-nodpi/mland_mm_antennae2.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..c7c06c557910a6dbc0b79596c1a1bb9430454ad2
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_mm_antennae2.xml
+@@ -0,0 +1,27 @@
++<!--
++Copyright (C) 2015 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="24dp"
++        android:height="24dp"
++        android:viewportWidth="24.0"
++        android:viewportHeight="24.0">
++    <path
++        android:pathData="M15.6,5.5C15.5,5.5,15.5,5.5,15.6,5.5c-0.3,-0.3,-0.3,-0.6,-0.1,-0.8l2.4,-2.5c0.2,-0.2,0.5,-0.2,0.7,0   c0.2,0.2,0.2,0.5,0,0.7l-2.4,2.5C16,5.6,15.8,5.7,15.6,5.5z"
++        android:fillColor="#FFFFFF"/>
++    <path
++        android:pathData="M8.4,5.6C8.2,5.7,8,5.6,7.8,5.5L5.5,3c-0.2,-0.2,-0.2,-0.5,0,-0.7c0.2,-0.2,0.5,-0.2,0.7,0l2.4,2.5   C8.7,5,8.7,5.3,8.4,5.6C8.5,5.5,8.5,5.5,8.4,5.6z"
++        android:fillColor="#FFFFFF"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_mm_eyes.xml b/packages/EasterEgg/res/drawable-nodpi/mland_mm_eyes.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..ec7eb5d29e1a736bc5a390f9e79c8648957c5d9f
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_mm_eyes.xml
+@@ -0,0 +1,27 @@
++<!--
++Copyright (C) 2015 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="24dp"
++        android:height="24dp"
++        android:viewportWidth="24.0"
++        android:viewportHeight="24.0">
++    <path
++        android:fillColor="#FF000000"
++        android:pathData="M7.4,12.0m-0.7,0.0a0.7,0.7,0,1,1,1.4,0.0a0.7,0.7,0,1,1,-1.4,0.0"/>
++    <path
++        android:fillColor="#FF000000"
++        android:pathData="M16.6,12.0m-0.7,0.0a0.7,0.7,0,1,1,1.4,0.0a0.7,0.7,0,1,1,-1.4,0.0"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_mm_eyes2.xml b/packages/EasterEgg/res/drawable-nodpi/mland_mm_eyes2.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..73ed4532cdf27e0f8ccbe43843e7f957cab484e3
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_mm_eyes2.xml
+@@ -0,0 +1,27 @@
++<!--
++Copyright (C) 2015 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="24dp"
++        android:height="24dp"
++        android:viewportWidth="24.0"
++        android:viewportHeight="24.0">
++    <path
++        android:fillColor="#FF000000"
++        android:pathData="M7.4,11.7c-0.6,0,-0.7,0.7,-0.7,0.3c0,-0.4,0.3,-0.7,0.7,-0.7C7.7,11.3,8,11.6,8,12C8,12.4,7.9,11.7,7.4,11.7z   "/>
++    <path
++        android:fillColor="#FF000000"
++        android:pathData="M16.6,11.7c-0.6,0,-0.7,0.7,-0.7,0.3c0,-0.4,0.3,-0.7,0.7,-0.7s0.7,0.3,0.7,0.7C17.3,12.4,17.2,11.7,16.6,11.7   z"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_mm_head.xml b/packages/EasterEgg/res/drawable-nodpi/mland_mm_head.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..c6a6465a513aea610b46b1f2e1fb9e4b70547bb1
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_mm_head.xml
+@@ -0,0 +1,30 @@
++<!--
++Copyright (C) 2015 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="24dp"
++        android:height="24dp"
++        android:viewportWidth="24.0"
++        android:viewportHeight="24.0">
++    <path
++        android:pathData="M18.6,5.4C18.1,5,16,4,12,4S5.9,5,5.4,5.4C5,5.9,4,8,4,12s1,6.1,1.4,6.6C5.9,19,8,20,12,20s6.1,-1,6.6,-1.4   C19,18.1,20,16,20,12S19,5.9,18.6,5.4z"
++        android:fillColor="#FFFFFF"/>
++    <path
++        android:pathData="M5.4,5.7
++                          a 6.6 1.7 0 1 1 13.2 0
++                          a 6.6 1.7 0 1 1 -13.2 0
++                          z" 
++        android:fillColor="#33000000" />
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_mm_mouth1.xml b/packages/EasterEgg/res/drawable-nodpi/mland_mm_mouth1.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..2ba6c5eb5a8f0613f9d9988f0b1eadd30cdfce66
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_mm_mouth1.xml
+@@ -0,0 +1,24 @@
++<!--
++Copyright (C) 2015 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="24dp"
++        android:height="24dp"
++        android:viewportWidth="24.0"
++        android:viewportHeight="24.0">
++    <path
++        android:fillColor="#FF000000"
++        android:pathData="M6.5,15.5c-0.6,0,-0.9,-0.1,-1.1,-0.2c0,0,0,-0.1,0,-0.2c0,0,0.1,0,0.2,0c0.2,0.2,1.1,0.2,2.5,0.1c1,-0.1,2.3,-0.1,4,-0.1    c1.6,0,2.9,0.1,4,0.1c1.4,0.1,2.3,0.1,2.5,-0.1c0,0,0.1,0,0.2,0c0,0,0,0.1,0,0.2c-0.3,0.3,-1.2,0.3,-2.7,0.2c-1,-0.1,-2.3,-0.1,-4,-0.1    c-1.6,0,-2.9,0.1,-4,0.1C7.4,15.5,6.9,15.5,6.5,15.5z"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_mm_mouth2.xml b/packages/EasterEgg/res/drawable-nodpi/mland_mm_mouth2.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..50bd98b3238dfc3a185ac582270e1212bb1cec59
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_mm_mouth2.xml
+@@ -0,0 +1,24 @@
++<!--
++Copyright (C) 2015 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="24dp"
++        android:height="24dp"
++        android:viewportWidth="24.0"
++        android:viewportHeight="24.0">
++    <path
++        android:fillColor="#FF000000"
++        android:pathData="M18.6,15.1c0,0,-0.1,0,-0.2,0c-0.3,0.3,-1.6,0.3,-3.1,0.3c-0.4,0,-0.9,0,-1.4,0c-0.6,0,-1.3,0,-2,0s-1.4,0,-2,0   c-0.5,0,-1,0,-1.4,0c-1.5,0,-2.8,0,-3.1,-0.3c0,0,-0.1,0,-0.2,0c0,0,0,0.1,0,0.1s0,0.1,0,0.1c0.6,0.6,3.1,1,6.6,1s6.1,-0.4,6.6,-1   C18.7,15.2,18.7,15.2,18.6,15.1C18.7,15.1,18.7,15.1,18.6,15.1z"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_mm_mouth3.xml b/packages/EasterEgg/res/drawable-nodpi/mland_mm_mouth3.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..93258eda4c90909d5085eed18e3a45e13b5e8430
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_mm_mouth3.xml
+@@ -0,0 +1,24 @@
++<!--
++Copyright (C) 2015 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="24dp"
++        android:height="24dp"
++        android:viewportWidth="24.0"
++        android:viewportHeight="24.0">
++    <path
++        android:fillColor="#FF000000"
++        android:pathData="M10.3,15.2c0.1,0.9,0.7,1.7,1.7,1.7s1.6,-0.8,1.7,-1.7"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_mm_mouth4.xml b/packages/EasterEgg/res/drawable-nodpi/mland_mm_mouth4.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..c629492ca642bc41a48b3bd5bd4cc157852e4a28
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_mm_mouth4.xml
+@@ -0,0 +1,24 @@
++<!--
++Copyright (C) 2015 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="24dp"
++        android:height="24dp"
++        android:viewportWidth="24.0"
++        android:viewportHeight="24.0">
++    <path
++        android:fillColor="#FF000000"
++        android:pathData="M12.0,16.0m-0.9,0.0a0.9,0.9,0,1,1,1.8,0.0a0.9,0.9,0,1,1,-1.8,0.0"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_moon.xml b/packages/EasterEgg/res/drawable-nodpi/mland_moon.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..4ee628679d1881c7d6b7eac6d5f16cdbd79f9b84
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_moon.xml
+@@ -0,0 +1,24 @@
++<!--
++Copyright (C) 2014 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="48.0dp"
++        android:height="48.0dp"
++        android:viewportWidth="48.0"
++        android:viewportHeight="48.0">
++    <path
++        android:pathData="M18.000000,4.000000c-2.100000,0.000000 -4.100000,0.300000 -6.000000,0.900000C20.100000,7.500000 26.000000,15.000000 26.000000,24.000000s-5.900000,16.500000 -14.000000,19.100000c1.900000,0.600000 3.900000,0.900000 6.000000,0.900000c11.000000,0.000000 20.000000,-9.000000 20.000000,-20.000000S29.000000,4.000000 18.000000,4.000000z"
++        android:fillColor="#FFF2F2FF"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_mountain1.xml b/packages/EasterEgg/res/drawable-nodpi/mland_mountain1.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..52e22d078ab56b905485f1ceeb16e1168b5f2ae1
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_mountain1.xml
+@@ -0,0 +1,33 @@
++<!--
++Copyright (C) 2015 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="48dp"
++        android:height="48dp"
++        android:viewportWidth="48.0"
++        android:viewportHeight="48.0">
++    <path
++        android:pathData="M0.0,48.0l24.0,-36.0l24.0,36.0z"
++        android:fillColor="#4DB6AC"/>
++    <path
++        android:pathData="M24.0,12.0l-9.9,36.0l33.9,0.0z"
++        android:fillColor="#00897B"/>
++    <path
++        android:pathData="M24.0,12.0l7.700001,11.5l-5.300001,-5.0l-0.8999996,0.8999996l-1.5,-1.2999992l-4.6000004,10.5z"
++        android:fillColor="#CCCCCC"/>
++    <path
++        android:pathData="M24.0,12.0l-8.1,12.200001l2.3000011,1.8999996l1.1999989,2.5z"
++        android:fillColor="#FFFFFF"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_mountain2.xml b/packages/EasterEgg/res/drawable-nodpi/mland_mountain2.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..ad23bddcc02db93e94cd5498c2afa4724bbcffa8
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_mountain2.xml
+@@ -0,0 +1,27 @@
++<!--
++Copyright (C) 2015 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="48dp"
++        android:height="48dp"
++        android:viewportWidth="48.0"
++        android:viewportHeight="48.0">
++    <path
++        android:pathData="M0.0,48.0l24.0,-36.0l24.0,36.0z"
++        android:fillColor="#4DB6AC"/>
++    <path
++        android:pathData="M24.0,12.0l-13.2,36.0l37.2,0.0z"
++        android:fillColor="#00897B"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_mountain3.xml b/packages/EasterEgg/res/drawable-nodpi/mland_mountain3.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..02942d7df4bd3fccfe234cbaad2250cebc03d46b
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_mountain3.xml
+@@ -0,0 +1,57 @@
++<!--
++Copyright (C) 2015 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="48dp"
++        android:height="48dp"
++        android:viewportWidth="48.0"
++        android:viewportHeight="48.0">
++    <path
++        android:pathData="M0.1,48.0l21.0,-31.5l20.999998,31.5z"
++        android:fillColor="#4DB6AC"/>
++    <path
++        android:pathData="M21.1,16.5l-7.5,31.5l28.499998,0.0z"
++        android:fillColor="#00897B"/>
++    <path
++        android:pathData="M13.2,28.4l7.9000006,-11.9l-1.0,4.0z"
++        android:fillColor="#FFFFFF"/>
++    <path
++        android:pathData="M20.1,20.5l4.5,1.3999996l-3.5,-5.3999996z"
++        android:fillColor="#CCCCCC"/>
++    <path
++        android:pathData="M2.1,55.8l25.5,-38.4l25.6,38.4z"
++        android:fillColor="#4DB6AC"/>
++    <path
++        android:pathData="M27.6,17.4l-9.0,38.4l34.6,0.0z"
++        android:fillColor="#00897B"/>
++    <path
++        android:pathData="M18.6,31.0l9.0,-13.6l-1.5,6.700001z"
++        android:fillColor="#FFFFFF"/>
++    <path
++        android:pathData="M26.1,24.1l2.1999989,-2.2000008l3.7000008,2.0l-4.3999996,-6.5z"
++        android:fillColor="#CCCCCC"/>
++    <path
++        android:pathData="M8.9,59.1l19.9,-29.899998l20.0,29.899998z"
++        android:fillColor="#4DB6AC"/>
++    <path
++        android:pathData="M28.8,29.2l-7.0,29.899998l27.0,0.0z"
++        android:fillColor="#00897B"/>
++    <path
++        android:pathData="M25.1,34.9l3.6999989,-5.700001l-2.0999985,9.0l0.0,-4.5z"
++        android:fillColor="#FFFFFF"/>
++    <path
++        android:pathData="M26.7,38.2l5.5,-3.9000015l-3.4000015,-5.0999985z"
++        android:fillColor="#CCCCCC"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_play.xml b/packages/EasterEgg/res/drawable-nodpi/mland_play.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..772023051636ec54fc3b3676ce8d7fc30cca840d
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_play.xml
+@@ -0,0 +1,24 @@
++<!--
++Copyright (C) 2015 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="48.0dp"
++        android:height="48.0dp"
++        android:viewportWidth="24.0"
++        android:viewportHeight="24.0">
++    <path
++        android:fillColor="#FF000000"
++        android:pathData="M8.0,5.0l0.0,14.0l11.0,-7.0z"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_plus.xml b/packages/EasterEgg/res/drawable-nodpi/mland_plus.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..2bdb0b7ea4e5aa73d681fe2ae673374710dc4863
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_plus.xml
+@@ -0,0 +1,27 @@
++<!--
++Copyright (C) 2015 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="48.0dp"
++        android:height="48.0dp"
++        android:viewportWidth="48.0"
++        android:viewportHeight="48.0">
++    <path
++        android:pathData="M4.0,20.0l40.0,0.0l0.0,8.0l-40.0,0.0z"
++        android:fillColor="#FFFFFF"/>
++    <path
++        android:pathData="M20.0,4.0l8.0,0.0l0.0,40.0l-8.0,0.0z"
++        android:fillColor="#FFFFFF"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_ripplebg.xml b/packages/EasterEgg/res/drawable-nodpi/mland_ripplebg.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..21c66eb2178d24e70dfffbafb57747d9c5597b05
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_ripplebg.xml
+@@ -0,0 +1,25 @@
++<!--
++Copyright (C) 2014 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:state_focused="true">
++        <ripple android:color="#DDDDDD">
++            <item><shape android:shape="oval"><solid android:color="#FFFFFF" /></shape></item>
++        </ripple>
++    </item>
++    <item>
++        <shape android:shape="oval"><solid android:color="#AAAAAA" /></shape>
++    </item>
++</selector>
+\ No newline at end of file
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_scorecard.xml b/packages/EasterEgg/res/drawable-nodpi/mland_scorecard.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..f22ec7b135343c20e3546d245ab9cc9e31a2f287
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_scorecard.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<shape
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    android:shape="rectangle"
++    >
++    <corners
++        android:radius="4dp" />
++    <solid
++        android:color="#ffffffff" />
++</shape>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_scorecard_gameover.xml b/packages/EasterEgg/res/drawable-nodpi/mland_scorecard_gameover.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..f663a661f3f1618e1db01f4dc20101d53eb48ebe
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_scorecard_gameover.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<shape
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    android:shape="rectangle"
++    >
++    <corners
++        android:radius="8dp" />
++    <solid
++        android:color="#ffff0000" />
++</shape>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_star.xml b/packages/EasterEgg/res/drawable-nodpi/mland_star.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..73ca04a583734e370d940de9b9f4cfc04bf4ca52
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_star.xml
+@@ -0,0 +1,24 @@
++<!--
++Copyright (C) 2014 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="48.0dp"
++        android:height="48.0dp"
++        android:viewportWidth="48.0"
++        android:viewportHeight="48.0">
++    <path
++        android:pathData="M30.250000,17.750000L24.000000,4.000000l-6.250000,13.750000L4.000000,24.000000l13.750000,6.250000L24.000000,44.000000l6.250000,-13.750000L44.000000,24.000000L30.250000,17.750000z"
++        android:fillColor="#FFFFFF"/>
++</vector>
+diff --git a/packages/EasterEgg/res/drawable-nodpi/mland_sun.xml b/packages/EasterEgg/res/drawable-nodpi/mland_sun.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..3e4a233c3281e19bdff6d7b3aeafad9827a644b8
+--- /dev/null
++++ b/packages/EasterEgg/res/drawable-nodpi/mland_sun.xml
+@@ -0,0 +1,29 @@
++<!--
++Copyright (C) 2014 The Android Open Source Project
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++         http://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="48.0dp"
++        android:height="48.0dp"
++        android:viewportWidth="48.0"
++        android:viewportHeight="48.0">
++    <group>
++        <path
++            android:pathData="M 24,8 A 16,16 0 1,0 24.0001,8 z"
++            android:fillColor="#FFFFFFCC" />
++        <path
++            android:pathData="M40.0,30.6l6.6,-6.6L40.0,17.4L40.0,8.0l-9.4,0.0L24.0,1.4L17.4,8.0L8.0,8.0l0.0,9.4L1.4,24.0L8.0,30.6L8.0,40.0l9.4,0.0l6.6,6.6l6.6,-6.6L40.0,40.0L40.0,30.6zM24.0,36.0c-6.6,0.0 -12.0,-5.4 -12.0,-12.0s5.4,-12.0 12.0,-12.0c6.6,0.0 12.0,5.4 12.0,12.0S30.6,36.0 24.0,36.0z"
++            android:fillColor="#FFFFFF40"/>
++    </group>
++</vector>
+diff --git a/packages/EasterEgg/res/layout/mland.xml b/packages/EasterEgg/res/layout/mland.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..990aea8b88a21fd8a29f27b6807331e16a9f693c
+--- /dev/null
++++ b/packages/EasterEgg/res/layout/mland.xml
+@@ -0,0 +1,104 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2015 The Android Open Source Project
++
++     Licensed under the Apache License, Version 2.0 (the "License");
++     you may not use this file except in compliance with the License.
++     You may obtain a copy of the License at
++
++          http://www.apache.org/licenses/LICENSE-2.0
++
++     Unless required by applicable law or agreed to in writing, software
++     distributed under the License is distributed on an "AS IS" BASIS,
++     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++     See the License for the specific language governing permissions and
++     limitations under the License.
++-->
++<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
++              android:orientation="vertical"
++              android:layout_width="match_parent"
++              android:layout_height="match_parent"
++        >
++    <com.android.egg.mland.MLand
++            android:id="@+id/world"
++            android:layout_width="match_parent"
++            android:layout_height="match_parent">
++    </com.android.egg.mland.MLand>
++    <FrameLayout
++            android:id="@+id/welcome"
++            android:layout_width="match_parent"
++            android:layout_height="match_parent"
++            android:visibility="gone"
++            android:background="#a0000000"
++            android:clickable="true"
++            >
++        <FrameLayout
++            android:id="@+id/play_button"
++            android:layout_width="72dp"
++            android:layout_height="72dp"
++            android:layout_gravity="center"
++            android:clickable="true"
++            android:background="@drawable/mland_ripplebg"
++            android:focusable="true"
++            android:onClick="startButtonPressed"
++            >
++            <ImageView
++                android:id="@+id/play_button_image"
++                android:layout_width="48dp"
++                android:layout_height="48dp"
++                android:scaleType="fitCenter"
++                android:layout_gravity="center"
++                android:tint="#000000"
++                android:src="@drawable/mland_play"
++                />
++            <TextView
++                android:id="@+id/play_button_text"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:layout_gravity="center"
++                android:alpha="0"
++                android:textSize="40dp"
++                android:textColor="#000000"
++                />
++        </FrameLayout>
++    </FrameLayout>
++    <LinearLayout
++        android:layout_width="wrap_content"
++        android:layout_height="wrap_content"
++        android:layout_gravity="top|center_horizontal"
++        android:orientation="horizontal"
++        android:gravity="center_vertical"
++        android:id="@+id/player_setup"
++        android:fitsSystemWindows="true"
++        >
++        <ImageButton
++            style="@android:style/Widget.Material.Button.Borderless"
++            android:id="@+id/player_minus_button"
++            android:layout_width="48dp"
++            android:layout_height="48dp"
++            android:padding="10dp"
++            android:scaleType="centerInside"
++            android:onClick="playerMinus"
++            android:src="@drawable/mland_minus"
++            />
++        <LinearLayout
++            android:id="@+id/scores"
++            android:layout_width="wrap_content"
++            android:layout_height="64dp"
++            android:padding="12dp"
++            android:orientation="horizontal"
++            android:clipToPadding="false"
++            >
++        </LinearLayout>
++        <ImageButton
++            style="@android:style/Widget.Material.Button.Borderless"
++            android:id="@+id/player_plus_button"
++            android:layout_width="48dp"
++            android:layout_height="48dp"
++            android:padding="10dp"
++            android:scaleType="centerInside"
++            android:onClick="playerPlus"
++            android:src="@drawable/mland_plus"
++            />
++    </LinearLayout>
++</FrameLayout>
+diff --git a/packages/EasterEgg/res/layout/mland_scorefield.xml b/packages/EasterEgg/res/layout/mland_scorefield.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..03fa8d3473dc676c7fc2fa333599a439b7839646
+--- /dev/null
++++ b/packages/EasterEgg/res/layout/mland_scorefield.xml
+@@ -0,0 +1,32 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2015 The Android Open Source Project
++
++     Licensed under the Apache License, Version 2.0 (the "License");
++     you may not use this file except in compliance with the License.
++     You may obtain a copy of the License at
++
++          http://www.apache.org/licenses/LICENSE-2.0
++
++     Unless required by applicable law or agreed to in writing, software
++     distributed under the License is distributed on an "AS IS" BASIS,
++     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++     See the License for the specific language governing permissions and
++     limitations under the License.
++-->
++<TextView
++        xmlns:android="http://schemas.android.com/apk/res/android"
++        android:id="@+id/score"
++        android:layout_width="wrap_content"
++        android:layout_height="match_parent"
++        android:textStyle="bold"
++        android:textSize="22sp"
++        android:gravity="center"
++        android:textColor="#FFAAAAAA"
++        android:paddingStart="12dp"
++        android:paddingEnd="12dp"
++        android:paddingTop="4dp"
++        android:paddingBottom="4dp"
++        android:background="@drawable/mland_scorecard"
++        android:elevation="@dimen/hud_z"
++        />
+diff --git a/packages/EasterEgg/res/values/mland_config.xml b/packages/EasterEgg/res/values/mland_config.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..0ca88aed42ea6dd6eabf561d803f784ef6f75fc4
+--- /dev/null
++++ b/packages/EasterEgg/res/values/mland_config.xml
+@@ -0,0 +1,43 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2015 The Android Open Source Project
++
++     Licensed under the Apache License, Version 2.0 (the "License");
++     you may not use this file except in compliance with the License.
++     You may obtain a copy of the License at
++
++          http://www.apache.org/licenses/LICENSE-2.0
++
++     Unless required by applicable law or agreed to in writing, software
++     distributed under the License is distributed on an "AS IS" BASIS,
++     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++     See the License for the specific language governing permissions and
++     limitations under the License.
++-->
++<resources>
++    <dimen name="obstacle_spacing">380dp</dimen>
++    <dimen name="translation_per_sec">100dp</dimen>
++    <dimen name="boost_dv">550dp</dimen>
++    <dimen name="player_hit_size">40dp</dimen>
++    <dimen name="player_size">40dp</dimen>
++    <dimen name="obstacle_width">130dp</dimen>
++    <dimen name="obstacle_stem_width">8dp</dimen>
++    <dimen name="obstacle_gap">140dp</dimen>
++    <dimen name="obstacle_height_min">48dp</dimen>
++    <dimen name="building_width_min">50dp</dimen>
++    <dimen name="building_width_max">250dp</dimen>
++    <dimen name="building_height_min">20dp</dimen>
++    <dimen name="cloud_size_min">10dp</dimen>
++    <dimen name="cloud_size_max">100dp</dimen>
++    <dimen name="sun_size">45dp</dimen>
++    <dimen name="moon_size">30dp</dimen>
++    <dimen name="star_size_min">3dp</dimen>
++    <dimen name="star_size_max">5dp</dimen>
++    <dimen name="G">30dp</dimen>
++    <dimen name="max_v">1000dp</dimen>
++    <dimen name="scenery_z">6dp</dimen>
++    <dimen name="obstacle_z">18dp</dimen>
++    <dimen name="player_z">18dp</dimen>
++    <dimen name="player_z_boost">20dp</dimen>
++    <dimen name="hud_z">10dp</dimen>
++</resources>
+diff --git a/packages/EasterEgg/res/values/strings.xml b/packages/EasterEgg/res/values/strings.xml
+index 79957df04720fa2609599156398403cc88f8cb5b..27b17794915d1fd64b1f5b6e2cec712c40aaf7fa 100644
+--- a/packages/EasterEgg/res/values/strings.xml
++++ b/packages/EasterEgg/res/values/strings.xml
+@@ -16,6 +16,9 @@ Copyright (C) 2018 The Android Open Source Project
+ <resources xmlns:android="http://schemas.android.com/apk/res/android">
+     <string name="app_name" translatable="false">Android Easter Egg</string>
+ 
++    <!-- name of the M easter egg, a side-scrolling game -->
++    <string name="m_egg_name" translatable="false">Marshmallow Land</string>
++
+     <!-- name of the Q easter egg, a nonogram-style icon puzzle -->
+     <string name="q_egg_name" translatable="false">Icon Quiz</string>
+ 
+diff --git a/packages/EasterEgg/res/values/styles.xml b/packages/EasterEgg/res/values/styles.xml
+index 4a2cb48f60e5afb870fbfed866aa3e1dfc0286b9..ca7fe9cbdd9b94c062ac8bcac1ae3d439bb2259f 100644
+--- a/packages/EasterEgg/res/values/styles.xml
++++ b/packages/EasterEgg/res/values/styles.xml
+@@ -20,6 +20,11 @@
+         <item name="android:windowLightNavigationBar">true</item>
+     </style>
+ 
++    <style name="MLandTheme" parent="@android:style/Theme.Material.NoActionBar">
++        <item name="android:windowFullscreen">true</item>
++        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
++    </style>
++
+     <style name="QuaresTheme" parent="@android:style/Theme.DeviceDefault.DayNight">
+         <item name="android:windowIsTranslucent">true</item>
+         <item name="android:windowBackground">@android:color/transparent</item>
+diff --git a/packages/EasterEgg/src/com/android/egg/mland/MLand.java b/packages/EasterEgg/src/com/android/egg/mland/MLand.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..a443edc4f97ccfe637109a0e036ab40de1f62dce
+--- /dev/null
++++ b/packages/EasterEgg/src/com/android/egg/mland/MLand.java
+@@ -0,0 +1,1433 @@
++/*
++ * Copyright (C) 2015 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.egg.mland;
++
++import android.animation.LayoutTransition;
++import android.animation.TimeAnimator;
++import android.content.Context;
++import android.content.res.Resources;
++import android.graphics.Canvas;
++import android.graphics.Color;
++import android.graphics.Matrix;
++import android.graphics.Outline;
++import android.graphics.Paint;
++import android.graphics.Path;
++import android.graphics.PorterDuff;
++import android.graphics.PorterDuffColorFilter;
++import android.graphics.Rect;
++import android.graphics.drawable.Drawable;
++import android.graphics.drawable.GradientDrawable;
++import android.media.AudioAttributes;
++import android.media.AudioManager;
++import android.os.Vibrator;
++import android.util.AttributeSet;
++import android.util.Log;
++import android.view.Gravity;
++import android.view.InputDevice;
++import android.view.KeyEvent;
++import android.view.LayoutInflater;
++import android.view.MotionEvent;
++import android.view.View;
++import android.view.ViewGroup;
++import android.view.ViewOutlineProvider;
++import android.widget.FrameLayout;
++import android.widget.ImageView;
++import android.widget.TextView;
++
++import com.android.egg.R;
++
++import java.util.ArrayList;
++
++// It's like LLand, but "M"ultiplayer.
++public class MLand extends FrameLayout {
++    public static final String TAG = "MLand";
++
++    public static final boolean DEBUG = Log.isLoggable(TAG, Log.DEBUG);
++    public static final boolean DEBUG_DRAW = false; // DEBUG
++
++    public static final boolean SHOW_TOUCHES = true;
++
++    public static void L(String s, Object ... objects) {
++        if (DEBUG) {
++            Log.d(TAG, objects.length == 0 ? s : String.format(s, objects));
++        }
++    }
++
++    public static final float PI_2 = (float) (Math.PI/2);
++
++    public static final boolean AUTOSTART = true;
++    public static final boolean HAVE_STARS = true;
++
++    public static final float DEBUG_SPEED_MULTIPLIER = 0.5f; // only if DEBUG
++    public static final boolean DEBUG_IDDQD = Log.isLoggable(TAG + ".iddqd", Log.DEBUG);
++
++    public static final int DEFAULT_PLAYERS = 1;
++    public static final int MIN_PLAYERS = 1;
++    public static final int MAX_PLAYERS = 6;
++
++    static final float CONTROLLER_VIBRATION_MULTIPLIER = 2f;
++
++    private static class Params {
++        public float TRANSLATION_PER_SEC;
++        public int OBSTACLE_SPACING, OBSTACLE_PERIOD;
++        public int BOOST_DV;
++        public int PLAYER_HIT_SIZE;
++        public int PLAYER_SIZE;
++        public int OBSTACLE_WIDTH, OBSTACLE_STEM_WIDTH;
++        public int OBSTACLE_GAP;
++        public int OBSTACLE_MIN;
++        public int BUILDING_WIDTH_MIN, BUILDING_WIDTH_MAX;
++        public int BUILDING_HEIGHT_MIN;
++        public int CLOUD_SIZE_MIN, CLOUD_SIZE_MAX;
++        public int STAR_SIZE_MIN, STAR_SIZE_MAX;
++        public int G;
++        public int MAX_V;
++            public float SCENERY_Z, OBSTACLE_Z, PLAYER_Z, PLAYER_Z_BOOST, HUD_Z;
++        public Params(Resources res) {
++            TRANSLATION_PER_SEC = res.getDimension(R.dimen.translation_per_sec);
++            OBSTACLE_SPACING = res.getDimensionPixelSize(R.dimen.obstacle_spacing);
++            OBSTACLE_PERIOD = (int) (OBSTACLE_SPACING / TRANSLATION_PER_SEC);
++            BOOST_DV = res.getDimensionPixelSize(R.dimen.boost_dv);
++            PLAYER_HIT_SIZE = res.getDimensionPixelSize(R.dimen.player_hit_size);
++            PLAYER_SIZE = res.getDimensionPixelSize(R.dimen.player_size);
++            OBSTACLE_WIDTH = res.getDimensionPixelSize(R.dimen.obstacle_width);
++            OBSTACLE_STEM_WIDTH = res.getDimensionPixelSize(R.dimen.obstacle_stem_width);
++            OBSTACLE_GAP = res.getDimensionPixelSize(R.dimen.obstacle_gap);
++            OBSTACLE_MIN = res.getDimensionPixelSize(R.dimen.obstacle_height_min);
++            BUILDING_HEIGHT_MIN = res.getDimensionPixelSize(R.dimen.building_height_min);
++            BUILDING_WIDTH_MIN = res.getDimensionPixelSize(R.dimen.building_width_min);
++            BUILDING_WIDTH_MAX = res.getDimensionPixelSize(R.dimen.building_width_max);
++            CLOUD_SIZE_MIN = res.getDimensionPixelSize(R.dimen.cloud_size_min);
++            CLOUD_SIZE_MAX = res.getDimensionPixelSize(R.dimen.cloud_size_max);
++            STAR_SIZE_MIN = res.getDimensionPixelSize(R.dimen.star_size_min);
++            STAR_SIZE_MAX = res.getDimensionPixelSize(R.dimen.star_size_max);
++
++            G = res.getDimensionPixelSize(R.dimen.G);
++            MAX_V = res.getDimensionPixelSize(R.dimen.max_v);
++
++            SCENERY_Z = res.getDimensionPixelSize(R.dimen.scenery_z);
++            OBSTACLE_Z = res.getDimensionPixelSize(R.dimen.obstacle_z);
++            PLAYER_Z = res.getDimensionPixelSize(R.dimen.player_z);
++            PLAYER_Z_BOOST = res.getDimensionPixelSize(R.dimen.player_z_boost);
++            HUD_Z = res.getDimensionPixelSize(R.dimen.hud_z);
++
++            // Sanity checking
++            if (OBSTACLE_MIN <= OBSTACLE_WIDTH / 2) {
++                L("error: obstacles might be too short, adjusting");
++                OBSTACLE_MIN = OBSTACLE_WIDTH / 2 + 1;
++            }
++        }
++    }
++
++    private TimeAnimator mAnim;
++    private Vibrator mVibrator;
++    private AudioManager mAudioManager;
++    private final AudioAttributes mAudioAttrs = new AudioAttributes.Builder()
++            .setUsage(AudioAttributes.USAGE_GAME).build();
++
++    private View mSplash;
++    private ViewGroup mScoreFields;
++
++    private ArrayList<Player> mPlayers = new ArrayList<Player>();
++    private ArrayList<Obstacle> mObstaclesInPlay = new ArrayList<Obstacle>();
++
++    private float t, dt;
++
++    private float mLastPipeTime; // in sec
++    private int mCurrentPipeId; // basically, equivalent to the current score
++    private int mWidth, mHeight;
++    private boolean mAnimating, mPlaying;
++    private boolean mFrozen; // after death, a short backoff
++    private int mCountdown = 0;
++    private boolean mFlipped;
++
++    private int mTaps;
++
++    private int mTimeOfDay;
++    private static final int DAY = 0, NIGHT = 1, TWILIGHT = 2, SUNSET = 3;
++    private static final int[][] SKIES = {
++            { 0xFFc0c0FF, 0xFFa0a0FF }, // DAY
++            { 0xFF000010, 0xFF000000 }, // NIGHT
++            { 0xFF000040, 0xFF000010 }, // TWILIGHT
++            { 0xFFa08020, 0xFF204080 }, // SUNSET
++    };
++
++    private int mScene;
++    private static final int SCENE_CITY = 0, SCENE_TX = 1, SCENE_ZRH = 2;
++    private static final int SCENE_COUNT = 3;
++
++    private static Params PARAMS;
++
++    private static float dp = 1f;
++
++    private Paint mTouchPaint, mPlayerTracePaint;
++
++    private ArrayList<Integer> mGameControllers = new ArrayList<>();
++
++    public MLand(Context context) {
++        this(context, null);
++    }
++
++    public MLand(Context context, AttributeSet attrs) {
++        this(context, attrs, 0);
++    }
++
++    public MLand(Context context, AttributeSet attrs, int defStyle) {
++        super(context, attrs, defStyle);
++
++        mVibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
++        mAudioManager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
++        setFocusable(true);
++        PARAMS = new Params(getResources());
++        mTimeOfDay = irand(0, SKIES.length - 1);
++        mScene = irand(0, SCENE_COUNT);
++
++        mTouchPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++        mTouchPaint.setColor(0x80FFFFFF);
++        mTouchPaint.setStyle(Paint.Style.FILL);
++
++        mPlayerTracePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++        mPlayerTracePaint.setColor(0x80FFFFFF);
++        mPlayerTracePaint.setStyle(Paint.Style.STROKE);
++        mPlayerTracePaint.setStrokeWidth(2 * dp);
++
++        // we assume everything will be laid out left|top
++        setLayoutDirection(LAYOUT_DIRECTION_LTR);
++
++        setupPlayers(DEFAULT_PLAYERS);
++    }
++
++    @Override
++    public void onAttachedToWindow() {
++        super.onAttachedToWindow();
++        dp = getResources().getDisplayMetrics().density;
++
++        reset();
++        if (AUTOSTART) {
++            start(false);
++        }
++    }
++
++    @Override
++    public boolean willNotDraw() {
++        return !DEBUG;
++    }
++
++    public int getGameWidth() { return mWidth; }
++    public int getGameHeight() { return mHeight; }
++    public float getGameTime() { return t; }
++    public float getLastTimeStep() { return dt; }
++
++    public void setScoreFieldHolder(ViewGroup vg) {
++        mScoreFields = vg;
++        if (vg != null) {
++            final LayoutTransition lt = new LayoutTransition();
++            lt.setDuration(250);
++            mScoreFields.setLayoutTransition(lt);
++        }
++        for (Player p : mPlayers) {
++            mScoreFields.addView(p.mScoreField,
++                    new MarginLayoutParams(
++                            MarginLayoutParams.WRAP_CONTENT,
++                            MarginLayoutParams.MATCH_PARENT));
++        }
++    }
++
++    public void setSplash(View v) {
++        mSplash = v;
++    }
++
++    public static boolean isGamePad(InputDevice dev) {
++        int sources = dev.getSources();
++
++        // Verify that the device has gamepad buttons, control sticks, or both.
++        return (((sources & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD)
++                || ((sources & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK));
++    }
++
++    public ArrayList getGameControllers() {
++        mGameControllers.clear();
++        int[] deviceIds = InputDevice.getDeviceIds();
++        for (int deviceId : deviceIds) {
++            InputDevice dev = InputDevice.getDevice(deviceId);
++            if (isGamePad(dev)) {
++                if (!mGameControllers.contains(deviceId)) {
++                    mGameControllers.add(deviceId);
++                }
++            }
++        }
++        return mGameControllers;
++    }
++
++    public int getControllerPlayer(int id) {
++        final int player = mGameControllers.indexOf(id);
++        if (player < 0 || player >= mPlayers.size()) return 0;
++        return player;
++    }
++
++    @Override
++    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
++        dp = getResources().getDisplayMetrics().density;
++
++        stop();
++
++        reset();
++        if (AUTOSTART) {
++            start(false);
++        }
++    }
++
++    final static float hsv[] = {0, 0, 0};
++
++    private static float luma(int bgcolor) {
++        return    0.2126f * (float) (bgcolor & 0xFF0000) / 0xFF0000
++                + 0.7152f * (float) (bgcolor & 0xFF00) / 0xFF00
++                + 0.0722f * (float) (bgcolor & 0xFF) / 0xFF;
++    }
++
++    public Player getPlayer(int i) {
++        return i < mPlayers.size() ? mPlayers.get(i) : null;
++    }
++
++    private int addPlayerInternal(Player p) {
++        mPlayers.add(p);
++        realignPlayers();
++        TextView scoreField = (TextView)
++            LayoutInflater.from(getContext()).inflate(R.layout.mland_scorefield, null);
++        if (mScoreFields != null) {
++            mScoreFields.addView(scoreField,
++                new MarginLayoutParams(
++                        MarginLayoutParams.WRAP_CONTENT,
++                        MarginLayoutParams.MATCH_PARENT));
++        }
++        p.setScoreField(scoreField);
++        return mPlayers.size()-1;
++    }
++
++    private void removePlayerInternal(Player p) {
++        if (mPlayers.remove(p)) {
++            removeView(p);
++            mScoreFields.removeView(p.mScoreField);
++            realignPlayers();
++        }
++    }
++
++    private void realignPlayers() {
++        final int N = mPlayers.size();
++        float x = (mWidth - (N-1) * PARAMS.PLAYER_SIZE) / 2;
++        for (int i=0; i<N; i++) {
++            final Player p = mPlayers.get(i);
++            p.setX(x);
++            x += PARAMS.PLAYER_SIZE;
++        }
++    }
++
++    private void clearPlayers() {
++        while (mPlayers.size() > 0) {
++            removePlayerInternal(mPlayers.get(0));
++        }
++    }
++
++    public void setupPlayers(int num) {
++        clearPlayers();
++        for (int i=0; i<num; i++) {
++            addPlayerInternal(Player.create(this));
++        }
++    }
++
++    public void addPlayer() {
++        if (getNumPlayers() == MAX_PLAYERS) return;
++        addPlayerInternal(Player.create(this));
++    }
++
++    public int getNumPlayers() {
++        return mPlayers.size();
++    }
++
++    public void removePlayer() {
++        if (getNumPlayers() == MIN_PLAYERS) return;
++        removePlayerInternal(mPlayers.get(mPlayers.size() - 1));
++    }
++
++    private void thump(int playerIndex, long ms) {
++        if (mAudioManager.getRingerMode() == AudioManager.RINGER_MODE_SILENT) {
++            // No interruptions. Not even game haptics.
++            return;
++        }
++        if (playerIndex < mGameControllers.size()) {
++            int controllerId = mGameControllers.get(playerIndex);
++            InputDevice dev = InputDevice.getDevice(controllerId);
++            if (dev != null && dev.getVibrator().hasVibrator()) {
++                dev.getVibrator().vibrate(
++                        (long) (ms * CONTROLLER_VIBRATION_MULTIPLIER),
++                        mAudioAttrs);
++                return;
++            }
++        }
++        mVibrator.vibrate(ms, mAudioAttrs);
++    }
++
++    public void reset() {
++        L("reset");
++        final Drawable sky = new GradientDrawable(
++                GradientDrawable.Orientation.BOTTOM_TOP,
++                SKIES[mTimeOfDay]
++        );
++        sky.setDither(true);
++        setBackground(sky);
++
++        mFlipped = frand() > 0.5f;
++        setScaleX(mFlipped ? -1 : 1);
++
++        int i = getChildCount();
++        while (i-->0) {
++            final View v = getChildAt(i);
++            if (v instanceof GameView) {
++                removeViewAt(i);
++            }
++        }
++
++        mObstaclesInPlay.clear();
++        mCurrentPipeId = 0;
++
++        mWidth = getWidth();
++        mHeight = getHeight();
++
++        boolean showingSun = (mTimeOfDay == DAY || mTimeOfDay == SUNSET) && frand() > 0.25;
++        if (showingSun) {
++            final Star sun = new Star(getContext());
++            sun.setBackgroundResource(R.drawable.mland_sun);
++            final int w = getResources().getDimensionPixelSize(R.dimen.sun_size);
++            sun.setTranslationX(frand(w, mWidth-w));
++            if (mTimeOfDay == DAY) {
++                sun.setTranslationY(frand(w, (mHeight * 0.66f)));
++                sun.getBackground().setTint(0);
++            } else {
++                sun.setTranslationY(frand(mHeight * 0.66f, mHeight - w));
++                sun.getBackground().setTintMode(PorterDuff.Mode.SRC_ATOP);
++                sun.getBackground().setTint(0xC0FF8000);
++
++            }
++            addView(sun, new LayoutParams(w, w));
++        }
++        if (!showingSun) {
++            final boolean dark = mTimeOfDay == NIGHT || mTimeOfDay == TWILIGHT;
++            final float ff = frand();
++            if ((dark && ff < 0.75f) || ff < 0.5f) {
++                final Star moon = new Star(getContext());
++                moon.setBackgroundResource(R.drawable.mland_moon);
++                moon.getBackground().setAlpha(dark ? 255 : 128);
++                moon.setScaleX(frand() > 0.5 ? -1 : 1);
++                moon.setRotation(moon.getScaleX() * frand(5, 30));
++                final int w = getResources().getDimensionPixelSize(R.dimen.sun_size);
++                moon.setTranslationX(frand(w, mWidth - w));
++                moon.setTranslationY(frand(w, mHeight - w));
++                addView(moon, new LayoutParams(w, w));
++            }
++        }
++
++        final int mh = mHeight / 6;
++        final boolean cloudless = frand() < 0.25;
++        final int N = 20;
++        for (i=0; i<N; i++) {
++            final float r1 = frand();
++            final Scenery s;
++            if (HAVE_STARS && r1 < 0.3 && mTimeOfDay != DAY) {
++                s = new Star(getContext());
++            } else if (r1 < 0.6 && !cloudless) {
++                s = new Cloud(getContext());
++            } else {
++                switch (mScene) {
++                    case SCENE_ZRH:
++                        s = new Mountain(getContext());
++                        break;
++                    case SCENE_TX:
++                        s = new Cactus(getContext());
++                        break;
++                    case SCENE_CITY:
++                    default:
++                        s = new Building(getContext());
++                        break;
++                }
++                s.z = (float) i / N;
++                // no more shadows for these things
++                //s.setTranslationZ(PARAMS.SCENERY_Z * (1+s.z));
++                s.v = 0.85f * s.z; // buildings move proportional to their distance
++                if (mScene == SCENE_CITY) {
++                    s.setBackgroundColor(Color.GRAY);
++                    s.h = irand(PARAMS.BUILDING_HEIGHT_MIN, mh);
++                }
++                final int c = (int)(255f*s.z);
++                final Drawable bg = s.getBackground();
++                if (bg != null) bg.setColorFilter(Color.rgb(c,c,c), PorterDuff.Mode.MULTIPLY);
++            }
++            final LayoutParams lp = new LayoutParams(s.w, s.h);
++            if (s instanceof Building) {
++                lp.gravity = Gravity.BOTTOM;
++            } else {
++                lp.gravity = Gravity.TOP;
++                final float r = frand();
++                if (s instanceof Star) {
++                    lp.topMargin = (int) (r * r * mHeight);
++                } else {
++                    lp.topMargin = (int) (1 - r*r * mHeight/2) + mHeight/2;
++                }
++            }
++
++
++            addView(s, lp);
++            s.setTranslationX(frand(-lp.width, mWidth + lp.width));
++        }
++
++        for (Player p : mPlayers) {
++            addView(p); // put it back!
++            p.reset();
++        }
++
++        realignPlayers();
++
++        if (mAnim != null) {
++            mAnim.cancel();
++        }
++        mAnim = new TimeAnimator();
++        mAnim.setTimeListener(new TimeAnimator.TimeListener() {
++            @Override
++            public void onTimeUpdate(TimeAnimator timeAnimator, long t, long dt) {
++                step(t, dt);
++            }
++        });
++    }
++
++    public void start(boolean startPlaying) {
++        L("start(startPlaying=%s)", startPlaying ? "true" : "false");
++        if (startPlaying && mCountdown <= 0) {
++            showSplash();
++
++            mSplash.findViewById(R.id.play_button).setEnabled(false);
++
++            final View playImage = mSplash.findViewById(R.id.play_button_image);
++            final TextView playText = (TextView) mSplash.findViewById(R.id.play_button_text);
++
++            playImage.animate().alpha(0f);
++            playText.animate().alpha(1f);
++
++            mCountdown = 3;
++            post(new Runnable() {
++                @Override
++                public void run() {
++                    if (mCountdown == 0) {
++                        startPlaying();
++                    } else {
++                        postDelayed(this, 500);
++                    }
++                    playText.setText(String.valueOf(mCountdown));
++                    mCountdown--;
++                }
++            });
++        }
++
++        for (Player p : mPlayers) {
++            p.setVisibility(View.INVISIBLE);
++        }
++
++        if (!mAnimating) {
++            mAnim.start();
++            mAnimating = true;
++        }
++    }
++
++    public void hideSplash() {
++        if (mSplash != null && mSplash.getVisibility() == View.VISIBLE) {
++            mSplash.setClickable(false);
++            mSplash.animate().alpha(0).translationZ(0).setDuration(300).withEndAction(
++                    new Runnable() {
++                        @Override
++                        public void run() {
++                            mSplash.setVisibility(View.GONE);
++                        }
++                    }
++            );
++        }
++    }
++
++    public void showSplash() {
++        if (mSplash != null && mSplash.getVisibility() != View.VISIBLE) {
++            mSplash.setClickable(true);
++            mSplash.setAlpha(0f);
++            mSplash.setVisibility(View.VISIBLE);
++            mSplash.animate().alpha(1f).setDuration(1000);
++            mSplash.findViewById(R.id.play_button_image).setAlpha(1f);
++            mSplash.findViewById(R.id.play_button_text).setAlpha(0f);
++            mSplash.findViewById(R.id.play_button).setEnabled(true);
++            mSplash.findViewById(R.id.play_button).requestFocus();
++        }
++    }
++
++    public void startPlaying() {
++        mPlaying = true;
++
++        t = 0;
++        // there's a sucker born every OBSTACLE_PERIOD
++        mLastPipeTime = getGameTime() - PARAMS.OBSTACLE_PERIOD;
++
++        hideSplash();
++
++        realignPlayers();
++        mTaps = 0;
++
++        final int N = mPlayers.size();
++        for (int i=0; i<N; i++) {
++            final Player p = mPlayers.get(i);
++            p.setVisibility(View.VISIBLE);
++            p.reset();
++            p.start();
++            p.boost(-1, -1); // start you off flying!
++            p.unboost(); // not forever, though
++        }
++    }
++
++    public void stop() {
++        if (mAnimating) {
++            mAnim.cancel();
++            mAnim = null;
++            mAnimating = false;
++            mPlaying = false;
++            mTimeOfDay = irand(0, SKIES.length - 1); // for next reset
++            mScene = irand(0, SCENE_COUNT);
++            mFrozen = true;
++            for (Player p : mPlayers) {
++                p.die();
++            }
++            postDelayed(new Runnable() {
++                    @Override
++                    public void run() {
++                        mFrozen = false;
++                    }
++                }, 250);
++        }
++    }
++
++    public static final float lerp(float x, float a, float b) {
++        return (b - a) * x + a;
++    }
++
++    public static final float rlerp(float v, float a, float b) {
++        return (v - a) / (b - a);
++    }
++
++    public static final float clamp(float f) {
++        return f < 0f ? 0f : f > 1f ? 1f : f;
++    }
++
++    public static final float frand() {
++        return (float) Math.random();
++    }
++
++    public static final float frand(float a, float b) {
++        return lerp(frand(), a, b);
++    }
++
++    public static final int irand(int a, int b) {
++        return Math.round(frand((float) a, (float) b));
++    }
++
++    public static int pick(int[] l) {
++        return l[irand(0, l.length-1)];
++    }
++
++    private void step(long t_ms, long dt_ms) {
++        t = t_ms / 1000f; // seconds
++        dt = dt_ms / 1000f;
++
++        if (DEBUG) {
++            t *= DEBUG_SPEED_MULTIPLIER;
++            dt *= DEBUG_SPEED_MULTIPLIER;
++        }
++
++        // 1. Move all objects and update bounds
++        final int N = getChildCount();
++        int i = 0;
++        for (; i<N; i++) {
++            final View v = getChildAt(i);
++            if (v instanceof GameView) {
++                ((GameView) v).step(t_ms, dt_ms, t, dt);
++            }
++        }
++
++        if (mPlaying) {
++            int livingPlayers = 0;
++            for (i = 0; i < mPlayers.size(); i++) {
++                final Player p = getPlayer(i);
++
++                if (p.mAlive) {
++                    // 2. Check for altitude
++                    if (p.below(mHeight)) {
++                        if (DEBUG_IDDQD) {
++                            poke(i);
++                            unpoke(i);
++                        } else {
++                            L("player %d hit the floor", i);
++                            thump(i, 80);
++                            p.die();
++                        }
++                    }
++
++                    // 3. Check for obstacles
++                    int maxPassedStem = 0;
++                    for (int j = mObstaclesInPlay.size(); j-- > 0; ) {
++                        final Obstacle ob = mObstaclesInPlay.get(j);
++                        if (ob.intersects(p) && !DEBUG_IDDQD) {
++                            L("player hit an obstacle");
++                            thump(i, 80);
++                            p.die();
++                        } else if (ob.cleared(p)) {
++                            if (ob instanceof Stem) {
++                                maxPassedStem = Math.max(maxPassedStem, ((Stem)ob).id);
++                            }
++                        }
++                    }
++
++                    if (maxPassedStem > p.mScore) {
++                        p.addScore(1);
++                    }
++                }
++
++                if (p.mAlive) livingPlayers++;
++            }
++
++            if (livingPlayers == 0) {
++                stop();
++                mTaps = 0;
++                final int playerCount = mPlayers.size();
++                for (int pi=0; pi<playerCount; pi++) {
++                    final Player p = mPlayers.get(pi);
++                }
++            }
++        }
++
++        // 4. Handle edge of screen
++        // Walk backwards to make sure removal is safe
++        while (i-->0) {
++            final View v = getChildAt(i);
++            if (v instanceof Obstacle) {
++                if (v.getTranslationX() + v.getWidth() < 0) {
++                    removeViewAt(i);
++                    mObstaclesInPlay.remove(v);
++                }
++            } else if (v instanceof Scenery) {
++                final Scenery s = (Scenery) v;
++                if (v.getTranslationX() + s.w < 0) {
++                    v.setTranslationX(getWidth());
++                }
++            }
++        }
++
++        // 3. Time for more obstacles!
++        if (mPlaying && (t - mLastPipeTime) > PARAMS.OBSTACLE_PERIOD) {
++            mLastPipeTime = t;
++            mCurrentPipeId ++;
++            final int obstacley =
++                    (int)(frand() * (mHeight - 2*PARAMS.OBSTACLE_MIN - PARAMS.OBSTACLE_GAP)) +
++                    PARAMS.OBSTACLE_MIN;
++
++            final int inset = (PARAMS.OBSTACLE_WIDTH - PARAMS.OBSTACLE_STEM_WIDTH) / 2;
++            final int yinset = PARAMS.OBSTACLE_WIDTH/2;
++
++            final int d1 = irand(0,250);
++            final Obstacle s1 = new Stem(getContext(), obstacley - yinset, false);
++            addView(s1, new LayoutParams(
++                    PARAMS.OBSTACLE_STEM_WIDTH,
++                    (int) s1.h,
++                    Gravity.TOP|Gravity.LEFT));
++            s1.setTranslationX(mWidth+inset);
++            s1.setTranslationY(-s1.h-yinset);
++            s1.setTranslationZ(PARAMS.OBSTACLE_Z*0.75f);
++            s1.animate()
++                    .translationY(0)
++                    .setStartDelay(d1)
++                    .setDuration(250);
++            mObstaclesInPlay.add(s1);
++
++            final Obstacle p1 = new Pop(getContext(), PARAMS.OBSTACLE_WIDTH);
++            addView(p1, new LayoutParams(
++                    PARAMS.OBSTACLE_WIDTH,
++                    PARAMS.OBSTACLE_WIDTH,
++                    Gravity.TOP|Gravity.LEFT));
++            p1.setTranslationX(mWidth);
++            p1.setTranslationY(-PARAMS.OBSTACLE_WIDTH);
++            p1.setTranslationZ(PARAMS.OBSTACLE_Z);
++            p1.setScaleX(0.25f);
++            p1.setScaleY(-0.25f);
++            p1.animate()
++                    .translationY(s1.h-inset)
++                    .scaleX(1f)
++                    .scaleY(-1f)
++                    .setStartDelay(d1)
++                    .setDuration(250);
++            mObstaclesInPlay.add(p1);
++
++            final int d2 = irand(0,250);
++            final Obstacle s2 = new Stem(getContext(),
++                    mHeight - obstacley - PARAMS.OBSTACLE_GAP - yinset,
++                    true);
++            addView(s2, new LayoutParams(
++                    PARAMS.OBSTACLE_STEM_WIDTH,
++                    (int) s2.h,
++                    Gravity.TOP|Gravity.LEFT));
++            s2.setTranslationX(mWidth+inset);
++            s2.setTranslationY(mHeight+yinset);
++            s2.setTranslationZ(PARAMS.OBSTACLE_Z*0.75f);
++            s2.animate()
++                    .translationY(mHeight-s2.h)
++                    .setStartDelay(d2)
++                    .setDuration(400);
++            mObstaclesInPlay.add(s2);
++
++            final Obstacle p2 = new Pop(getContext(), PARAMS.OBSTACLE_WIDTH);
++            addView(p2, new LayoutParams(
++                    PARAMS.OBSTACLE_WIDTH,
++                    PARAMS.OBSTACLE_WIDTH,
++                    Gravity.TOP|Gravity.LEFT));
++            p2.setTranslationX(mWidth);
++            p2.setTranslationY(mHeight);
++            p2.setTranslationZ(PARAMS.OBSTACLE_Z);
++            p2.setScaleX(0.25f);
++            p2.setScaleY(0.25f);
++            p2.animate()
++                    .translationY(mHeight-s2.h-yinset)
++                    .scaleX(1f)
++                    .scaleY(1f)
++                    .setStartDelay(d2)
++                    .setDuration(400);
++            mObstaclesInPlay.add(p2);
++        }
++
++        if (SHOW_TOUCHES || DEBUG_DRAW) invalidate();
++    }
++
++    @Override
++    public boolean onTouchEvent(MotionEvent ev) {
++        L("touch: %s", ev);
++        final int actionIndex = ev.getActionIndex();
++        final float x = ev.getX(actionIndex);
++        final float y = ev.getY(actionIndex);
++        int playerIndex = (int) (getNumPlayers() * (x / getWidth()));
++        if (mFlipped) playerIndex = getNumPlayers() - 1 - playerIndex;
++        switch (ev.getActionMasked()) {
++            case MotionEvent.ACTION_DOWN:
++            case MotionEvent.ACTION_POINTER_DOWN:
++                poke(playerIndex, x, y);
++                return true;
++            case MotionEvent.ACTION_UP:
++            case MotionEvent.ACTION_POINTER_UP:
++                unpoke(playerIndex);
++                return true;
++        }
++        return false;
++    }
++
++    @Override
++    public boolean onTrackballEvent(MotionEvent ev) {
++        L("trackball: %s", ev);
++        switch (ev.getAction()) {
++            case MotionEvent.ACTION_DOWN:
++                poke(0);
++                return true;
++            case MotionEvent.ACTION_UP:
++                unpoke(0);
++                return true;
++        }
++        return false;
++    }
++
++    @Override
++    public boolean onKeyDown(int keyCode, KeyEvent ev) {
++        L("keyDown: %d", keyCode);
++        switch (keyCode) {
++            case KeyEvent.KEYCODE_DPAD_CENTER:
++            case KeyEvent.KEYCODE_DPAD_UP:
++            case KeyEvent.KEYCODE_SPACE:
++            case KeyEvent.KEYCODE_ENTER:
++            case KeyEvent.KEYCODE_BUTTON_A:
++                int player = getControllerPlayer(ev.getDeviceId());
++                poke(player);
++                return true;
++        }
++        return false;
++    }
++
++    @Override
++    public boolean onKeyUp(int keyCode, KeyEvent ev) {
++        L("keyDown: %d", keyCode);
++        switch (keyCode) {
++            case KeyEvent.KEYCODE_DPAD_CENTER:
++            case KeyEvent.KEYCODE_DPAD_UP:
++            case KeyEvent.KEYCODE_SPACE:
++            case KeyEvent.KEYCODE_ENTER:
++            case KeyEvent.KEYCODE_BUTTON_A:
++                int player = getControllerPlayer(ev.getDeviceId());
++                unpoke(player);
++                return true;
++        }
++        return false;
++    }
++
++    @Override
++    public boolean onGenericMotionEvent (MotionEvent ev) {
++        L("generic: %s", ev);
++        return false;
++    }
++
++    private void poke(int playerIndex) {
++        poke(playerIndex, -1, -1);
++    }
++
++    private void poke(int playerIndex, float x, float y) {
++        L("poke(%d)", playerIndex);
++        if (mFrozen) return;
++        if (!mAnimating) {
++            reset();
++        }
++        if (!mPlaying) {
++            start(true);
++        } else {
++            final Player p = getPlayer(playerIndex);
++            if (p == null) return; // no player for this controller
++            p.boost(x, y);
++            mTaps++;
++            if (DEBUG) {
++                p.dv *= DEBUG_SPEED_MULTIPLIER;
++                p.animate().setDuration((long) (200 / DEBUG_SPEED_MULTIPLIER));
++            }
++        }
++    }
++
++    private void unpoke(int playerIndex) {
++        L("unboost(%d)", playerIndex);
++        if (mFrozen || !mAnimating || !mPlaying) return;
++        final Player p = getPlayer(playerIndex);
++        if (p == null) return; // no player for this controller
++        p.unboost();
++    }
++
++    @Override
++    public void onDraw(Canvas c) {
++        super.onDraw(c);
++
++        if (SHOW_TOUCHES) {
++            for (Player p : mPlayers) {
++                if (p.mTouchX > 0) {
++                    mTouchPaint.setColor(0x80FFFFFF & p.color);
++                    mPlayerTracePaint.setColor(0x80FFFFFF & p.color);
++                    float x1 = p.mTouchX;
++                    float y1 = p.mTouchY;
++                    c.drawCircle(x1, y1, 100, mTouchPaint);
++                    float x2 = p.getX() + p.getPivotX();
++                    float y2 = p.getY() + p.getPivotY();
++                    float angle = PI_2 - (float) Math.atan2(x2-x1, y2-y1);
++                    x1 += 100*Math.cos(angle);
++                    y1 += 100*Math.sin(angle);
++                    c.drawLine(x1, y1, x2, y2, mPlayerTracePaint);
++                }
++            }
++        }
++
++        if (!DEBUG_DRAW) return;
++
++        final Paint pt = new Paint();
++        pt.setColor(0xFFFFFFFF);
++        for (Player p : mPlayers) {
++            final int L = p.corners.length;
++            final int N = L / 2;
++            for (int i = 0; i < N; i++) {
++                final int x = (int) p.corners[i * 2];
++                final int y = (int) p.corners[i * 2 + 1];
++                c.drawCircle(x, y, 4, pt);
++                c.drawLine(x, y,
++                        p.corners[(i * 2 + 2) % L],
++                        p.corners[(i * 2 + 3) % L],
++                        pt);
++            }
++        }
++
++        pt.setStyle(Paint.Style.STROKE);
++        pt.setStrokeWidth(getResources().getDisplayMetrics().density);
++
++        final int M = getChildCount();
++        pt.setColor(0x8000FF00);
++        for (int i=0; i<M; i++) {
++            final View v = getChildAt(i);
++            if (v instanceof Player) continue;
++            if (!(v instanceof GameView)) continue;
++            if (v instanceof Pop) {
++                final Pop pop = (Pop) v;
++                c.drawCircle(pop.cx, pop.cy, pop.r, pt);
++            } else {
++                final Rect r = new Rect();
++                v.getHitRect(r);
++                c.drawRect(r, pt);
++            }
++        }
++
++        pt.setColor(Color.BLACK);
++        final StringBuilder sb = new StringBuilder("obstacles: ");
++        for (Obstacle ob : mObstaclesInPlay) {
++            sb.append(ob.hitRect.toShortString());
++            sb.append(" ");
++        }
++        pt.setTextSize(20f);
++        c.drawText(sb.toString(), 20, 100, pt);
++    }
++
++    static final Rect sTmpRect = new Rect();
++
++    private interface GameView {
++        public void step(long t_ms, long dt_ms, float t, float dt);
++    }
++
++    private static class Player extends ImageView implements GameView {
++        public float dv;
++        public int color;
++        private MLand mLand;
++        private boolean mBoosting;
++        private float mTouchX = -1, mTouchY = -1;
++        private boolean mAlive;
++        private int mScore;
++        private TextView mScoreField;
++
++        private final int[] sColors = new int[] {
++                //0xFF78C557,
++                0xFFDB4437,
++                0xFF3B78E7,
++                0xFFF4B400,
++                0xFF0F9D58,
++                0xFF7B1880,
++                0xFF9E9E9E,
++        };
++        static int sNextColor = 0;
++
++        private final float[] sHull = new float[] {
++                0.3f,  0f,    // left antenna
++                0.7f,  0f,    // right antenna
++                0.92f, 0.33f, // off the right shoulder of Orion
++                0.92f, 0.75f, // right hand (our right, not his right)
++                0.6f,  1f,    // right foot
++                0.4f,  1f,    // left foot BLUE!
++                0.08f, 0.75f, // sinistram
++                0.08f, 0.33f, // cold shoulder
++        };
++        public final float[] corners = new float[sHull.length];
++
++        public static Player create(MLand land) {
++            final Player p = new Player(land.getContext());
++            p.mLand = land;
++            p.reset();
++            p.setVisibility(View.INVISIBLE);
++            land.addView(p, new LayoutParams(PARAMS.PLAYER_SIZE, PARAMS.PLAYER_SIZE));
++            return p;
++        }
++
++        private void setScore(int score) {
++            mScore = score;
++            if (mScoreField != null) {
++                mScoreField.setText(DEBUG_IDDQD ? "??" : String.valueOf(score));
++            }
++        }
++
++        public int getScore() {
++            return mScore;
++        }
++
++        private void addScore(int incr) {
++            setScore(mScore + incr);
++        }
++
++        public void setScoreField(TextView tv) {
++            mScoreField = tv;
++            if (tv != null) {
++                setScore(mScore); // reapply
++                //mScoreField.setBackgroundResource(R.drawable.mland_scorecard);
++                mScoreField.getBackground().setColorFilter(color, PorterDuff.Mode.SRC_ATOP);
++                mScoreField.setTextColor(luma(color) > 0.7f ? 0xFF000000 : 0xFFFFFFFF);
++            }
++        }
++
++        public void reset() {
++            //setX(mLand.mWidth / 2);
++            setY(mLand.mHeight / 2
++                    + (int)(Math.random() * PARAMS.PLAYER_SIZE)
++                    - PARAMS.PLAYER_SIZE / 2);
++            setScore(0);
++            setScoreField(mScoreField); // refresh color
++            mBoosting = false;
++            dv = 0;
++        }
++
++        public Player(Context context) {
++            super(context);
++
++            setBackgroundResource(R.drawable.mland_android);
++            getBackground().setTintMode(PorterDuff.Mode.SRC_ATOP);
++            color = sColors[(sNextColor++%sColors.length)];
++            getBackground().setTint(color);
++            setOutlineProvider(new ViewOutlineProvider() {
++                @Override
++                public void getOutline(View view, Outline outline) {
++                    final int w = view.getWidth();
++                    final int h = view.getHeight();
++                    final int ix = (int) (w * 0.3f);
++                    final int iy = (int) (h * 0.2f);
++                    outline.setRect(ix, iy, w - ix, h - iy);
++                }
++            });
++        }
++
++        public void prepareCheckIntersections() {
++            final int inset = (PARAMS.PLAYER_SIZE - PARAMS.PLAYER_HIT_SIZE)/2;
++            final int scale = PARAMS.PLAYER_HIT_SIZE;
++            final int N = sHull.length/2;
++            for (int i=0; i<N; i++) {
++                corners[i*2]   = scale * sHull[i*2]   + inset;
++                corners[i*2+1] = scale * sHull[i*2+1] + inset;
++            }
++            final Matrix m = getMatrix();
++            m.mapPoints(corners);
++        }
++
++        public boolean below(int h) {
++            final int N = corners.length/2;
++            for (int i=0; i<N; i++) {
++                final int y = (int) corners[i*2+1];
++                if (y >= h) return true;
++            }
++            return false;
++        }
++
++        public void step(long t_ms, long dt_ms, float t, float dt) {
++            if (!mAlive) {
++                // float away with the garbage
++                setTranslationX(getTranslationX()-PARAMS.TRANSLATION_PER_SEC*dt);
++                return;
++            }
++
++            if (mBoosting) {
++                dv = -PARAMS.BOOST_DV;
++            } else {
++                dv += PARAMS.G;
++            }
++            if (dv < -PARAMS.MAX_V) dv = -PARAMS.MAX_V;
++            else if (dv > PARAMS.MAX_V) dv = PARAMS.MAX_V;
++
++            final float y = getTranslationY() + dv * dt;
++            setTranslationY(y < 0 ? 0 : y);
++            setRotation(
++                    90 + lerp(clamp(rlerp(dv, PARAMS.MAX_V, -1 * PARAMS.MAX_V)), 90, -90));
++
++            prepareCheckIntersections();
++        }
++
++        public void boost(float x, float y) {
++            mTouchX = x;
++            mTouchY = y;
++            boost();
++        }
++
++        public void boost() {
++            mBoosting = true;
++            dv = -PARAMS.BOOST_DV;
++
++            animate().cancel();
++            animate()
++                    .scaleX(1.25f)
++                    .scaleY(1.25f)
++                    .translationZ(PARAMS.PLAYER_Z_BOOST)
++                    .setDuration(100);
++            setScaleX(1.25f);
++            setScaleY(1.25f);
++        }
++
++        public void unboost() {
++            mBoosting = false;
++            mTouchX = mTouchY = -1;
++
++            animate().cancel();
++            animate()
++                    .scaleX(1f)
++                    .scaleY(1f)
++                    .translationZ(PARAMS.PLAYER_Z)
++                    .setDuration(200);
++        }
++
++        public void die() {
++            mAlive = false;
++            if (mScoreField != null) {
++                //mScoreField.setTextColor(0xFFFFFFFF);
++                //mScoreField.getBackground().setColorFilter(0xFF666666, PorterDuff.Mode.SRC_ATOP);
++                //mScoreField.setBackgroundResource(R.drawable.mland_scorecard_gameover);
++            }
++        }
++
++        public void start() {
++            mAlive = true;
++        }
++    }
++
++    private class Obstacle extends View implements GameView {
++        public float h;
++
++        public final Rect hitRect = new Rect();
++
++        public Obstacle(Context context, float h) {
++            super(context);
++            setBackgroundColor(0xFFFF0000);
++            this.h = h;
++        }
++
++        public boolean intersects(Player p) {
++            final int N = p.corners.length/2;
++            for (int i=0; i<N; i++) {
++                final int x = (int) p.corners[i*2];
++                final int y = (int) p.corners[i*2+1];
++                if (hitRect.contains(x, y)) return true;
++            }
++            return false;
++        }
++
++        public boolean cleared(Player p) {
++            final int N = p.corners.length/2;
++            for (int i=0; i<N; i++) {
++                final int x = (int) p.corners[i*2];
++                if (hitRect.right >= x) return false;
++            }
++            return true;
++        }
++
++        @Override
++        public void step(long t_ms, long dt_ms, float t, float dt) {
++            setTranslationX(getTranslationX()-PARAMS.TRANSLATION_PER_SEC*dt);
++            getHitRect(hitRect);
++        }
++    }
++
++    static final int[] ANTENNAE = new int[] {R.drawable.mland_mm_antennae, R.drawable.mland_mm_antennae2};
++    static final int[] EYES = new int[] {R.drawable.mland_mm_eyes, R.drawable.mland_mm_eyes2};
++    static final int[] MOUTHS = new int[] {R.drawable.mland_mm_mouth1, R.drawable.mland_mm_mouth2,
++            R.drawable.mland_mm_mouth3, R.drawable.mland_mm_mouth4};
++    private class Pop extends Obstacle {
++        int mRotate;
++        int cx, cy, r;
++        // The marshmallow illustration and hitbox is 2/3 the size of its container.
++        Drawable antenna, eyes, mouth;
++
++
++        public Pop(Context context, float h) {
++            super(context, h);
++            setBackgroundResource(R.drawable.mland_mm_head);
++            antenna = context.getDrawable(pick(ANTENNAE));
++            if (frand() > 0.5f) {
++                eyes = context.getDrawable(pick(EYES));
++                if (frand() > 0.8f) {
++                    mouth = context.getDrawable(pick(MOUTHS));
++                }
++            }
++            setOutlineProvider(new ViewOutlineProvider() {
++                @Override
++                public void getOutline(View view, Outline outline) {
++                    final int pad = (int) (getWidth() * 1f/6);
++                    outline.setOval(pad, pad, getWidth()-pad, getHeight()-pad);
++                }
++            });
++        }
++
++        public boolean intersects(Player p) {
++            final int N = p.corners.length/2;
++            for (int i=0; i<N; i++) {
++                final int x = (int) p.corners[i*2];
++                final int y = (int) p.corners[i*2+1];
++                if (Math.hypot(x-cx, y-cy) <= r) return true;
++            }
++            return false;
++        }
++
++        @Override
++        public void step(long t_ms, long dt_ms, float t, float dt) {
++            super.step(t_ms, dt_ms, t, dt);
++            if (mRotate != 0) {
++                setRotation(getRotation() + dt * 45 * mRotate);
++            }
++
++            cx = (hitRect.left + hitRect.right)/2;
++            cy = (hitRect.top + hitRect.bottom)/2;
++            r = getWidth() / 3; // see above re 2/3 container size
++        }
++
++        @Override
++        public void onDraw(Canvas c) {
++            super.onDraw(c);
++            if (antenna != null) {
++                antenna.setBounds(0, 0, c.getWidth(), c.getHeight());
++                antenna.draw(c);
++            }
++            if (eyes != null) {
++                eyes.setBounds(0, 0, c.getWidth(), c.getHeight());
++                eyes.draw(c);
++            }
++            if (mouth != null) {
++                mouth.setBounds(0, 0, c.getWidth(), c.getHeight());
++                mouth.draw(c);
++            }
++        }
++    }
++
++    private class Stem extends Obstacle {
++        Paint mPaint = new Paint();
++        Path mShadow = new Path();
++        GradientDrawable mGradient = new GradientDrawable();
++        boolean mDrawShadow;
++        Path mJandystripe;
++        Paint mPaint2;
++        int id; // use this to track which pipes have been cleared
++
++        public Stem(Context context, float h, boolean drawShadow) {
++            super(context, h);
++            id = mCurrentPipeId;
++
++            mDrawShadow = drawShadow;
++            setBackground(null);
++            mGradient.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
++            mPaint.setColor(0xFF000000);
++            mPaint.setColorFilter(new PorterDuffColorFilter(0x22000000, PorterDuff.Mode.MULTIPLY));
++
++            if (frand() < 0.01f) {
++                mGradient.setColors(new int[]{0xFFFFFFFF, 0xFFDDDDDD});
++                mJandystripe = new Path();
++                mPaint2 = new Paint();
++                mPaint2.setColor(0xFFFF0000);
++                mPaint2.setColorFilter(new PorterDuffColorFilter(0xFFFF0000, PorterDuff.Mode.MULTIPLY));
++            } else {
++                //mPaint.setColor(0xFFA1887F);
++                mGradient.setColors(new int[]{0xFFBCAAA4, 0xFFA1887F});
++            }
++        }
++
++        @Override
++        public void onAttachedToWindow() {
++            super.onAttachedToWindow();
++            setWillNotDraw(false);
++            setOutlineProvider(new ViewOutlineProvider() {
++                @Override
++                public void getOutline(View view, Outline outline) {
++                    outline.setRect(0, 0, getWidth(), getHeight());
++                }
++            });
++        }
++        @Override
++        public void onDraw(Canvas c) {
++            final int w = c.getWidth();
++            final int h = c.getHeight();
++            mGradient.setGradientCenter(w * 0.75f, 0);
++            mGradient.setBounds(0, 0, w, h);
++            mGradient.draw(c);
++
++            if (mJandystripe != null) {
++                mJandystripe.reset();
++                mJandystripe.moveTo(0, w);
++                mJandystripe.lineTo(w, 0);
++                mJandystripe.lineTo(w, 2 * w);
++                mJandystripe.lineTo(0, 3 * w);
++                mJandystripe.close();
++                for (int y=0; y<h; y+=4*w) {
++                    c.drawPath(mJandystripe, mPaint2);
++                    mJandystripe.offset(0, 4 * w);
++                }
++            }
++
++            if (!mDrawShadow) return;
++            mShadow.reset();
++            mShadow.moveTo(0, 0);
++            mShadow.lineTo(w, 0);
++            mShadow.lineTo(w, PARAMS.OBSTACLE_WIDTH * 0.4f + w*1.5f);
++            mShadow.lineTo(0, PARAMS.OBSTACLE_WIDTH * 0.4f);
++            mShadow.close();
++            c.drawPath(mShadow, mPaint);
++        }
++    }
++
++    private class Scenery extends FrameLayout implements GameView {
++        public float z;
++        public float v;
++        public int h, w;
++        public Scenery(Context context) {
++            super(context);
++        }
++
++        @Override
++        public void step(long t_ms, long dt_ms, float t, float dt) {
++            setTranslationX(getTranslationX() - PARAMS.TRANSLATION_PER_SEC * dt * v);
++        }
++    }
++
++    private class Building extends Scenery {
++        public Building(Context context) {
++            super(context);
++
++            w = irand(PARAMS.BUILDING_WIDTH_MIN, PARAMS.BUILDING_WIDTH_MAX);
++            h = 0; // will be setup later, along with z
++        }
++    }
++
++    static final int[] CACTI = { R.drawable.mland_cactus1, R.drawable.mland_cactus2, R.drawable.mland_cactus3 };
++    private class Cactus extends Building {
++        public Cactus(Context context) {
++            super(context);
++
++            setBackgroundResource(pick(CACTI));
++            w = h = irand(PARAMS.BUILDING_WIDTH_MAX / 4, PARAMS.BUILDING_WIDTH_MAX / 2);
++        }
++    }
++
++    static final int[] MOUNTAINS = {
++            R.drawable.mland_mountain1, R.drawable.mland_mountain2, R.drawable.mland_mountain3 };
++    private class Mountain extends Building {
++        public Mountain(Context context) {
++            super(context);
++
++            setBackgroundResource(pick(MOUNTAINS));
++            w = h = irand(PARAMS.BUILDING_WIDTH_MAX / 2, PARAMS.BUILDING_WIDTH_MAX);
++            z = 0;
++        }
++    }
++    private class Cloud extends Scenery {
++        public Cloud(Context context) {
++            super(context);
++            setBackgroundResource(frand() < 0.01f ? R.drawable.mland_cloud_off : R.drawable.mland_cloud);
++            getBackground().setAlpha(0x40);
++            w = h = irand(PARAMS.CLOUD_SIZE_MIN, PARAMS.CLOUD_SIZE_MAX);
++            z = 0;
++            v = frand(0.15f,0.5f);
++        }
++    }
++
++    private class Star extends Scenery {
++        public Star(Context context) {
++            super(context);
++            setBackgroundResource(R.drawable.mland_star);
++            w = h = irand(PARAMS.STAR_SIZE_MIN, PARAMS.STAR_SIZE_MAX);
++            v = z = 0;
++        }
++    }
++}
+diff --git a/packages/EasterEgg/src/com/android/egg/mland/MLandActivity.java b/packages/EasterEgg/src/com/android/egg/mland/MLandActivity.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..c3249dc41ea06242458270855d1e52d5d0e12a14
+--- /dev/null
++++ b/packages/EasterEgg/src/com/android/egg/mland/MLandActivity.java
+@@ -0,0 +1,90 @@
++/*
++ * Copyright (C) 2015 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.egg.mland;
++
++import android.app.Activity;
++import android.os.Bundle;
++import android.view.View;
++
++import com.android.egg.R;
++
++public class MLandActivity extends Activity {
++    MLand mLand;
++
++    @Override
++    public void onCreate(Bundle savedInstanceState) {
++        super.onCreate(savedInstanceState);
++        setContentView(R.layout.mland);
++        mLand = findViewById(R.id.world);
++        mLand.setScoreFieldHolder(findViewById(R.id.scores));
++        final View welcome = findViewById(R.id.welcome);
++        mLand.setSplash(welcome);
++        final int numControllers = mLand.getGameControllers().size();
++        if (numControllers > 0) {
++            mLand.setupPlayers(numControllers);
++        }
++    }
++
++    public void updateSplashPlayers() {
++        final int N = mLand.getNumPlayers();
++        final View minus = findViewById(R.id.player_minus_button);
++        final View plus = findViewById(R.id.player_plus_button);
++        if (N == 1) {
++            minus.setVisibility(View.INVISIBLE);
++            plus.setVisibility(View.VISIBLE);
++            plus.requestFocus();
++        } else if (N == mLand.MAX_PLAYERS) {
++            minus.setVisibility(View.VISIBLE);
++            plus.setVisibility(View.INVISIBLE);
++            minus.requestFocus();
++        } else {
++            minus.setVisibility(View.VISIBLE);
++            plus.setVisibility(View.VISIBLE);
++        }
++    }
++
++    @Override
++    public void onPause() {
++        mLand.stop();
++        super.onPause();
++    }
++
++    @Override
++    public void onResume() {
++        super.onResume();
++
++        mLand.onAttachedToWindow(); // resets and starts animation
++        updateSplashPlayers();
++        mLand.showSplash();
++    }
++
++    public void playerMinus(View v) {
++        mLand.removePlayer();
++        updateSplashPlayers();
++    }
++
++    public void playerPlus(View v) {
++        mLand.addPlayer();
++        updateSplashPlayers();
++    }
++
++    public void startButtonPressed(View v) {
++        findViewById(R.id.player_minus_button).setVisibility(View.INVISIBLE);
++        findViewById(R.id.player_plus_button).setVisibility(View.INVISIBLE);
++        mLand.start(true);
++    }
++}
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsScene.kt b/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsScene.kt
+index 532797ec53f923cd2ece64daf6c995421d344a04..40f7999072030181459cb0379e5544b081368773 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsScene.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsScene.kt
+@@ -460,11 +460,19 @@ private fun ContentScope.QuickSettingsContent(
+                                 }
+                             }
+                         }
++                    // Lollipop's header and tiles are one sheet, from edge to edge.
++                    val lollipop = LocalQsPanelStyle.current == QsPanelStyle.Lollipop
++                    if (lollipop) {
++                        LollipopHeader(content = header)
++                    } else {
++                        header()
++                        Spacer(modifier = Modifier.height(16.dp))
+                     }
+                     QuickSettingsContent(
+                         viewModel.qsContainerViewModel,
+                         mediaInRow,
+-                        Modifier.padding(horizontal = shadeHorizontalPadding),
++                        if (lollipop) Modifier
++                        else Modifier.padding(horizontal = shadeHorizontalPadding),
+                     )
+                 }
+             }
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeScene.kt b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeScene.kt
+index 66a08b7f595783d859e1d1334b8e7c1a3b3b1b56..236d57d1a586b3af4fb1d0d7b1b039448d0a9e68 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeScene.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeScene.kt
+@@ -100,6 +100,12 @@ import com.android.systemui.qs.composefragment.ui.GridAnchor
+ import com.android.systemui.qs.footer.ui.compose.FooterActionsWithAnimatedVisibility
+ import com.android.systemui.qs.panels.ui.compose.EditMode
+ import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
++import com.android.systemui.qs.shared.style.QsPanelStyle
++import com.android.systemui.qs.shared.style.panelStyle
++import com.android.systemui.qs.ui.composable.ClassicQuickQuickSettings
++import com.android.systemui.qs.ui.composable.ClassicShadeBrightness
++import com.android.systemui.qs.ui.composable.LollipopHeader
++import com.android.systemui.qs.ui.composable.LollipopQuickQuickSettings
+ import com.android.systemui.qs.shared.ui.QuickSettings
+ import com.android.systemui.qs.shared.ui.QuickSettings.Elements.SplitShadeQuickSettings
+ import com.android.systemui.qs.ui.composable.QuickSettingsContent
+@@ -345,7 +351,11 @@ private fun ContentScope.SingleShade(
+             OffsetOverscrollEffect.computeOffset(density = this, totalOverscroll)
+         }
+ 
+-        ShadePanelScrim(viewModel.isTransparencyEnabled)
++        val classic = viewModel.panelStyle == QsPanelStyle.Classic
++        val lollipop = viewModel.panelStyle == QsPanelStyle.Lollipop
++        // Android 13's shade was solid.
++        val isTransparencyEnabled = viewModel.isTransparencyEnabled && !classic
++        ShadePanelScrim(isTransparencyEnabled)
+         SingleShadeNestedScrollLayout(
+             modifier =
+                 Modifier.thenIf(onEmptySpaceClick != null) {
+@@ -360,11 +370,15 @@ private fun ContentScope.SingleShade(
+             shortContentOverscrollEffect = shortContentOverscrollEffect,
+             jankMonitor = jankMonitor,
+             statusBarHeader = {
+-                CollapsedShadeHeader(
+-                    viewModel = headerViewModel,
+-                    isSplitShade = false,
+-                    modifier = Modifier.element(Shade.Elements.ShadeHeader),
+-                )
++                val header =
++                    @Composable {
++                        CollapsedShadeHeader(
++                            viewModel = headerViewModel,
++                            isSplitShade = false,
++                            modifier = Modifier.element(Shade.Elements.ShadeHeader),
++                        )
++                    }
++                if (lollipop) LollipopHeader(content = header) else header()
+             },
+             mediaAndQqsHeader = {
+                 val qqsLayoutPaddingBottom = 16.dp
+@@ -396,7 +410,22 @@ private fun ContentScope.SingleShade(
+                                     rememberViewModel(traceName = "shade_scene_qqs") {
+                                         viewModel.quickQuickSettingsViewModel.create()
+                                     }
+-                                if (viewModel.isQsEnabled) {
++                                if (viewModel.isQsEnabled && classic) {
++                                    Column(verticalArrangement = spacedBy(16.dp)) {
++                                        ClassicQuickQuickSettings(
++                                            qqsViewModel,
++                                            listening = { listening },
++                                            modifier = Modifier.sysuiResTag("quick_qs_panel"),
++                                        )
++                                        ClassicShadeBrightness(viewModel.qsContainerViewModel)
++                                    }
++                                } else if (viewModel.isQsEnabled && lollipop) {
++                                    LollipopQuickQuickSettings(
++                                        qqsViewModel,
++                                        listening = { listening },
++                                        modifier = Modifier.sysuiResTag("quick_qs_panel"),
++                                    )
++                                } else if (viewModel.isQsEnabled) {
+                                     QuickQuickSettings(
+                                         qqsViewModel,
+                                         listening = { listening },
+diff --git a/packages/SystemUI/src/com/android/systemui/penguin/qs/PenguinShadeMotion.kt b/packages/SystemUI/src/com/android/systemui/penguin/qs/PenguinShadeMotion.kt
+index dc635273334cfb691a9ad8aa3fbcc51e379a5878..78ff52f011d34cf68bdb5e9ef3f010603798cb63 100644
+--- a/packages/SystemUI/src/com/android/systemui/penguin/qs/PenguinShadeMotion.kt
++++ b/packages/SystemUI/src/com/android/systemui/penguin/qs/PenguinShadeMotion.kt
+@@ -40,7 +40,10 @@ class PenguinShadeMotion @Inject constructor() : ShadeMotion {
+     @Composable
+     override fun key(): Any? {
+         val style = effectiveQsPanelStyle()
+-        defaultQsStyle = style.stockLayout
++        defaultQsStyle =
++            style.stockLayout ||
++                style == QsPanelStyle.Classic ||
++                style == QsPanelStyle.Lollipop
+         cos = rememberCosFeature(CosFeature.Shade)
+         tabletSwitch = isTabletPanelSwitch()
+         // The Default and Stock styles draw AOSP's own panels, so they also reveal like AOSP
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyle.kt b/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyle.kt
+index 80ea682018a2ef54b7a7f055f06a25ebe26e8117..2ad19c79ec379626615503754a966e31d965fb4a 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyle.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyle.kt
+@@ -43,6 +43,9 @@ enum class QsPanelStyle(val value: Int) {
+     /** Tiles that are on are cards, and the others are chips. */
+     Flow(10),
+ 
++    /** Android 5 and 6's panel: bare icons on a blue-grey sheet. */
++    Lollipop(11);
++
+     /** Uses AOSP's own tiles and Quick Settings content rather than a Penguin layout. */
+     val stockLayout: Boolean
+         get() = this == Default || this == Stock
+@@ -56,7 +59,7 @@ enum class QsPanelStyle(val value: Int) {
+         val DEFAULT = Stock
+ 
+         // Keep only the older legacy Default (0) hidden; expose all ported styles including
+-        // OneUi (4), Lunaris (7) and Chrome (8).
++        // OneUi (4), Lunaris (7), Chrome (8), Flow (10) and Lollipop (11).
+         private val HIDDEN = setOf(0)
+ 
+         fun fromValue(value: Int): QsPanelStyle =
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/ui/composable/LollipopQuickSettings.kt b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/LollipopQuickSettings.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..a7a12b652a68c996b428ffcd9483baed67203e8a
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/LollipopQuickSettings.kt
+@@ -0,0 +1,616 @@
++/*
++ * Copyright (C) 2014 The Android Open Source Project
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.qs.ui.composable
++
++import android.content.res.Configuration
++import android.graphics.Typeface
++import android.service.quicksettings.Tile
++import androidx.compose.animation.core.animateFloatAsState
++import androidx.compose.animation.core.tween
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.background
++import androidx.compose.foundation.combinedClickable
++import androidx.compose.foundation.indication
++import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Arrangement.spacedBy
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.heightIn
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.pager.HorizontalPager
++import androidx.compose.foundation.pager.rememberPagerState
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.foundation.shape.GenericShape
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.Text
++import androidx.compose.material3.ripple
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.runtime.Immutable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.runtime.snapshotFlow
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.draw.shadow
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.drawscope.DrawScope
++import androidx.compose.ui.graphics.drawscope.Stroke
++import androidx.compose.ui.graphics.drawscope.rotate
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.platform.LocalConfiguration
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.res.colorResource
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.role
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.semantics.stateDescription
++import androidx.compose.ui.semantics.toggleableState
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.font.FontFamily
++import androidx.compose.ui.text.style.TextAlign
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import androidx.lifecycle.compose.LifecycleStartEffect
++import com.android.compose.animation.scene.ContentScope
++import com.android.compose.animation.scene.ElementKey
++import com.android.systemui.brightness.ui.compose.AutoBrightnessButton
++import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
++import com.android.systemui.compose.modifiers.sysuiResTag
++import com.android.systemui.lifecycle.rememberViewModel
++import com.android.systemui.media.remedia.ui.compose.Media
++import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
++import com.android.systemui.qs.composefragment.cosPagerDrag
++import com.android.systemui.qs.composefragment.rememberTileState
++import com.android.systemui.qs.composefragment.secureIntSetting
++import com.android.systemui.qs.composefragment.ui.GridAnchor
++import com.android.systemui.qs.panels.ui.compose.TileListener
++import com.android.systemui.qs.panels.ui.compose.infinitegrid.SmallTileContent
++import com.android.systemui.qs.panels.ui.compose.toolbar.EditModeButton
++import com.android.systemui.qs.panels.ui.viewmodel.QuickQuickSettingsViewModel
++import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
++import com.android.systemui.qs.shared.style.QsPanelStyle
++import com.android.systemui.qs.shared.style.QsStyleOptions
++import com.android.systemui.qs.shared.style.qsStyleOptions
++import com.android.systemui.qs.shared.ui.QuickSettings.Elements
++import com.android.systemui.qs.shared.ui.QuickSettings.Elements.toElementKey
++import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
++import kotlinx.coroutines.flow.filterNotNull
++
++/*
++ * The Quick Settings of Android 5 and 6: a blue-grey sheet under a darker header, bare white icons
++ * without tile shapes, two large tiles with a name to open below a line, and a thin teal brightness
++ * slider with a sun on it. Sizes and colours are those of QSPanel, QSTileView and
++ * StatusBarHeaderView in android-5.1. The sheet is dark in both themes, as it was.
++ */
++
++private const val QUICK_TILES_SETTING = "qs_lollipop_quick_tiles"
++private const val WALLPAPER_SETTING = "qs_lollipop_wallpaper"
++private const val QuickTiles = 5
++private const val LandscapeRows = 2
++
++/** What the icon of a tile that is off keeps of its white: the #4DFFFFFF of the old "off" icons. */
++private const val OffAlpha = .3f
++private const val StateMillis = 200
++
++private val IconSize = 28.dp
++/** The old 4dp spacing and 14dp padding above an icon. */
++private val AboveIcon = 18.dp
++private val BelowIcon = 12.dp
++private val LargeLabelPadding = 8.dp
++private val SheetCorner = 2.dp
++private val LabelSize = 12.sp
++private val LabelLine = 14.sp
++private val SliderHeight = 48.dp
++private val ThumbSize = 28.dp
++
++@Immutable
++private class LollipopColors(val header: Color, val sheet: Color, val accent: Color)
++
++/** Blue grey 900 and deep teal 200, or the same tones of the wallpaper's own colours. */
++@Composable
++private fun lollipopColors(accent: Color?): LollipopColors {
++    if (secureIntSetting(WALLPAPER_SETTING, 0) != 0) {
++        val header = colorResource(android.R.color.system_accent2_900)
++        val sheet = colorResource(android.R.color.system_accent2_800)
++        val own = colorResource(android.R.color.system_accent1_200)
++        return remember(header, sheet, own, accent) {
++            LollipopColors(header, sheet, accent ?: own)
++        }
++    }
++    return remember(accent) {
++        LollipopColors(Color(0xFF263238), Color(0xFF384248), accent ?: Color(0xFF80CBC4))
++    }
++}
++
++/** The font of the old tile names. */
++private val Condensed = FontFamily(Typeface.create("sans-serif-condensed", Typeface.NORMAL))
++
++private val HeaderBar = ElementKey("LollipopHeaderBar")
++
++/**
++ * The header [content] on Lollipop's dark bar. The shade and Quick Settings share the bar, so it
++ * grows from one line to two as the old header did.
++ */
++@Composable
++fun ContentScope.LollipopHeader(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
++    val colors = lollipopColors(null)
++    val configuration = LocalConfiguration.current
++    val night =
++        remember(configuration) {
++            Configuration(configuration).apply {
++                uiMode =
++                    (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
++                        Configuration.UI_MODE_NIGHT_YES
++            }
++        }
++    Box(modifier) {
++        Box(Modifier.matchParentSize().element(HeaderBar).background(colors.header))
++        PenguinGridTheme {
++            CompositionLocalProvider(LocalConfiguration provides night, content = content)
++        }
++    }
++}
++
++/** A row of icons above the notifications, as Android 7 added. Off by default. */
++@Composable
++fun ContentScope.LollipopQuickQuickSettings(
++    viewModel: QuickQuickSettingsViewModel,
++    listening: () -> Boolean,
++    modifier: Modifier = Modifier,
++) {
++    if (secureIntSetting(QUICK_TILES_SETTING, 0) == 0) {
++        GridAnchor()
++        return
++    }
++    val sized = viewModel.tileViewModels
++    val tiles = remember(sized) { sized.map { it.tile }.take(QuickTiles) }
++    Box(modifier) {
++        GridAnchor()
++        PenguinGridTheme {
++            val options = qsStyleOptions(QsPanelStyle.Lollipop)
++            Row(
++                Modifier.fillMaxWidth()
++                    .clip(RoundedCornerShape(SheetCorner))
++                    .background(lollipopColors(options.accent).sheet),
++                horizontalArrangement = Arrangement.SpaceEvenly,
++            ) {
++                tiles.forEach { tile ->
++                    Element(tile.spec.toElementKey(), Modifier) {
++                        LollipopIconTile(tile, options)
++                    }
++                }
++            }
++        }
++    }
++    TileListener(tiles, listening)
++}
++
++@Composable
++internal fun ContentScope.LollipopQuickSettingsContent(
++    viewModel: QuickSettingsContainerViewModel,
++    modifier: Modifier = Modifier,
++    mediaSquishiness: () -> Float = { 1f },
++) {
++    val options = qsStyleOptions(QsPanelStyle.Lollipop)
++    val colors = lollipopColors(options.accent)
++    val brightness = rememberQsBrightnessOptions()
++    var interactable by remember { mutableStateOf(false) }
++    LaunchedEffect(Unit) {
++        snapshotFlow { Elements.QuickSettingsContent.currentAlpha() }
++            .filterNotNull()
++            .collect { interactable = it >= .5f }
++    }
++    val slider =
++        @Composable {
++            if (viewModel.isBrightnessSliderVisible && brightness.show != SHOW_SLIDER_NEVER) {
++                Element(Elements.BrightnessSlider, Modifier.padding(horizontal = 12.dp)) {
++                    LollipopBrightnessSlider(
++                        viewModel.brightnessSliderViewModel,
++                        colors,
++                        brightness.auto,
++                        enabled = interactable,
++                    )
++                }
++            }
++        }
++
++    Column(
++        modifier.element(Elements.QuickSettingsContent).sysuiResTag("quick_settings_panel"),
++        verticalArrangement = spacedBy(8.dp),
++    ) {
++        Column(
++            Modifier.fillMaxWidth()
++                .shadow(4.dp, RoundedCornerShape(SheetCorner))
++                .background(colors.sheet)
++                .padding(top = 6.dp)
++        ) {
++            if (brightness.atTop) slider()
++            LollipopPages(viewModel, options, interactable)
++            if (!brightness.atTop) slider()
++        }
++        if (options.media && isAlwaysComposedContentVisible() && viewModel.showMedia) {
++            Element(
++                key = Media.Elements.MediaCarousel,
++                modifier = Modifier.padding(horizontal = 8.dp),
++            ) {
++                Media(
++                    viewModelFactory = viewModel.mediaViewModelFactory,
++                    presentationStyle = MediaPresentationStyle.Default,
++                    behavior = QuickSettingsContainerViewModel.mediaUiBehavior,
++                    onDismissed = viewModel::onMediaSwipeToDismiss,
++                    mediaSquishiness = mediaSquishiness,
++                    location = Media.Location.QS,
++                )
++            }
++        }
++    }
++}
++
++/** Pages of tiles, then the dots with the edit button at the end of their row. */
++@Composable
++private fun ContentScope.LollipopPages(
++    viewModel: QuickSettingsContainerViewModel,
++    options: QsStyleOptions,
++    interactable: Boolean,
++) {
++    val tiles = viewModel.tileGridViewModel.tileViewModels
++    val sizes = rememberTileSizes(QsPanelStyle.Lollipop)
++    val landscape =
++        LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
++    val columns = if (landscape) options.columns * 2 else options.columns
++    val rows = if (landscape) options.rows.coerceAtMost(LandscapeRows) else options.rows
++    val bySpec = remember(tiles) { tiles.associateBy { it.spec.spec } }
++    val pages =
++        remember(bySpec, options, sizes, columns, rows) {
++            tileBoard(QsPanelStyle.Lollipop, options, bySpec.keys.toList(), sizes, columns, rows)
++                .pages
++        }
++    val pager = rememberPagerState { pages.size }
++    var listening by remember { mutableStateOf(false) }
++    LifecycleStartEffect(Unit) {
++        listening = true
++        onStopOrDispose { listening = false }
++    }
++    TileListener(tiles) { listening }
++    // The shared tiles only line up with the first page.
++    LaunchedEffect(interactable) { if (!interactable) pager.scrollToPage(0) }
++
++    Box(Modifier.element(Elements.QuickSettingsTiles)) {
++        GridAnchor()
++        HorizontalPager(
++            state = pager,
++            userScrollEnabled = false,
++            verticalAlignment = Alignment.Top,
++            modifier = Modifier.fillMaxWidth().cosPagerDrag(pager, pages.size > 1),
++        ) { page ->
++            SizedGrid(
++                pages.getOrNull(page).orEmpty(),
++                columns,
++                options.gap,
++                rowHeight(),
++                Modifier.padding(horizontal = 8.dp),
++            ) { cell ->
++                val tile = bySpec[cell.spec] ?: return@SizedGrid
++                Element(tile.spec.toElementKey(), Modifier) {
++                    if (cell.size == QsTileSize.Small) LollipopTile(tile, options)
++                    else LollipopLargeTile(tile, options)
++                }
++            }
++        }
++    }
++    val edit =
++        rememberViewModel(traceName = "LollipopQuickSettings-editButton") {
++            viewModel.editModeButtonViewModelFactory.create()
++        }
++    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 8.dp)) {
++        if (pages.size > 1) {
++            Row(Modifier.align(Alignment.Center), horizontalArrangement = spacedBy(6.dp)) {
++                repeat(pages.size) { index ->
++                    val alpha = if (index == pager.currentPage) 1f else OffAlpha
++                    Box(
++                        Modifier.size(6.dp)
++                            .clip(CircleShape)
++                            .background(Color.White.copy(alpha = alpha))
++                    )
++                }
++            }
++        }
++        Box(Modifier.align(Alignment.CenterEnd)) {
++            EditModeButton(viewModel = edit, isVisible = interactable)
++        }
++    }
++}
++
++/** 88dp at the usual text size, and enough for two lines of name at any other. */
++@Composable
++private fun rowHeight(): Dp =
++    with(LocalDensity.current) { AboveIcon + IconSize + BelowIcon + (LabelLine * 2).toDp() + 2.dp }
++
++private val LollipopLabel =
++    TextStyle(
++        color = Color.White.copy(alpha = .7f),
++        fontSize = LabelSize,
++        lineHeight = LabelLine,
++        fontFamily = Condensed,
++        textAlign = TextAlign.Center,
++    )
++
++/** An icon with its name in up to two lines, and no shape around them. */
++@Composable
++private fun LollipopTile(tile: TileViewModel, options: QsStyleOptions) {
++    val (state, icon) = rememberTileState(tile)
++    val interactions = remember { MutableInteractionSource() }
++    val available = state.visualState != Tile.STATE_UNAVAILABLE
++    val a11y = state.accessibilityUiState
++    Column(
++        Modifier.fillMaxSize()
++            .combinedClickable(
++                interactionSource = interactions,
++                indication = null,
++                enabled = available,
++                onClick = { tile.mainClick(null) },
++                onLongClick =
++                    if (state.handlesSettingsClick) ({ tile.settingsClick(null) }) else null,
++            )
++            .semantics(mergeDescendants = true) {
++                contentDescription = a11y.contentDescription
++                stateDescription = a11y.stateDescription
++                role = a11y.accessibilityRole
++                a11y.toggleableState?.let { toggleableState = it }
++            }
++            .padding(top = AboveIcon),
++        horizontalAlignment = Alignment.CenterHorizontally,
++    ) {
++        LollipopIcon(icon, state.visualState, options, interactions)
++        Spacer(Modifier.height(BelowIcon))
++        Text(
++            text = state.label,
++            style = LollipopLabel,
++            maxLines = 2,
++            overflow = TextOverflow.Ellipsis,
++            modifier = Modifier.padding(horizontal = 4.dp),
++        )
++    }
++}
++
++/**
++ * Lollipop's "dual target" tile: the icon switches it, and the name under the line opens what is
++ * behind it.
++ */
++@Composable
++private fun LollipopLargeTile(tile: TileViewModel, options: QsStyleOptions) {
++    val (state, icon) = rememberTileState(tile)
++    val iconTouch = remember { MutableInteractionSource() }
++    val available = state.visualState != Tile.STATE_UNAVAILABLE
++    val a11y = state.accessibilityUiState
++    val openSettings =
++        if (state.handlesSettingsClick) ({ tile.settingsClick(null) }) else null
++    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
++        Box(
++            Modifier.fillMaxWidth()
++                .combinedClickable(
++                    interactionSource = iconTouch,
++                    indication = null,
++                    enabled = available,
++                    onClick = {
++                        if (state.handlesToggleClick) tile.toggleClick() else tile.mainClick(null)
++                    },
++                    onLongClick = openSettings,
++                )
++                .semantics(mergeDescendants = true) {
++                    contentDescription = a11y.contentDescription
++                    stateDescription = a11y.stateDescription
++                    role = a11y.accessibilityRole
++                    a11y.toggleableState?.let { toggleableState = it }
++                }
++                .padding(top = AboveIcon, bottom = BelowIcon),
++            contentAlignment = Alignment.Center,
++        ) {
++            LollipopIcon(icon, state.visualState, options, iconTouch)
++        }
++        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = .16f)))
++        Column(
++            Modifier.fillMaxWidth()
++                .weight(1f)
++                .combinedClickable(
++                    interactionSource = null,
++                    indication = ripple(color = Color.White),
++                    enabled = available,
++                    onClick = {
++                        // The tiles that switch on their icon open a dialog here.
++                        if (state.handlesToggleClick || openSettings == null) tile.mainClick(null)
++                        else openSettings()
++                    },
++                    onLongClick = openSettings,
++                )
++                .padding(horizontal = 6.dp, vertical = LargeLabelPadding),
++            horizontalAlignment = Alignment.CenterHorizontally,
++        ) {
++            Row(verticalAlignment = Alignment.CenterVertically) {
++                Text(
++                    text = state.label,
++                    style = LollipopLabel,
++                    maxLines = 1,
++                    overflow = TextOverflow.Ellipsis,
++                    modifier = Modifier.weight(1f, fill = false),
++                )
++                Caret(Modifier.padding(start = 4.dp))
++            }
++            if (state.secondaryLabel.isNotEmpty()) {
++                Text(
++                    text = state.secondaryLabel,
++                    style = LollipopLabel,
++                    maxLines = 1,
++                    overflow = TextOverflow.Ellipsis,
++                )
++            }
++        }
++    }
++}
++
++/** The small triangle after the name of a large tile. */
++@Composable
++private fun Caret(modifier: Modifier) {
++    Box(modifier.size(7.dp, 4.dp).clip(CaretShape).background(LollipopLabel.color))
++}
++
++private val CaretShape = GenericShape { size, _ ->
++    lineTo(size.width, 0f)
++    lineTo(size.width / 2, size.height)
++    close()
++}
++
++/** A tile of the row above the notifications: its icon only. */
++@Composable
++private fun LollipopIconTile(tile: TileViewModel, options: QsStyleOptions) {
++    val (state, icon) = rememberTileState(tile)
++    val interactions = remember { MutableInteractionSource() }
++    val a11y = state.accessibilityUiState
++    Box(
++        Modifier.size(48.dp)
++            .combinedClickable(
++                interactionSource = interactions,
++                indication = null,
++                enabled = state.visualState != Tile.STATE_UNAVAILABLE,
++                onClick = {
++                    if (state.handlesToggleClick) tile.toggleClick() else tile.mainClick(null)
++                },
++                onLongClick =
++                    if (state.handlesSettingsClick) ({ tile.settingsClick(null) }) else null,
++            )
++            .semantics {
++                contentDescription = a11y.contentDescription
++                stateDescription = a11y.stateDescription
++                role = a11y.accessibilityRole
++                a11y.toggleableState?.let { toggleableState = it }
++            },
++        contentAlignment = Alignment.Center,
++    ) {
++        LollipopIcon(icon, state.visualState, options, interactions, 24.dp)
++    }
++}
++
++/** A bare icon: white while its tile is on. A touch ripples out in a circle around it. */
++@Composable
++private fun LollipopIcon(
++    icon: com.android.systemui.common.shared.model.Icon,
++    visualState: Int,
++    options: QsStyleOptions,
++    touches: MutableInteractionSource,
++    size: Dp = IconSize,
++) {
++    val glyph = size * (options.icon / QsStyleOptions.DEFAULT_ICON)
++    val alpha =
++        animateFloatAsState(
++            if (visualState == Tile.STATE_ACTIVE) 1f else OffAlpha,
++            tween(StateMillis),
++            label = "lollipopIcon",
++        )
++    Box(
++        Modifier.size(size)
++            .indication(touches, ripple(bounded = false, radius = size * 1.25f, color = Color.White))
++            .graphicsLayer { this.alpha = alpha.value },
++        contentAlignment = Alignment.Center,
++    ) {
++        SmallTileContent(iconProvider = { icon }, color = Color.White, size = { glyph })
++    }
++}
++
++/**
++ * The old slider: a hairline that is teal up to the level, and a sun to drag. A circle grows around
++ * the sun while it is held.
++ */
++@Composable
++private fun LollipopBrightnessSlider(
++    viewModel: BrightnessSliderViewModel,
++    colors: LollipopColors,
++    showAuto: Boolean,
++    enabled: Boolean,
++) {
++    QsBrightnessSlider(
++        viewModel,
++        enabled = enabled,
++        height = SliderHeight,
++        inset = SliderHeight / 2,
++        mirror = colors.sheet,
++        level = { share, dragging, rtl ->
++            val halo =
++                animateFloatAsState(
++                    if (dragging) 1f else 0f,
++                    tween(StateMillis),
++                    label = "lollipopThumb",
++                )
++            Canvas(Modifier.fillMaxSize()) {
++                val edge = size.height / 2
++                val run = size.width - 2 * edge
++                val from = if (rtl) size.width - edge else edge
++                val at = if (rtl) from - run * share else from + run * share
++                val end = size.width - from
++                val middle = size.height / 2
++                val line = 2.dp.toPx()
++                drawLine(
++                    Color.White.copy(alpha = .3f),
++                    Offset(at, middle),
++                    Offset(end, middle),
++                    line,
++                )
++                drawLine(colors.accent, Offset(from, middle), Offset(at, middle), line)
++                val centre = Offset(at, middle)
++                if (halo.value > 0f) {
++                    drawCircle(
++                        colors.accent.copy(alpha = .26f * halo.value),
++                        edge * halo.value,
++                        centre,
++                    )
++                }
++                drawSun(centre, ThumbSize.toPx(), colors)
++            }
++        },
++    ) {
++        if (showAuto) {
++            Spacer(Modifier.width(4.dp))
++            AutoBrightnessButton(
++                autoMode = viewModel.autoMode,
++                onIconClick = { viewModel.onIconClick() },
++                size = 40.dp,
++                off = Color.Transparent,
++            )
++        }
++    }
++}
++
++/** ic_brightness_thumb: a sun of two crossed squares, with a ring cut out around its middle. */
++private fun DrawScope.drawSun(
++    centre: Offset,
++    size: Float,
++    colors: LollipopColors,
++) {
++    val unit = size / 24f
++    val side = 16 * unit
++    val corner = Offset(centre.x - side / 2, centre.y - side / 2)
++    val square = Size(side, side)
++    drawRect(colors.accent, corner, square)
++    rotate(45f, centre) { drawRect(colors.accent, corner, square) }
++    drawCircle(colors.header, 5 * unit, centre, style = Stroke(2 * unit))
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/ui/composable/StyledQuickSettingsContent.kt b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/StyledQuickSettingsContent.kt
+index a0336875177d338bd1b70c7476739193c9199688..e27847fd88d0b9451fabbaa772848287582b255a 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/ui/composable/StyledQuickSettingsContent.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/StyledQuickSettingsContent.kt
+@@ -264,6 +264,10 @@ fun ContentScope.StyledQuickSettingsContent(
+                 ) {
+                     PenguinGridTheme { ChromeQuickSettingsContent(viewModel, modifier) }
+                 }
++            QsPanelStyle.Lollipop ->
++                PenguinGridTheme {
++                    LollipopQuickSettingsContent(viewModel, modifier, mediaSquishiness)
++                }
+             QsPanelStyle.Flow ->
+                 PenguinGridTheme { FlowQuickSettingsContent(viewModel, modifier, mediaSquishiness) }
+         }
