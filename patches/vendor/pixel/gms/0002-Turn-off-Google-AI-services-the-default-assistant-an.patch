@@ -1,0 +1,129 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Tue, 22 Dec 2026 13:37:35 +0530
+Subject: [PATCH 2/2] Turn off Google AI services, the default assistant and
+ usage extras
+
+---
+ common/common-vendor.mk                                  | 5 +----
+ .../etc/default-permissions/default-permissions.xml      | 9 ---------
+ .../GoogleConfigOverlay_GMS/res/values/config.xml        | 8 +++-----
+ .../PixelConfigOverlayCommon_GMS/res/values/config.xml   | 8 ++++----
+ 4 files changed, 8 insertions(+), 22 deletions(-)
+
+diff --git a/common/common-vendor.mk b/common/common-vendor.mk
+index 1300674..a45ed03 100644
+--- a/common/common-vendor.mk
++++ b/common/common-vendor.mk
+@@ -122,7 +122,6 @@ PRODUCT_PACKAGES += \
+     com.google.android.extservices \
+     com.google.android.gmssystem.prodvic \
+     GoogleExtShared \
+-    GooglePrintRecommendationService \
+     DocumentsUIGoogle \
+     TagGoogle \
+     GoogleTTS \
+@@ -151,14 +150,12 @@ PRODUCT_PACKAGES += \
+     SafetyHubPrebuilt \
+     SettingsIntelligenceGooglePrebuilt \
+     SetupWizardPrebuilt_versioned \
+-    TurboPrebuilt \
+     Velvet \
+     EmergencyInfoGoogleNoUi \
+     Flipendo \
+     GoogleServicesFramework \
+     SetupWizardPixelPrebuilt_versioned \
+-    StorageManagerGoogle \
+-    TurboAdapter
++    StorageManagerGoogle
+ 
+ ifneq ($(WITH_GMS_COMMS_SUITE),false)
+ 
+diff --git a/common/proprietary/product/etc/default-permissions/default-permissions.xml b/common/proprietary/product/etc/default-permissions/default-permissions.xml
+index 5e3c689..a9f32be 100644
+--- a/common/proprietary/product/etc/default-permissions/default-permissions.xml
++++ b/common/proprietary/product/etc/default-permissions/default-permissions.xml
+@@ -54,15 +54,6 @@
+         <permission name="android.permission.BLUETOOTH_SCAN" fixed="false"/>
+     </exception>
+ 
+-    <exception package="com.google.android.settings.intelligence">
+-        <!-- Calendar -->
+-        <permission name="android.permission.READ_CALENDAR" fixed="true"/>
+-        <!-- Location -->
+-        <permission name="android.permission.ACCESS_FINE_LOCATION" fixed="false"/>
+-        <permission name="android.permission.ACCESS_BACKGROUND_LOCATION" fixed="false"/>
+-        <!-- Battery Widget -->
+-        <permission name="android.permission.BLUETOOTH_CONNECT" fixed="false"/>
+-    </exception>
+ 
+     <exception package="com.google.android.apps.cbrsnetworkmonitor">
+         <!-- Location access to create CBRS geofences-->
+diff --git a/common/proprietary/product/overlay/GoogleConfigOverlay_GMS/res/values/config.xml b/common/proprietary/product/overlay/GoogleConfigOverlay_GMS/res/values/config.xml
+index 798f1d1..c5b1c75 100644
+--- a/common/proprietary/product/overlay/GoogleConfigOverlay_GMS/res/values/config.xml
++++ b/common/proprietary/product/overlay/GoogleConfigOverlay_GMS/res/values/config.xml
+@@ -61,7 +61,7 @@
+ 
+          This must be set to a valid network recommendation app or empty.
+      -->
+-    <string name="config_defaultNetworkRecommendationProviderPackage" translatable="false">com.google.android.gms</string>
++    <string name="config_defaultNetworkRecommendationProviderPackage" translatable="false"></string>
+ 
+     <!-- The package name of the default search selector app. Must be granted the POST_NOTIFICATIONS
+          permission, and notifications from this app must be given the notification flag
+@@ -86,7 +86,7 @@
+     </string-array>
+ 
+     <!-- The name of the package that will hold the assistant role by default. -->
+-    <string name="config_defaultAssistant" translatable="false">com.google.android.googlequicksearchbox</string>
++    <string name="config_defaultAssistant" translatable="false"></string>
+ 
+     <!-- The name of the package that will hold the dialer role by default. -->
+     <string name="config_defaultDialer" translatable="false">com.android.dialer</string>
+@@ -399,9 +399,7 @@
+     <!-- Defines the default allowlist of package names for preloaded agents authorized to use App
+          Function features. This static list operates as a fallback allowlist in case the
+          updatable allowlist is not available. -->
+-    <string-array name="config_defaultAppFunctionAgentAllowlist" translatable="false">
+-        <item>com.google.android.googlequicksearchbox</item>
+-    </string-array>
++    <string-array name="config_defaultAppFunctionAgentAllowlist" translatable="false"></string-array>
+ 
+     <!-- Package and class info to bind to ProximityProviderService -->
+     <string name="proximity_provider_service_package_name" translatable="false">com.google.android.crossdeviceaccessservice</string>
+diff --git a/common/proprietary/product/overlay/PixelConfigOverlayCommon_GMS/res/values/config.xml b/common/proprietary/product/overlay/PixelConfigOverlayCommon_GMS/res/values/config.xml
+index 8dadf25..6a7e887 100644
+--- a/common/proprietary/product/overlay/PixelConfigOverlayCommon_GMS/res/values/config.xml
++++ b/common/proprietary/product/overlay/PixelConfigOverlayCommon_GMS/res/values/config.xml
+@@ -75,10 +75,10 @@
+     <string name="config_defaultAmbientContextDetectionService" translatable="false">com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiAmbientContextDetectionService</string>
+ 
+     <!-- The component name for the default system on-device intelligence service, -->
+-    <string name="config_defaultOnDeviceIntelligenceService" translatable="false">com.google.android.aicore/com.google.android.apps.aicore.service.isolated.AiCoreIntelligenceService</string>
++    <string name="config_defaultOnDeviceIntelligenceService" translatable="false"></string>
+ 
+     <!-- The component name for the default system on-device sandboxed inference service. -->
+-    <string name="config_defaultOnDeviceSandboxedInferenceService" translatable="false">com.google.android.aicore/com.google.android.apps.aicore.service.isolated.AiCoreIsolatedService</string>
++    <string name="config_defaultOnDeviceSandboxedInferenceService" translatable="false"></string>
+ 
+     <!-- The DeviceConfig namespace for the default system on-device sandboxed inference service. -->
+     <string name="config_defaultOnDeviceIntelligenceDeviceConfigNamespace" translatable="false">aicore</string>
+@@ -105,7 +105,7 @@
+          disabled.
+          Example: "com.android.contentcapture/.ContentcaptureService"
+     -->
+-    <string name="config_defaultContentCaptureService" translatable="false">com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiContentCaptureService</string>
++    <string name="config_defaultContentCaptureService" translatable="false"></string>
+ 
+     <!-- The package name for the system's consumer of dynamic instrumentation events.
+          This service must be trusted, as it can be activated without explicit consent of the user.
+@@ -222,7 +222,7 @@
+     <string name="config_clockFontFamily" translatable="false">google-sans-clock</string>
+ 
+     <!-- Component name that should be granted Notification Assistant access -->
+-    <string name="config_defaultAssistantAccessComponent" translatable="false">com.google.android.as/com.google.android.apps.miphone.aiai.common.notification.service.AiAiNotificationAssistantService</string>
++    <string name="config_defaultAssistantAccessComponent" translatable="false">com.google.android.ext.services/android.ext.services.notification.Assistant</string>
+ 
+     <!-- The component name for the default profile supervisor, which can be set as a profile owner
+     even after user setup is complete. The defined component should be used for supervision purposes
