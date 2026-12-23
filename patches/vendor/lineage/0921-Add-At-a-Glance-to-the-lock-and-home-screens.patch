@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add At a Glance to the lock and home screens
+
+Date, weather, what plays and the next event, without Google. The home screen part and the weather service are from crDroid.
+
+Co-authored-by: Pranav Vashi <neobuddy89@gmail.com>
+Source: https://github.com/crdroidandroid/android_packages_apps_Launcher3/tree/17.0/src/com/android/launcher3/quickspace
+Source: https://github.com/crdroidandroid/android_packages_services_OmniJaws/commit/8a9dfeb9599e9fb75c1ded64692481f977e13459
+Source: https://github.com/crdroidandroid/android_packages_resources_apps/tree/17.0
+---
+
+diff --git a/config/common_mobile.mk b/config/common_mobile.mk
+index 83ad397c671e35c8271d67f424997e9a121d232c..8f10a3b047e4469eb4a7d04f3979ad5b2eec3e70 100644
+--- a/config/common_mobile.mk
++++ b/config/common_mobile.mk
+@@ -19,7 +19,8 @@ PRODUCT_PACKAGES += \
+     Backgrounds \
+     Canvas \
+     Glimpse \
+-    LatinIME
++    LatinIME \
++    OmniJaws
+ 
+ ifeq ($(PRODUCT_TYPE), go)
+ PRODUCT_PACKAGES += \

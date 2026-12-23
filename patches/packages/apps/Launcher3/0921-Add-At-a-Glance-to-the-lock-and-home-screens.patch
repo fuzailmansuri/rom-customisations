@@ -1,0 +1,2233 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add At a Glance to the lock and home screens
+
+Date, weather, what plays and the next event, without Google. The home screen part and the weather service are from crDroid.
+
+Co-authored-by: Pranav Vashi <neobuddy89@gmail.com>
+Source: https://github.com/crdroidandroid/android_packages_apps_Launcher3/tree/17.0/src/com/android/launcher3/quickspace
+Source: https://github.com/crdroidandroid/android_packages_services_OmniJaws/commit/8a9dfeb9599e9fb75c1ded64692481f977e13459
+Source: https://github.com/crdroidandroid/android_packages_resources_apps/tree/17.0
+---
+
+diff --git a/Android.bp b/Android.bp
+index 72e18b77f4a841e6668154bfbe600a1dcc6c0b6b..6ee7e41136fbc98b7fe7bff000989e66a725d17f 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -328,6 +328,7 @@ android_library {
+         "widget_picker_component",
+         "workspace-functions",
+         "org.lineageos.platform",
++        "OmniJawsClient",
+         // Compose dependencies
+         "androidx.compose.runtime_runtime",
+         "androidx.compose.material3_material3",
+diff --git a/AndroidManifest-common.xml b/AndroidManifest-common.xml
+index 384a217f5ad28fa38d50179425bc9b2daba37f66..ea520a9b8072017ad1d1e3747b50e921f25f160e 100644
+--- a/AndroidManifest-common.xml
++++ b/AndroidManifest-common.xml
+@@ -49,6 +49,9 @@
+                      android:featureFlag="android.security.app_lock_apis" />
+     <uses-permission android:name="com.android.systemui.permission.LAUNCH_ACCESSIBILITY_SHORTCUT_CHOOSER_DIALOG" />
+     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
++    <!-- At A Glance: the song that is playing, and the weather -->
++    <uses-permission android:name="android.permission.MEDIA_CONTENT_CONTROL" />
++    <uses-permission android:name="org.omnirom.omnijaws.READ_WEATHER" />
+     <uses-permission android:name="android.permission.ACCESS_CONTEXTUAL_SEARCH" />
+ 
+     <permission
+diff --git a/com.android.launcher3-extra.xml b/com.android.launcher3-extra.xml
+index 55468deb3b74cb4209eb4497a3b70fe46968c3bc..2761863b6e1c98b3195a0784235a4ee87743469b 100644
+--- a/com.android.launcher3-extra.xml
++++ b/com.android.launcher3-extra.xml
+@@ -17,5 +17,6 @@
+ <permissions>
+     <privapp-permissions package="com.android.launcher3">
+         <permission name="android.permission.ACCESS_CONTEXTUAL_SEARCH" />
++        <permission name="android.permission.MEDIA_CONTENT_CONTROL" />
+     </privapp-permissions>
+ </permissions>
+diff --git a/res/drawable/baseline_audiotrack_24.xml b/res/drawable/baseline_audiotrack_24.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..bd8e9daa03da6ad20c4e12f0da5c10bd2cd43bb7
+--- /dev/null
++++ b/res/drawable/baseline_audiotrack_24.xml
+@@ -0,0 +1,10 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24"
++    android:tint="?attr/colorControlNormal">
++  <path
++      android:fillColor="@android:color/white"
++      android:pathData="M12,3v9.28c-0.47,-0.17 -0.97,-0.28 -1.5,-0.28C8.01,12 6,14.01 6,16.5S8.01,21 10.5,21c2.31,0 4.2,-1.75 4.45,-4H15V6h4V3h-7z"/>
++</vector>
+diff --git a/res/drawable/bg_quickspace.xml b/res/drawable/bg_quickspace.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..3e3a98db80bdd6f8ab042a19d0a51cef097aba02
+--- /dev/null
++++ b/res/drawable/bg_quickspace.xml
+@@ -0,0 +1,17 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Copyright (C) 2018-2025 crDroid Android Project
++
++     Licensed under the Apache License, Version 2.0 (the "License");
++     you may not use this file except in compliance with the License.
++     You may obtain a copy of the License at
++
++          http://www.apache.org/licenses/LICENSE-2.0
++
++     Unless required by applicable law or agreed to in writing, software
++     distributed under the License is distributed on an "AS IS" BASIS,
++     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++     See the License for the specific language governing permissions and
++     limitations under the License.
++-->
++<shape xmlns:android="http://schemas.android.com/apk/res/android"
++    android:shape="rectangle" />
+\ No newline at end of file
+diff --git a/res/layout/quickspace_alternate_double.xml b/res/layout/quickspace_alternate_double.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..3f408eaecd6dd0b92158bcbfe0dea93204321f43
+--- /dev/null
++++ b/res/layout/quickspace_alternate_double.xml
+@@ -0,0 +1,220 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2020-2025 crDroid Android Project
++     Licensed under the Apache License, Version 2.0 (the "License");
++     you may not use this file except in compliance with the License.
++     You may obtain a copy of the License at
++          http://www.apache.org/licenses/LICENSE-2.0
++     Unless required by applicable law or agreed to in writing, software
++     distributed under the License is distributed on an "AS IS" BASIS,
++     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++     See the License for the specific language governing permissions and
++     limitations under the License.
++-->
++
++<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:launcher="http://schemas.android.com/apk/res-auto"
++    android:id="@+id/quickspace_content"
++    android:layout_width="wrap_content"
++    android:layout_height="wrap_content"
++    android:layout_gravity="start|center_vertical"
++    android:orientation="vertical"
++    android:clipChildren="false"
++    android:clipToPadding="false">
++
++    <LinearLayout
++        android:layout_width="wrap_content"
++        android:layout_height="wrap_content"
++        android:orientation="horizontal"
++        android:layout_gravity="start|center_vertical"
++        android:gravity="start|center_vertical"
++        android:paddingStart="16dp"
++        android:paddingTop="6dp"
++        android:clipChildren="false"
++        android:clipToPadding="false">
++
++        <com.android.launcher3.quickspace.views.DoubleShadowTextView
++            android:id="@+id/extended_greetings"
++            style="@style/QuickSpaceText"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:layout_gravity="start|center_vertical"
++            android:textColor="?workspaceAccentColor"
++            android:textSize="@dimen/quickspace_alternate_title_size"
++            android:visibility="gone"
++            android:paddingEnd="6dp"
++            launcher:ambientShadowBlur="3dp"
++            launcher:ambientShadowColor="?workspaceAmbientShadowColor"
++            launcher:keyShadowBlur="2dp"
++            launcher:keyShadowColor="?workspaceKeyShadowColor"
++            launcher:keyShadowOffsetX="0.5dip" />
++
++        <ImageView
++            android:id="@+id/now_playing_icon_sub"
++            android:layout_width="24dp"
++            android:layout_height="18dp"
++            android:visibility="gone"
++            android:src="@drawable/baseline_audiotrack_24"
++            android:tint="?workspaceAccentColor"
++            android:layout_gravity="start|center_vertical"
++            android:scaleType="fitXY"
++            android:layout_weight="0.0"
++            android:paddingEnd="6dp" />
++
++        <LinearLayout
++            android:id="@+id/quick_event_weather_content"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:layout_gravity="start|center_vertical"
++            android:layout_weight="0.0"
++            android:clickable="true"
++            android:gravity="start|center_vertical"
++            android:orientation="horizontal"
++            android:clipChildren="false"
++            android:clipToPadding="false">
++
++            <ImageView
++                android:id="@+id/quick_event_weather_icon"
++                android:layout_width="20dp"
++                android:layout_height="20dp"
++                android:layout_gravity="start|center_vertical"
++                android:scaleType="fitXY" />
++
++            <com.android.launcher3.quickspace.views.DoubleShadowTextView
++                android:id="@+id/quick_event_weather_temp"
++                style="@style/QuickSpaceText"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:layout_gravity="start|center_vertical"
++                android:drawablePadding="8dp"
++                android:paddingStart="6dp"
++                android:textColor="?workspaceTextColor"
++                android:textSize="@dimen/quickspace_alternate_subtitle_size"
++                android:letterSpacing="0.01"
++                launcher:ambientShadowBlur="3dp"
++                launcher:ambientShadowColor="?workspaceAmbientShadowColor"
++                launcher:keyShadowBlur="2dp"
++                launcher:keyShadowColor="?workspaceKeyShadowColor"
++                launcher:keyShadowOffsetX="0.5dip" />
++
++        </LinearLayout>
++
++    </LinearLayout>
++
++    <LinearLayout
++        android:layout_width="wrap_content"
++        android:layout_height="wrap_content"
++        android:orientation="horizontal"
++        android:layout_gravity="start|center_vertical"
++        android:gravity="start|center_vertical"
++        android:paddingStart="16dp"
++        android:paddingTop="6dp"
++        android:clipChildren="false"
++        android:clipToPadding="false">
++
++        <com.android.launcher3.quickspace.views.DoubleShadowTextView
++            android:id="@+id/extended_greetings_clock"
++            style="@style/QuickSpaceText"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:layout_gravity="start|center_vertical"
++            android:textColor="?workspaceAccentColor"
++            android:textSize="@dimen/quickspace_alternate_subtitle_size"
++            android:paddingEnd="6dp"
++            android:visibility="gone"
++            launcher:ambientShadowBlur="3dp"
++            launcher:ambientShadowColor="?workspaceAmbientShadowColor"
++            launcher:keyShadowBlur="2dp"
++            launcher:keyShadowColor="?workspaceKeyShadowColor"
++            launcher:keyShadowOffsetX="0.5dip" />
++
++        <com.android.launcher3.quickspace.views.DoubleShadowTextView
++            android:id="@+id/quick_event_title"
++            style="@style/QuickSpaceText"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:layout_gravity="start|center_vertical"
++            android:singleLine="true"
++            android:scrollHorizontally="true"
++            android:focusable="true"
++            android:focusableInTouchMode="true"
++            android:textColor="?workspaceTextColor"
++            android:textSize="@dimen/quickspace_alternate_subtitle_size"
++            launcher:ambientShadowBlur="3dp"
++            launcher:ambientShadowColor="?workspaceAmbientShadowColor"
++            launcher:keyShadowBlur="2dp"
++            launcher:keyShadowColor="?workspaceKeyShadowColor"
++            launcher:keyShadowOffsetX="0.5dip" />
++
++    </LinearLayout>
++
++    <LinearLayout
++        android:id="@+id/subtitle_line"
++        android:layout_width="wrap_content"
++        android:layout_height="wrap_content"
++        android:layout_gravity="start|center_vertical"
++        android:layout_marginEnd="16dp"
++        android:orientation="horizontal"
++        android:paddingStart="16dp"
++        android:paddingTop="6dp"
++        android:clipChildren="false"
++        android:clipToPadding="false">
++
++        <ImageView
++            android:id="@+id/quick_event_icon_sub"
++            android:layout_width="26dp"
++            android:layout_height="20dp"
++            android:layout_gravity="start|center_vertical"
++            android:scaleType="fitXY"
++            android:layout_weight="0.0"
++            android:paddingEnd="6dp" />
++
++        <com.android.launcher3.quickspace.views.DoubleShadowTextView
++            android:id="@+id/quick_event_title_sub_colored"
++            style="@style/QuickSpaceText"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:layout_gravity="start|center_vertical"
++            android:layout_weight="1.0"
++            android:drawablePadding="8dp"
++            android:visibility="gone"
++            android:includeFontPadding="false"
++            android:singleLine="true"
++            android:scrollHorizontally="true"
++            android:focusable="true"
++            android:focusableInTouchMode="true"
++            android:textColor="?workspaceAccentColor"
++            android:textSize="@dimen/quickspace_alternate_subtitle_size"
++            android:letterSpacing="0.01"
++            android:paddingEnd="6dp"
++            launcher:ambientShadowBlur="3dp"
++            launcher:ambientShadowColor="?workspaceAmbientShadowColor"
++            launcher:keyShadowBlur="2dp"
++            launcher:keyShadowColor="?workspaceKeyShadowColor"
++            launcher:keyShadowOffsetX="0.5dip" />
++
++        <com.android.launcher3.quickspace.views.DoubleShadowTextView
++            android:id="@+id/quick_event_title_sub"
++            style="@style/QuickSpaceSubText"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:layout_gravity="start|center_vertical"
++            android:layout_weight="1.0"
++            android:drawablePadding="8dp"
++            android:includeFontPadding="false"
++            android:singleLine="true"
++            android:scrollHorizontally="true"
++            android:focusable="true"
++            android:focusableInTouchMode="true"
++            android:textColor="?workspaceTextColor"
++            android:textSize="@dimen/quickspace_alternate_subtitle_size"
++            android:letterSpacing="0.01"
++            launcher:ambientShadowBlur="3dp"
++            launcher:ambientShadowColor="?workspaceAmbientShadowColor"
++            launcher:keyShadowBlur="2dp"
++            launcher:keyShadowColor="?workspaceKeyShadowColor"
++            launcher:keyShadowOffsetX="0.5dip" />
++
++    </LinearLayout>
++
++</LinearLayout>
+diff --git a/res/layout/quickspace_doubleline.xml b/res/layout/quickspace_doubleline.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..99b9a06fb81985cab202767498d93e06a0e9dee7
+--- /dev/null
++++ b/res/layout/quickspace_doubleline.xml
+@@ -0,0 +1,129 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2020-2025 crDroid Android Project
++     Licensed under the Apache License, Version 2.0 (the "License");
++     you may not use this file except in compliance with the License.
++     You may obtain a copy of the License at
++          http://www.apache.org/licenses/LICENSE-2.0
++     Unless required by applicable law or agreed to in writing, software
++     distributed under the License is distributed on an "AS IS" BASIS,
++     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++     See the License for the specific language governing permissions and
++     limitations under the License.
++-->
++
++<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:launcher="http://schemas.android.com/apk/res-auto"
++    android:id="@+id/quickspace_content"
++    android:layout_width="wrap_content"
++    android:layout_height="wrap_content"
++    android:layout_gravity="start|center_vertical"
++    android:orientation="vertical"
++    android:clipChildren="false"
++    android:clipToPadding="false">
++
++    <com.android.launcher3.quickspace.views.DoubleShadowTextView
++        android:id="@+id/quick_event_title"
++        style="@style/QuickSpaceText"
++        android:layout_width="wrap_content"
++        android:layout_height="wrap_content"
++        android:layout_gravity="start|center_vertical"
++        android:paddingStart="16dp"
++        android:paddingTop="6dp"
++        android:singleLine="true"
++        android:scrollHorizontally="true"
++        android:focusable="true"
++        android:focusableInTouchMode="true"
++        android:textColor="?workspaceTextColor"
++        android:textSize="@dimen/quickspace_title_size"
++        launcher:ambientShadowBlur="3dp"
++        launcher:ambientShadowColor="?workspaceAmbientShadowColor"
++        launcher:keyShadowBlur="2dp"
++        launcher:keyShadowColor="?workspaceKeyShadowColor"
++        launcher:keyShadowOffsetX="0.5dip" />
++
++        <LinearLayout
++            android:id="@+id/quick_event_weather_content"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:layout_gravity="start|center_vertical"
++            android:layout_weight="0.0"
++            android:clickable="true"
++            android:gravity="start|center_vertical"
++            android:orientation="horizontal"
++            android:paddingStart="16dp"
++            android:paddingTop="6dp"
++            android:clipChildren="false"
++            android:clipToPadding="false">
++
++            <ImageView
++                android:id="@+id/quick_event_weather_icon"
++                android:layout_width="20dp"
++                android:layout_height="20dp"
++                android:layout_gravity="start|center_vertical"
++                android:scaleType="fitXY" />
++
++            <com.android.launcher3.quickspace.views.DoubleShadowTextView
++                android:id="@+id/quick_event_weather_temp"
++                style="@style/QuickSpaceSubText"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:layout_gravity="start|center_vertical"
++                android:drawablePadding="8dp"
++                android:paddingStart="6dp"
++                android:textColor="?workspaceTextColor"
++                android:textSize="@dimen/quickspace_subtitle_size"
++                android:letterSpacing="0.01"
++                launcher:ambientShadowBlur="3dp"
++                launcher:ambientShadowColor="?workspaceAmbientShadowColor"
++                launcher:keyShadowBlur="2dp"
++                launcher:keyShadowColor="?workspaceKeyShadowColor"
++                launcher:keyShadowOffsetX="0.5dip" />
++        </LinearLayout>
++
++    <LinearLayout
++        android:id="@+id/subtitle_line"
++        android:layout_width="wrap_content"
++        android:layout_height="wrap_content"
++        android:layout_gravity="start|center_vertical"
++        android:layout_marginEnd="16dp"
++        android:orientation="horizontal"
++        android:paddingStart="16dp"
++        android:paddingTop="6dp"
++        android:clipChildren="false"
++        android:clipToPadding="false">
++
++        <ImageView
++            android:id="@+id/quick_event_icon_sub"
++            android:layout_width="26dp"
++            android:layout_height="20dp"
++            android:layout_gravity="start|center_vertical"
++            android:scaleType="fitXY"
++            android:layout_weight="0.0"
++            android:paddingEnd="6dp" />
++
++        <com.android.launcher3.quickspace.views.DoubleShadowTextView
++            android:id="@+id/quick_event_title_sub"
++            style="@style/QuickSpaceSubText"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:layout_gravity="start|center_vertical"
++            android:layout_weight="1.0"
++            android:drawablePadding="8dp"
++            android:includeFontPadding="false"
++            android:singleLine="true"
++            android:scrollHorizontally="true"
++            android:focusable="true"
++            android:focusableInTouchMode="true"
++            android:textColor="?workspaceTextColor"
++            android:textSize="@dimen/quickspace_subtitle_size"
++            android:letterSpacing="0.01"
++            launcher:ambientShadowBlur="3dp"
++            launcher:ambientShadowColor="?workspaceAmbientShadowColor"
++            launcher:keyShadowBlur="2dp"
++            launcher:keyShadowColor="?workspaceKeyShadowColor"
++            launcher:keyShadowOffsetX="0.5dip" />
++
++    </LinearLayout>
++
++</LinearLayout>
+diff --git a/res/layout/reserved_container_workspace.xml b/res/layout/reserved_container_workspace.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..b79ab0a8640736c66bb4ae09a01821b64b7e26fb
+--- /dev/null
++++ b/res/layout/reserved_container_workspace.xml
+@@ -0,0 +1,27 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2018-2025 crDroid Android Project
++
++     Licensed under the Apache License, Version 2.0 (the "License");
++     you may not use this file except in compliance with the License.
++     You may obtain a copy of the License at
++
++          http://www.apache.org/licenses/LICENSE-2.0
++
++     Unless required by applicable law or agreed to in writing, software
++     distributed under the License is distributed on an "AS IS" BASIS,
++     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++     See the License for the specific language governing permissions and
++     limitations under the License.
++-->
++<com.android.launcher3.quickspace.QuickSpaceView
++        xmlns:android="http://schemas.android.com/apk/res/android"
++        android:id="@id/search_container_workspace"
++        android:background="?android:selectableItemBackground"
++        android:clickable="false"
++        android:layout_width="fill_parent"
++        android:layout_height="0dp"
++        android:animateLayoutChanges="true">
++
++    <include layout="@layout/quickspace_doubleline" />
++</com.android.launcher3.quickspace.QuickSpaceView>
+diff --git a/res/values/quickspace_strings.xml b/res/values/quickspace_strings.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..79e6ed1dfb702a8d5c3a8f59a979476df9f0a61e
+--- /dev/null
++++ b/res/values/quickspace_strings.xml
+@@ -0,0 +1,63 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2016-2025 crDroid Android Project
++
++     Licensed under the Apache License, Version 2.0 (the "License");
++     you may not use this file except in compliance with the License.
++     You may obtain a copy of the License at
++
++          http://www.apache.org/licenses/LICENSE-2.0
++
++     Unless required by applicable law or agreed to in writing, software
++     distributed under the License is distributed on an "AS IS" BASIS,
++     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++     See the License for the specific language governing permissions and
++     limitations under the License.
++-->
++<resources>
++
++    <!-- QuickSpace -->
++    <string name="show_quickspace_title">At A Glance</string>
++    <string name="show_quickspace_summary">Show at the top of your home screen</string>
++    <string name="quickspace_date_format" translatable="false">EEE, MMM d</string>
++    <string name="quickspace_date_format_minimalistic" translatable="false">EEEE, MMMM d</string>
++
++    <!-- QuickSpace: QuickEvent: Greetings -->
++    <string name="quickspace_grt_morning">Good morning.</string>
++    <string name="quickspace_grt_evening">Good evening.</string>
++    <string name="quickspace_grt_afternoon">Good afternoon.</string>
++    <string name="quickspace_grt_night">Good night.</string>
++    <string name="quickspace_grt_general">Good day.</string>
++    <string name="quickspace_ext_one">Today is</string>
++    <string name="quickspace_ext_two">It\'s</string>
++
++    <!-- QuickSpace: QuickEvent: Ambient Play -->
++    <string name="qe_now_playing_unknown_artist">Unknown Artist</string>
++    <string name="qe_now_playing_ext_one">Now playing</string>
++    <string name="qe_now_playing_by">By</string>
++
++    <!-- Quickspace Now Playing -->
++    <string name="quickspace_now_playing_title">Now playing</string>
++    <string name="quickspace_now_playing_summary">Show the song you\'re playing</string>
++
++    <!-- Quickspace alternative view -->
++    <string name="quickspace_alternate_style_title">Extended style</string>
++    <string name="quickspace_alternate_style_summary">Switch to extended style</string>
++
++    <string name="quick_event_ambient_weather_title">Weather update</string>
++    <string name="quick_event_ambient_weather_summary">Display current weather update</string>
++    <string name="quick_event_weather_clouds">Cloudy</string>
++    <string name="quick_event_weather_rain">Rainy</string>
++    <string name="quick_event_weather_clear">Clear Sky</string>
++    <string name="quick_event_weather_storm">Stormy</string>
++    <string name="quick_event_weather_snow">Snowy</string>
++    <string name="quick_event_weather_wind">Windy</string>
++    <string name="quick_event_weather_mist">Misty</string>
++    <string name="quick_event_weather_city_title">Current location</string>
++    <string name="quick_event_weather_city_summary">Display current weather location</string>
++    <string name="quick_event_weather_text_title">Current condition</string>
++    <string name="quick_event_weather_text_summary">Display current weather condition summary</string>
++    <string name="quickspace_weather_settings_title">Weather source and location</string>
++    <string name="quickspace_weather_settings_summary">Turn on the weather here first</string>
++
++</resources>
+diff --git a/res/values/quickspace_styles.xml b/res/values/quickspace_styles.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..e903ff59e7a449b9507630b4e81d97ac816167e6
+--- /dev/null
++++ b/res/values/quickspace_styles.xml
+@@ -0,0 +1,32 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2016-2025 crDroid Android Project
++
++     Licensed under the Apache License, Version 2.0 (the "License");
++     you may not use this file except in compliance with the License.
++     You may obtain a copy of the License at
++
++          http://www.apache.org/licenses/LICENSE-2.0
++
++     Unless required by applicable law or agreed to in writing, software
++     distributed under the License is distributed on an "AS IS" BASIS,
++     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++     See the License for the specific language governing permissions and
++     limitations under the License.
++-->
++<resources>
++
++    <!-- QuickSpace -->
++    <style name="QuickSpaceText">
++        <item name="android:fontFamily">@*android:string/config_headlineFontFamily</item>
++    </style>
++
++    <style name="QuickSpaceSubText">
++        <item name="android:fontFamily">@*android:string/config_bodyFontFamily</item>
++    </style>
++
++    <dimen name="quickspace_title_size">20sp</dimen>
++    <dimen name="quickspace_subtitle_size">16sp</dimen>
++    <dimen name="quickspace_alternate_title_size">18sp</dimen>
++    <dimen name="quickspace_alternate_subtitle_size">16sp</dimen>
++</resources>
+diff --git a/res/xml/launcher_preferences.xml b/res/xml/launcher_preferences.xml
+index 35e65c1070a5a2123bc83d6f2be542c7c140afba..bf3412ab4bcdf63fa966c50e1505cb68938c8b68 100644
+--- a/res/xml/launcher_preferences.xml
++++ b/res/xml/launcher_preferences.xml
+@@ -100,6 +100,70 @@
+         android:summary="@string/pref_show_google_now_summary"
+         android:title="@string/title_show_google_app" />
+ 
++    <PreferenceCategory
++        android:key="pref_quickspace_category"
++        android:title="@string/show_quickspace_title">
++
++        <SwitchPreferenceCompat
++            android:key="pref_quickspace"
++            android:title="@string/show_quickspace_title"
++            android:summary="@string/show_quickspace_summary"
++            android:defaultValue="false"
++            android:persistent="true" />
++
++        <SwitchPreferenceCompat
++            android:key="pref_quickspace_alt"
++            android:title="@string/quickspace_alternate_style_title"
++            android:summary="@string/quickspace_alternate_style_summary"
++            android:dependency="pref_quickspace"
++            android:defaultValue="false"
++            android:persistent="true" />
++
++        <SwitchPreferenceCompat
++            android:key="pref_quickspace_np"
++            android:title="@string/quickspace_now_playing_title"
++            android:summary="@string/quickspace_now_playing_summary"
++            android:dependency="pref_quickspace"
++            android:defaultValue="true"
++            android:persistent="true" />
++
++        <SwitchPreferenceCompat
++            android:key="pref_quickspace_weather"
++            android:title="@string/quick_event_ambient_weather_title"
++            android:summary="@string/quick_event_ambient_weather_summary"
++            android:dependency="pref_quickspace"
++            android:defaultValue="true"
++            android:persistent="true" />
++
++        <SwitchPreferenceCompat
++            android:key="pref_quickspace_weather_city"
++            android:title="@string/quick_event_weather_city_title"
++            android:summary="@string/quick_event_weather_city_summary"
++            android:dependency="pref_quickspace_weather"
++            android:defaultValue="false"
++            android:persistent="true" />
++
++        <SwitchPreferenceCompat
++            android:key="pref_quickspace_weather_text"
++            android:title="@string/quick_event_weather_text_title"
++            android:summary="@string/quick_event_weather_text_summary"
++            android:dependency="pref_quickspace_weather"
++            android:defaultValue="true"
++            android:persistent="true" />
++
++        <Preference
++            android:key="pref_quickspace_weather_settings"
++            android:title="@string/quickspace_weather_settings_title"
++            android:summary="@string/quickspace_weather_settings_summary"
++            android:dependency="pref_quickspace_weather">
++            <intent
++                android:action="android.intent.action.MAIN"
++                android:targetPackage="org.omnirom.omnijaws"
++                android:targetClass="org.omnirom.omnijaws.SettingsActivity" />
++        </Preference>
++
++    </PreferenceCategory>
++
+     <Preference
+         android:key="pref_trust_apps"
+         android:title="@string/trust_apps_manager_name" />
+diff --git a/src/com/android/launcher3/Launcher.java b/src/com/android/launcher3/Launcher.java
+index 9d3341aa308553b5165417c9c26c497fd9fac67d..d2825d6dc270b6ff7adcb3950378b58be3d7d453 100644
+--- a/src/com/android/launcher3/Launcher.java
++++ b/src/com/android/launcher3/Launcher.java
+@@ -198,6 +198,7 @@ import com.android.launcher3.popup.PopupContainer;
+ import com.android.launcher3.popup.PopupController;
+ import com.android.launcher3.popup.SystemShortcut;
+ import com.android.launcher3.popup.WorkspaceLongPressOptions;
++import com.android.launcher3.quickspace.QuickSpaceView;
+ import com.android.launcher3.statemanager.StateManager;
+ import com.android.launcher3.statemanager.StateManager.StateHandler;
+ import com.android.launcher3.statemanager.StatefulActivity;
+@@ -1114,6 +1115,10 @@ public class Launcher extends StatefulActivity<LauncherState>
+         TraceHelper.INSTANCE.beginSection(ON_RESUME_EVT);
+         super.onResume();
+         mLauncherUiState.setIsResumedActivity(true);
++        QuickSpaceView quickSpace = getQuickSpace();
++        if (quickSpace != null) {
++            quickSpace.onResume();
++        }
+         DragView.removeAllViews(this);
+         TraceHelper.INSTANCE.endSection();
+     }
+@@ -1125,6 +1130,10 @@ public class Launcher extends StatefulActivity<LauncherState>
+ 
+         super.onPause();
+         mLauncherUiState.setIsResumedActivity(false);
++        QuickSpaceView quickSpace = getQuickSpace();
++        if (quickSpace != null) {
++            quickSpace.onPause();
++        }
+         mDragController.cancelDrag();
+         mLastTouchUpTime = -1;
+         mDropTargetBar.animateToVisibility(false);
+@@ -1132,6 +1141,12 @@ public class Launcher extends StatefulActivity<LauncherState>
+         mAppWidgetHolder.setActivityResumed(false);
+     }
+ 
++    /** At A Glance, or null while it is off. The workspace replaces it on every reload. */
++    @Nullable
++    private QuickSpaceView getQuickSpace() {
++        return mWorkspace == null ? null : mWorkspace.findViewById(R.id.search_container_workspace);
++    }
++
+     /**
+      * Restores the previous state, if it exists.
+      *
+@@ -1190,6 +1205,7 @@ public class Launcher extends StatefulActivity<LauncherState>
+         // default state, otherwise we will update to the wrong offsets in RTL
+         mWorkspace.lockWallpaperToDefaultPage();
+         mWorkspace.bindAndInitFirstWorkspaceScreen();
++        LauncherPrefs.get(this).addListener(mQuickSpaceListener, LauncherPrefs.SHOW_QUICKSPACE);
+         mDragController.addDragListener(mWorkspace);
+ 
+         // Get the search/delete/uninstall bar
+@@ -1400,6 +1416,10 @@ public class Launcher extends StatefulActivity<LauncherState>
+ 
+     private final ScreenOnListener mScreenOnListener = this::onScreenOnChanged;
+ 
++    // Binds the first page again, with or without the row of At A Glance.
++    private final LauncherPrefChangeListener mQuickSpaceListener =
++            key -> mModel.forceReload("At A Glance changed");
++
+     @Override
+     public void onDetachedFromWindow() {
+         super.onDetachedFromWindow();
+@@ -1586,6 +1606,11 @@ public class Launcher extends StatefulActivity<LauncherState>
+             mNaturalScrollingChangedSafeCloseable = null;
+         }
+         ScreenOnTracker.INSTANCE.get(this).removeListener(mScreenOnListener);
++        LauncherPrefs.get(this).removeListener(mQuickSpaceListener, LauncherPrefs.SHOW_QUICKSPACE);
++        QuickSpaceView quickSpace = getQuickSpace();
++        if (quickSpace != null) {
++            quickSpace.onDestroy();
++        }
+ 
+         mModel.removeCallbacks(modelCallbacks);
+         mRotationHelper.destroy();
+diff --git a/src/com/android/launcher3/LauncherPrefs.kt b/src/com/android/launcher3/LauncherPrefs.kt
+index dda000f0395e17861232bf7973452c26c9ac858b..c905807691dc2d25f8aacd395c3ca65b745570a9 100644
+--- a/src/com/android/launcher3/LauncherPrefs.kt
++++ b/src/com/android/launcher3/LauncherPrefs.kt
+@@ -362,6 +362,16 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
+ 
+         @JvmField val SHOW_HOTSEAT_QSB = backedUpItem("pref_show_hotseat_qsb", true)
+ 
++        // At A Glance
++        @JvmField val SHOW_QUICKSPACE = backedUpItem("pref_quickspace", false)
++        @JvmField val SHOW_QUICKSPACE_ALT = backedUpItem("pref_quickspace_alt", false)
++        @JvmField val SHOW_QUICKSPACE_NOWPLAYING = backedUpItem("pref_quickspace_np", true)
++        @JvmField val SHOW_QUICKSPACE_WEATHER = backedUpItem("pref_quickspace_weather", true)
++        @JvmField
++        val SHOW_QUICKSPACE_WEATHER_CITY = backedUpItem("pref_quickspace_weather_city", false)
++        @JvmField
++        val SHOW_QUICKSPACE_WEATHER_TEXT = backedUpItem("pref_quickspace_weather_text", true)
++
+         @JvmStatic
+         fun isHotseatQsbEnabled(context: Context): Boolean {
+             return try {
+diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher3/Workspace.java
+index 6e417053a9c5402339a5cb46abd93fae18fa7d3d..6f427d80619b50e33b61baa6c906c91308665711 100644
+--- a/src/com/android/launcher3/Workspace.java
++++ b/src/com/android/launcher3/Workspace.java
+@@ -726,7 +726,19 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
+      */
+     public void bindAndInitFirstWorkspaceScreen() {
+         // Add the first page
+-        insertNewWorkspaceScreen(Workspace.FIRST_SCREEN_ID, getChildCount());
++        CellLayout firstPage = insertNewWorkspaceScreen(Workspace.FIRST_SCREEN_ID, getChildCount());
++        if (!LauncherPrefs.SHOW_QUICKSPACE.get(getContext())) {
++            return;
++        }
++        View quickSpace = LayoutInflater.from(getContext())
++                .inflate(R.layout.reserved_container_workspace, firstPage, false);
++        CellLayoutLayoutParams lp = new CellLayoutLayoutParams(
++                0, 0, mLauncher.getDeviceProfile().inv.numColumns, 1);
++        lp.canReorder = false;
++        if (!firstPage.addViewToCellLayout(
++                quickSpace, 0, R.id.search_container_workspace, lp, true)) {
++            Log.e(TAG, "Failed to add At A Glance to the first page");
++        }
+     }
+ 
+     public void removeAllWorkspaceScreens() {
+diff --git a/src/com/android/launcher3/model/LoaderTask.java b/src/com/android/launcher3/model/LoaderTask.java
+index f5dddb74a03e326c8d686ea9126280467037ade2..a9f19bdb25c432cf963a1566c22f85da298e45b4 100644
+--- a/src/com/android/launcher3/model/LoaderTask.java
++++ b/src/com/android/launcher3/model/LoaderTask.java
+@@ -17,6 +17,7 @@
+ package com.android.launcher3.model;
+ 
+ import static com.android.launcher3.LauncherPrefs.IS_FIRST_LOAD_AFTER_RESTORE;
++import static com.android.launcher3.WorkspaceLayoutManager.FIRST_SCREEN_ID;
+ import static com.android.launcher3.icons.CacheableShortcutInfo.convertShortcutsToCacheableShortcuts;
+ import static com.android.launcher3.icons.cache.CacheLookupFlag.DEFAULT_LOOKUP_FLAG;
+ import static com.android.launcher3.model.FirstScreenBroadcastHelper.DISABLE_INSTALLED_APPS_BROADCAST;
+@@ -35,6 +36,7 @@ import static com.android.launcher3.util.LooperExecutor.CALLER_LOADER_TASK;
+ import static com.android.launcher3.util.PackageManagerHelper.hasShortcutsPermission;
+ 
+ import android.appwidget.AppWidgetProviderInfo;
++import android.content.ContentValues;
+ import android.content.Context;
+ import android.content.Intent;
+ import android.content.IntentFilter;
+@@ -43,6 +45,7 @@ import android.content.pm.LauncherApps;
+ import android.content.pm.PackageInstaller.SessionInfo;
+ import android.content.pm.PackageManager;
+ import android.content.pm.ShortcutInfo;
++import android.database.Cursor;
+ import android.net.Uri;
+ import android.os.Bundle;
+ import android.os.Process;
+@@ -60,6 +63,7 @@ import com.android.launcher3.Flags;
+ import com.android.launcher3.InvariantDeviceProfile;
+ import com.android.launcher3.LauncherModel;
+ import com.android.launcher3.LauncherPrefs;
++import com.android.launcher3.LauncherSettings.Favorites;
+ import com.android.launcher3.Utilities;
+ import com.android.launcher3.automation.AutomationRepository;
+ import com.android.launcher3.backuprestore.LauncherRestoreEventLogger;
+@@ -92,6 +96,7 @@ import com.android.launcher3.pm.PackageInstallInfo;
+ import com.android.launcher3.pm.UserCache;
+ import com.android.launcher3.pm.UserCache.CachedUserInfo;
+ import com.android.launcher3.pm.UserManagerState;
++import com.android.launcher3.provider.LauncherDbUtils.SQLiteTransaction;
+ import com.android.launcher3.shortcuts.ShortcutKey;
+ import com.android.launcher3.shortcuts.ShortcutRequest;
+ import com.android.launcher3.shortcuts.ShortcutRequest.QueryResult;
+@@ -453,6 +458,46 @@ public class LoaderTask implements Runnable {
+         this.notify();
+     }
+ 
++    /**
++     * Moves what is in the top row of the first page out of the way of At A Glance: the whole page
++     * down by one row when it fits, else that row to a new page.
++     */
++    private void clearTopRow(ModelDbController dbController) {
++        final String onFirstPage = Favorites.CONTAINER + "=" + Favorites.CONTAINER_DESKTOP
++                + " AND " + Favorites.SCREEN + "=" + FIRST_SCREEN_ID;
++        final ArrayList<int[]> items = new ArrayList<>();
++        int top = Integer.MAX_VALUE;
++        int bottom = 0;
++        try (Cursor c = dbController.query(
++                new String[] {Favorites._ID, Favorites.CELLY, Favorites.SPANY},
++                onFirstPage, null, null)) {
++            while (c.moveToNext()) {
++                final int row = c.getInt(1);
++                items.add(new int[] {c.getInt(0), row});
++                top = Math.min(top, row);
++                bottom = Math.max(bottom, row + c.getInt(2));
++            }
++        }
++        if (items.isEmpty() || top > 0) return;
++
++        final boolean fits = bottom < mIDP.numRows;
++        final int newScreen = fits ? FIRST_SCREEN_ID : dbController.getNewScreenId();
++        try (SQLiteTransaction transaction = dbController.newTransaction()) {
++            for (int[] item : items) {
++                final ContentValues values = new ContentValues();
++                if (fits) {
++                    values.put(Favorites.CELLY, item[1] + 1);
++                } else if (item[1] == 0) {
++                    values.put(Favorites.SCREEN, newScreen);
++                } else {
++                    continue;
++                }
++                dbController.update(values, Favorites._ID + "=" + item[0], null);
++            }
++            transaction.commit();
++        }
++    }
++
+     private void loadWorkspaceImpl(
+             List<CacheableShortcutInfo> allDeepShortcuts,
+             String selection,
+@@ -474,6 +519,10 @@ public class LoaderTask implements Runnable {
+             mPrefs.put(PREF_MIGRATION_PENDING, true);
+         }
+ 
++        if (mPrefs.get(LauncherPrefs.SHOW_QUICKSPACE)) {
++            clearTopRow(dbController);
++        }
++
+         synchronized (mBgDataModel) {
+             mBgDataModel.clear();
+             mPendingPackages.clear();
+diff --git a/src/com/android/launcher3/model/WorkspaceItemSpaceFinder.java b/src/com/android/launcher3/model/WorkspaceItemSpaceFinder.java
+index 264d8bc00befc40e81908fe714b10d4ad82643e9..ffdf66ca14bedde512b794ae8c8793e49e0c5a7e 100644
+--- a/src/com/android/launcher3/model/WorkspaceItemSpaceFinder.java
++++ b/src/com/android/launcher3/model/WorkspaceItemSpaceFinder.java
+@@ -21,6 +21,7 @@ import android.util.SparseArray;
+ 
+ import com.android.launcher3.InvariantDeviceProfile;
+ import com.android.launcher3.LauncherModel;
++import com.android.launcher3.LauncherPrefs;
+ import com.android.launcher3.LauncherSettings;
+ import com.android.launcher3.model.data.ItemInfo;
+ import com.android.launcher3.model.data.WorkspaceItemCoordinates;
+@@ -40,13 +41,16 @@ public class WorkspaceItemSpaceFinder {
+     private final BgDataModel mDataModel;
+     private final InvariantDeviceProfile mIDP;
+     private final LauncherModel mModel;
++    private final LauncherPrefs mPrefs;
+ 
+     @Inject
+     WorkspaceItemSpaceFinder(
+-            BgDataModel dataModel, InvariantDeviceProfile idp, LauncherModel model) {
++            BgDataModel dataModel, InvariantDeviceProfile idp, LauncherModel model,
++            LauncherPrefs prefs) {
+         mDataModel = dataModel;
+         mIDP = idp;
+         mModel = model;
++        mPrefs = prefs;
+     }
+ 
+     /**
+@@ -136,6 +140,12 @@ public class WorkspaceItemSpaceFinder {
+                 screenIndex < screenItems.size();
+                 screenIndex++) {
+             screenId = screenItems.keyAt(screenIndex);
++            // At A Glance owns the top row of the first page.
++            if (screenId == FIRST_SCREEN_ID && startingFromCellY == 0
++                    && mPrefs.get(LauncherPrefs.SHOW_QUICKSPACE)) {
++                startingFromCellX = 0;
++                startingFromCellY = 1;
++            }
+             if (!excludedScreens.contains(screenId)
+                     && findNextAvailableIconSpaceInScreen(
+                             screenItems.get(screenId), startingFromCellX, startingFromCellY, spanX,
+diff --git a/src/com/android/launcher3/quickspace/NowPlaying.kt b/src/com/android/launcher3/quickspace/NowPlaying.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..7295b41b174864659e7a7cb396e7b1017b27608f
+--- /dev/null
++++ b/src/com/android/launcher3/quickspace/NowPlaying.kt
+@@ -0,0 +1,105 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.launcher3.quickspace
++
++import android.content.Context
++import android.content.pm.PackageManager
++import android.graphics.drawable.Drawable
++import android.media.MediaMetadata
++import android.media.session.MediaController
++import android.media.session.MediaSessionManager
++import android.media.session.PlaybackState
++import android.util.Log
++import android.view.View
++import com.android.launcher3.Launcher
++import com.android.launcher3.util.Executors.MAIN_EXECUTOR
++
++/** The media that is playing. Told by the system about every change, so nothing is polled. */
++class NowPlaying(private val context: Context, private val onChanged: Runnable) {
++
++    private val manager = context.getSystemService(MediaSessionManager::class.java)
++    private val sessionsListener =
++        MediaSessionManager.OnActiveSessionsChangedListener { follow(it.orEmpty()) }
++    private var controllers = emptyList<MediaController>()
++    private var started = false
++    private var iconPackage: String? = null
++    private var icon: Drawable? = null
++
++    private val callback =
++        object : MediaController.Callback() {
++            override fun onMetadataChanged(metadata: MediaMetadata?) = onChanged.run()
++
++            override fun onPlaybackStateChanged(state: PlaybackState?) = onChanged.run()
++        }
++
++    private val playing: MediaController?
++        get() = controllers.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
++
++    val isPlaying: Boolean
++        get() = playing != null
++
++    val title: String?
++        get() = playing?.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
++
++    val artist: String?
++        get() = playing?.metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
++
++    val appIcon: Drawable?
++        get() {
++            val packageName = playing?.packageName ?: return null
++            if (packageName != iconPackage) {
++                iconPackage = packageName
++                icon =
++                    try {
++                        context.packageManager.getApplicationIcon(packageName)
++                    } catch (_: PackageManager.NameNotFoundException) {
++                        null
++                    }
++            }
++            return icon
++        }
++
++    fun start() {
++        if (started) return
++        try {
++            manager?.addOnActiveSessionsChangedListener(
++                sessionsListener,
++                null,
++                MAIN_EXECUTOR.handler,
++            )
++            started = true
++            follow(manager?.getActiveSessions(null).orEmpty())
++        } catch (e: SecurityException) {
++            Log.w(TAG, "Not allowed to see media sessions", e)
++        }
++    }
++
++    fun stop() {
++        if (!started) return
++        started = false
++        manager?.removeOnActiveSessionsChangedListener(sessionsListener)
++        controllers.forEach { it.unregisterCallback(callback) }
++        controllers = emptyList()
++    }
++
++    fun launchApp(view: View) {
++        val packageName = playing?.packageName ?: return
++        val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return
++        Launcher.getLauncher(view.context).startActivitySafely(view, intent, null)
++    }
++
++    private fun follow(sessions: List<MediaController>) {
++        if (!started) return
++        controllers.forEach { it.unregisterCallback(callback) }
++        controllers = sessions
++        controllers.forEach { it.registerCallback(callback, MAIN_EXECUTOR.handler) }
++        onChanged.run()
++    }
++
++    private companion object {
++        const val TAG = "NowPlaying"
++    }
++}
+diff --git a/src/com/android/launcher3/quickspace/QuickEventsController.java b/src/com/android/launcher3/quickspace/QuickEventsController.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..d0cd1cc0cd71cb5df149a7ab74c32da4b1cc9812
+--- /dev/null
++++ b/src/com/android/launcher3/quickspace/QuickEventsController.java
+@@ -0,0 +1,191 @@
++/*
++ * Copyright (C) 2020-2026 crDroid Android Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++package com.android.launcher3.quickspace;
++
++import android.content.Context;
++import android.content.res.Resources;
++import android.graphics.drawable.Drawable;
++import android.icu.text.DateFormat;
++import android.icu.text.DisplayContext;
++import android.text.TextUtils;
++import android.view.View.OnClickListener;
++
++
++import com.android.launcher3.LauncherPrefs;
++import com.android.launcher3.R;
++
++import java.util.Calendar;
++import java.util.Locale;
++
++import com.android.launcher3.quickspace.receivers.QuickSpaceActionReceiver;
++
++public class QuickEventsController {
++
++    private final Context mContext;
++    private final Resources mResources;
++
++    private String mEventTitle;
++    private String mEventTitleSub;
++    private String mGreetings;
++    private String mClockExt;
++    private OnClickListener mEventTitleSubAction = null;
++    private Drawable mEventSubIcon = null;
++
++    private boolean mIsQuickEvent = false;
++
++    // NowPlaying
++    private boolean mEventNowPlaying = false;
++    private String mNowPlayingTitle;
++    private String mNowPlayingArtist;
++    private Drawable mMediaIcon;
++    private OnClickListener mLaunchMediaApp = null;
++    private boolean mPlayingActive = false;
++
++    public QuickEventsController(Context context) {
++        mContext = context;
++        mResources = context.getResources();
++    }
++
++    public void updateQuickEvents() {
++        nowPlayingEvent();
++        initNowPlayingEvent();
++        dateEvent();
++    }
++
++    public void updateDate() {
++        dateEvent();
++    }
++
++    private void nowPlayingEvent() {
++        if (mEventNowPlaying && !mPlayingActive) {
++            mIsQuickEvent = false;
++            mEventNowPlaying = false;
++        }
++    }
++
++    private void initNowPlayingEvent() {
++        if (!LauncherPrefs.SHOW_QUICKSPACE_NOWPLAYING.get(mContext)) return;
++
++        if (!mPlayingActive) return;
++
++        if (mNowPlayingTitle == null) return;
++
++        mEventTitle = mNowPlayingTitle;
++        mGreetings = mResources.getString(R.string.qe_now_playing_ext_one);
++        mClockExt = "";
++        if (mNowPlayingArtist == null ) {
++            mEventTitleSub = mResources.getString(R.string.qe_now_playing_unknown_artist);
++        } else {
++            mEventTitleSub = mNowPlayingArtist;
++        }
++        mEventSubIcon = mMediaIcon;
++        mIsQuickEvent = true;
++        mEventNowPlaying = true;
++        mEventTitleSubAction = mLaunchMediaApp;
++    }
++
++    private static String formatDateTime(Context context) {
++        String styleText;
++        DateFormat dateFormat;
++        if (LauncherPrefs.SHOW_QUICKSPACE_ALT.get(context)) {
++            styleText = context.getString(R.string.quickspace_date_format_minimalistic);
++        } else {
++            styleText = context.getString(R.string.quickspace_date_format);
++        }
++        dateFormat = DateFormat.getInstanceForSkeleton(styleText, Locale.getDefault());
++        dateFormat.setContext(DisplayContext.CAPITALIZATION_FOR_STANDALONE);
++        return dateFormat.format(System.currentTimeMillis());
++    }
++
++    private void dateEvent() {
++        if (mEventNowPlaying) return;
++
++        mEventTitle = formatDateTime(mContext);
++        mEventTitleSubAction = QuickSpaceActionReceiver.getCalendarAction();
++
++        int hourOfDay = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
++
++        if (hourOfDay >= 5 && hourOfDay <= 9) {
++            mGreetings = mResources.getString(R.string.quickspace_grt_morning);
++            mClockExt = mResources.getString(R.string.quickspace_ext_one);
++        } else if (hourOfDay >= 12 && hourOfDay <= 15) {
++            mGreetings = mResources.getString(R.string.quickspace_grt_afternoon);
++            mClockExt = mResources.getString(R.string.quickspace_ext_two);
++        } else if (hourOfDay >= 16 && hourOfDay <= 20) {
++            mGreetings = mResources.getString(R.string.quickspace_grt_evening);
++            mClockExt = mResources.getString(R.string.quickspace_ext_two);
++        } else if (hourOfDay >= 21 && hourOfDay <= 23) {
++            mGreetings = mResources.getString(R.string.quickspace_grt_night);
++            mClockExt = mResources.getString(R.string.quickspace_ext_two);
++        } else if (hourOfDay >= 0 && hourOfDay <= 3) {
++            mGreetings = mResources.getString(R.string.quickspace_grt_night);
++            mClockExt = mResources.getString(R.string.quickspace_ext_two);
++        } else {
++            mGreetings = mResources.getString(R.string.quickspace_grt_general);
++            mClockExt = mResources.getString(R.string.quickspace_ext_two);
++        }
++
++        mEventSubIcon = null;
++        mIsQuickEvent = false;
++    }
++
++    public boolean isQuickEvent() {
++        return mIsQuickEvent;
++    }
++
++    public String getTitle() {
++        return mEventTitle;
++    }
++
++    public String getActionTitle() {
++        return mEventTitleSub;
++    }
++
++    public String getClockExt() {
++        return mClockExt;
++    }
++
++    public String getGreetings() {
++        return mGreetings;
++    }
++
++    public OnClickListener getAction() {
++        return mEventTitleSubAction;
++    }
++
++    public Drawable getActionIcon() {
++        return mEventSubIcon;
++    }
++
++    public boolean setMediaInfo(String title, String artist, boolean activePlayback,
++            Drawable mediaIcon, OnClickListener launchMediaApp) {
++        if (mPlayingActive == activePlayback && mMediaIcon == mediaIcon
++                && TextUtils.equals(mNowPlayingTitle, title)
++                && TextUtils.equals(mNowPlayingArtist, artist)) {
++            return false;
++        }
++        mNowPlayingTitle = title;
++        mNowPlayingArtist = artist;
++        mPlayingActive = activePlayback;
++        mMediaIcon = mediaIcon;
++        mLaunchMediaApp = launchMediaApp;
++        return true;
++    }
++
++    public boolean isNowPlaying() {
++        return mPlayingActive;
++    }
++}
+diff --git a/src/com/android/launcher3/quickspace/QuickSpaceView.java b/src/com/android/launcher3/quickspace/QuickSpaceView.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..7caa7a3c441b0a36b56af61e69778e33f438eaf5
+--- /dev/null
++++ b/src/com/android/launcher3/quickspace/QuickSpaceView.java
+@@ -0,0 +1,447 @@
++/*
++ * Copyright (C) 2018-2025 crDroid Android Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++package com.android.launcher3.quickspace;
++
++import android.content.Context;
++import android.content.res.ColorStateList;
++import android.graphics.drawable.Drawable;
++import android.text.Layout;
++import android.text.TextUtils;
++import android.text.TextUtils.TruncateAt;
++import android.util.AttributeSet;
++import android.util.Log;
++import android.util.SparseArray;
++import android.view.LayoutInflater;
++import android.view.View;
++import android.view.ViewGroup;
++import android.view.ViewTreeObserver;
++import android.view.animation.AccelerateInterpolator;
++import android.view.animation.DecelerateInterpolator;
++import android.view.animation.Interpolator;
++import android.widget.FrameLayout;
++import android.widget.ImageView;
++import android.widget.TextView;
++
++import com.android.launcher3.LauncherPrefs;
++import com.android.launcher3.R;
++import com.android.launcher3.util.Themes;
++
++import com.android.launcher3.quickspace.QuickspaceController.OnDataListener;
++import com.android.launcher3.quickspace.receivers.QuickSpaceActionReceiver;
++
++public class QuickSpaceView extends FrameLayout implements OnDataListener {
++
++    private static final String TAG = "Launcher3:QuickSpaceView";
++    private static final boolean DEBUG = false;
++
++    private static final int ANIMATE_IN_DURATION = 300;
++    private static final int ANIMATE_OUT_DURATION = 400;
++    private static final int CONTENT_FADE_DURATION = 200;
++
++    public ColorStateList mColorStateList;
++    public int mQuickspaceBackgroundRes;
++
++    public ViewGroup mQuickspaceContent;
++    public ImageView mEventSubIcon;
++    public ImageView mNowPlayingIcon;
++    public TextView mEventTitleSub;
++    public TextView mEventTitleSubColored;
++    public TextView mGreetingsExt;
++    public TextView mGreetingsExtClock;
++    public ViewGroup mWeatherContentSub;
++    public ImageView mWeatherIconSub;
++    public TextView mWeatherTempSub;
++    public TextView mEventTitle;
++
++    public boolean mIsQuickEvent;
++    public boolean mWeatherAvailable;
++    private boolean mFinishedInflate;
++    private boolean mListenerRegistered;
++
++    private boolean mIsAlternateStyle = false;
++    private boolean mSkipAnimations = false;
++
++    private final SparseArray<CharSequence> mMarqueeText = new SparseArray<>();
++
++    public QuickspaceController mController;
++
++    private final View.OnClickListener mWeatherClick =
++            v -> QuickSpaceActionReceiver.openWeather(v, mController);
++
++    public QuickSpaceView(Context context, AttributeSet set) {
++        super(context, set);
++        if (!LauncherPrefs.SHOW_QUICKSPACE.get(context)) return;
++        try {
++            mController = new QuickspaceController(context);
++        } catch (LinkageError e) {
++            // Keep the workspace usable if the controller fails to load.
++            Log.e(TAG, "Failed to create quickspace controller", e);
++            return;
++        }
++        mColorStateList = ColorStateList.valueOf(Themes.getAttrColor(getContext(), R.attr.workspaceTextColor));
++        mQuickspaceBackgroundRes = R.drawable.bg_quickspace;
++        setClipChildren(false);
++        setClipToPadding(false);
++    }
++
++    @Override
++    public void onDataUpdated() {
++        if (mController == null) return;
++        boolean altUI = LauncherPrefs.SHOW_QUICKSPACE_ALT.get(getContext());
++        if (mEventTitle == null || mIsAlternateStyle != altUI) {
++            prepareLayout(altUI);
++        }
++        mIsQuickEvent = mController.isQuickEvent();
++        mWeatherAvailable = mController.isWeatherAvailable();
++        loadDoubleLine(altUI);
++        mSkipAnimations = false;
++    }
++
++    private final void loadDoubleLine(boolean useAlternativeQuickspaceUI) {
++        mEventTitle.setText(mController.getEventController().getTitle());
++        if (useAlternativeQuickspaceUI) {
++            String greetingsExt = mController.getEventController().getGreetings();
++            if (mGreetingsExt != null) {
++                if (greetingsExt != null && !greetingsExt.isEmpty()) {
++                    mGreetingsExt.setVisibility(View.VISIBLE);
++                    mGreetingsExt.setText(greetingsExt);
++                    mGreetingsExt.setEllipsize(TruncateAt.END);
++                    mGreetingsExt.setOnClickListener(mController.getEventController().getAction());
++                } else {
++                    mGreetingsExt.setVisibility(View.GONE);
++                }
++            }
++            String greetingsExtClock = mController.getEventController().getClockExt();
++            if (mGreetingsExtClock != null) {
++                if (greetingsExtClock != null && !greetingsExtClock.isEmpty()) {
++                    mGreetingsExtClock.setVisibility(View.VISIBLE);
++                    mGreetingsExtClock.setText(greetingsExtClock);
++                    mGreetingsExtClock.setOnClickListener(mController.getEventController().getAction());
++                } else {
++                    mGreetingsExtClock.setVisibility(View.GONE);
++                }
++            }
++        }
++        if (mIsQuickEvent && mController.getEventController().isNowPlaying()) {
++            maybeSetMarquee(mEventTitle);
++            mEventTitle.setOnClickListener(mController.getEventController().getAction());
++            mEventTitleSub.setText(mController.getEventController().getActionTitle());
++            maybeSetMarquee(mEventTitleSub);
++            mEventTitleSub.setOnClickListener(mController.getEventController().getAction());
++
++            animateIn(mEventTitleSub);
++
++            if (useAlternativeQuickspaceUI) {
++                animateOut(mEventSubIcon);
++                animateIn(mEventTitleSubColored);
++                animateIn(mNowPlayingIcon);
++                mNowPlayingIcon.setOnClickListener(mController.getEventController().getAction());
++                mEventTitleSubColored.setText(getContext().getString(R.string.qe_now_playing_by));
++                mEventTitleSubColored.setOnClickListener(mController.getEventController().getAction());
++            } else {
++                setEventSubIcon();
++            }
++        } else {
++            animateOut(mEventTitleSub);
++            animateOut(mEventSubIcon);
++            if (useAlternativeQuickspaceUI) {
++                animateOut(mEventTitleSubColored);
++                animateOut(mNowPlayingIcon);
++            }
++        }
++        bindWeather(mWeatherContentSub, mWeatherTempSub, mWeatherIconSub);
++    }
++
++    private void maybeSetMarquee(final TextView tv) {
++        if (tv == null) return;
++        final CharSequence text = tv.getText();
++        final int id = tv.getId();
++        if (id != View.NO_ID && TextUtils.equals(mMarqueeText.get(id), text)) {
++            return;
++        }
++        if (id != View.NO_ID) {
++            mMarqueeText.put(id, text == null ? "" : text.toString());
++        }
++        tv.setSelected(false);
++        tv.setEllipsize(TruncateAt.END);
++        final float textWidth = tv.getPaint().measureText(text == null ? "" : text.toString());
++        final ViewTreeObserver vto = tv.getViewTreeObserver();
++        vto.addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
++            @Override
++            public void onGlobalLayout() {
++                remove();
++                if (!tv.isAttachedToWindow()) return;
++                Layout layout = tv.getLayout();
++                if (layout != null && layout.getEllipsizedWidth() < textWidth) {
++                    tv.post(() -> {
++                        if (!tv.isAttachedToWindow()) return;
++                        tv.setEllipsize(TruncateAt.MARQUEE);
++                        tv.setMarqueeRepeatLimit(1);
++                        tv.setSelected(true);
++                    });
++                }
++            }
++
++            private void remove() {
++                if (vto.isAlive()) {
++                    vto.removeOnGlobalLayoutListener(this);
++                } else {
++                    tv.getViewTreeObserver().removeOnGlobalLayoutListener(this);
++                }
++            }
++        });
++    }
++
++    private void setEventSubIcon() {
++        Drawable icon = mController.getEventController().getActionIcon();
++        if (icon != null) {
++            mEventSubIcon.setImageTintList(mController.getEventController().isNowPlaying() ? null : mColorStateList);
++            mEventSubIcon.setImageDrawable(icon);
++            mEventSubIcon.setOnClickListener(mController.getEventController().getAction());
++            animateIn(mEventSubIcon);
++        } else {
++            animateOut(mEventSubIcon);
++        }
++    }
++
++    private final void bindWeather(View container, TextView title, ImageView icon) {
++        if (container == null) return;
++        if (!mWeatherAvailable || mController.getEventController().isNowPlaying()) {
++            animateOut(container);
++            return;
++        }
++        String weatherTemp = mController.getWeatherTemp();
++        if (weatherTemp == null || weatherTemp.isEmpty()) {
++            animateOut(container);
++            return;
++        }
++        container.setOnClickListener(mWeatherClick);
++        title.setText(weatherTemp);
++        title.setOnClickListener(mWeatherClick);
++        Drawable d = mController.getWeatherIcon();
++        icon.setImageDrawable(d);
++        icon.setOnClickListener(mWeatherClick);
++        icon.setVisibility(d != null ? View.VISIBLE : View.GONE);
++        animateIn(container);
++    }
++
++    private final void loadViews() {
++        mEventTitle = (TextView) findViewById(R.id.quick_event_title);
++        mEventTitleSub = (TextView) findViewById(R.id.quick_event_title_sub);
++        mEventTitleSubColored = (TextView) findViewById(R.id.quick_event_title_sub_colored);
++        mNowPlayingIcon = (ImageView) findViewById(R.id.now_playing_icon_sub);
++        mEventSubIcon = (ImageView) findViewById(R.id.quick_event_icon_sub);
++        mWeatherIconSub = (ImageView) findViewById(R.id.quick_event_weather_icon);
++        mQuickspaceContent = (ViewGroup) findViewById(R.id.quickspace_content);
++        mWeatherContentSub = (ViewGroup) findViewById(R.id.quick_event_weather_content);
++        mWeatherTempSub = (TextView) findViewById(R.id.quick_event_weather_temp);
++        if (LauncherPrefs.SHOW_QUICKSPACE_ALT.get(getContext())) {
++            mGreetingsExtClock = (TextView) findViewById(R.id.extended_greetings_clock);
++            mGreetingsExt = (TextView) findViewById(R.id.extended_greetings);
++        } else {
++            mGreetingsExtClock = null;
++            mGreetingsExt = null;
++        }
++    }
++
++    private void clearOldViewState() {
++        mMarqueeText.clear();
++        View[] vs = new View[]{ mQuickspaceContent, mEventTitle, mEventTitleSub, mEventTitleSubColored,
++                mGreetingsExt, mGreetingsExtClock, mNowPlayingIcon, mEventSubIcon,
++                mWeatherContentSub, mWeatherIconSub, mWeatherTempSub };
++        for (View v : vs) if (v != null) {
++            v.animate().cancel();
++            v.setAlpha(1f);
++            v.setTranslationY(0f);
++            v.setOnClickListener(null);
++            if (v instanceof ImageView) {
++                ImageView iv = (ImageView) v;
++                iv.setImageDrawable(null);
++                iv.setImageBitmap(null);
++                iv.setBackground(null);
++            } else if (v instanceof TextView) {
++                TextView tv = (TextView) v;
++                tv.setSelected(false);
++                tv.setEllipsize(null);
++                tv.setCompoundDrawablesWithIntrinsicBounds(null, null, null, null);
++                tv.setBackground(null);
++            } else {
++                v.setBackground(null);
++            }
++        }
++    }
++
++    private void prepareLayout(boolean alt) {
++        mIsAlternateStyle = alt;
++        mSkipAnimations = true;
++        int insertIndex = (mQuickspaceContent != null) ? indexOfChild(mQuickspaceContent) : -1;
++        if (mQuickspaceContent != null) {
++            clearOldViewState();
++            removeView(mQuickspaceContent);
++        }
++        addView(LayoutInflater.from(getContext()).inflate(
++                alt ? R.layout.quickspace_alternate_double : R.layout.quickspace_doubleline,
++                this, false),
++                insertIndex < 0 ? -1 : insertIndex);
++
++        loadViews();
++        getQuickSpaceView();
++        setBackgroundResource(mQuickspaceBackgroundRes);
++    }
++
++    private void getQuickSpaceView() {
++        final View content = mQuickspaceContent;
++        if (content == null) return;
++        content.animate().cancel();
++        if (content.getVisibility() == View.VISIBLE && content.getAlpha() == 1f) {
++            return;
++        }
++        content.setVisibility(View.VISIBLE);
++        if (!isShown()) {
++            content.setAlpha(1f);
++            return;
++        }
++        content.setAlpha(0f);
++        content.animate()
++            .alpha(1f)
++            .setDuration(CONTENT_FADE_DURATION)
++            .withEndAction(() -> content.setAlpha(1f))
++            .start();
++    }
++
++    private static final Interpolator ANIMATE_IN = new DecelerateInterpolator();
++    private static final Interpolator ANIMATE_OUT = new AccelerateInterpolator();
++
++    private void animateIn(View view) {
++        if (view == null) return;
++        view.animate().cancel();
++        if (view.getVisibility() == View.VISIBLE
++                && view.getAlpha() == 1f
++                && view.getTranslationY() == 0f) {
++            return; // Already fully settled
++        }
++        if (mSkipAnimations || view.getHeight() == 0 || !isShown()) {
++            view.setVisibility(View.VISIBLE);
++            view.setAlpha(1f);
++            view.setTranslationY(0f);
++            return;
++        }
++        view.setVisibility(View.VISIBLE);
++        view.setAlpha(0f);
++        view.setTranslationY(view.getHeight() / 2f);
++        view.animate()
++            .alpha(1f)
++            .translationY(0f)
++            .setDuration(ANIMATE_IN_DURATION)
++            .setInterpolator(ANIMATE_IN)
++            .withEndAction(() -> {
++                view.setAlpha(1f);
++                view.setTranslationY(0f);
++            })
++            .start();
++    }
++
++    private void animateOut(View view) {
++        if (view == null) return;
++        view.animate().cancel();
++        if (view.getVisibility() != View.VISIBLE) {
++            view.setAlpha(1f);
++            view.setTranslationY(0f);
++            return;
++        }
++        if (mSkipAnimations || view.getHeight() == 0 || !isShown()) {
++            view.setVisibility(View.GONE);
++            view.setAlpha(1f);
++            view.setTranslationY(0f);
++            return;
++        }
++        view.animate()
++            .alpha(0f)
++            .translationY(view.getHeight() / 2f)
++            .setDuration(ANIMATE_OUT_DURATION)
++            .setInterpolator(ANIMATE_OUT)
++            .withEndAction(() -> {
++                view.setVisibility(View.GONE);
++                view.setAlpha(1f);
++                view.setTranslationY(0f);
++            })
++            .start();
++    }
++
++    @Override
++    public void onAttachedToWindow() {
++        super.onAttachedToWindow();
++        if (mController != null && mFinishedInflate && !mListenerRegistered) {
++            mListenerRegistered = true;
++            mSkipAnimations = true;
++            mController.addListener(this);
++        }
++    }
++
++    @Override
++    public void onDetachedFromWindow() {
++        super.onDetachedFromWindow();
++        if (mController == null) return;
++        clearOldViewState();
++        setBackground(null);
++        mController.onPause();
++        mController.removeListener(this);
++        mListenerRegistered = false;
++    }
++
++    @Override
++    public void onFinishInflate() {
++        super.onFinishInflate();
++        if (mController == null) return;
++        loadViews();
++        mFinishedInflate = true;
++        if (isAttachedToWindow() && !mListenerRegistered) {
++            mSkipAnimations = true;
++            mController.addListener(this);
++            mListenerRegistered = true;
++        }
++    }
++
++    public void onPause() {
++        if (mController != null) mController.onPause();
++    }
++
++    public void onResume() {
++        if (mController != null && mListenerRegistered) mController.onResume();
++    }
++
++    public void onDestroy() {
++        if (mController == null) return;
++        mController.onDestroy();
++        mController = null;
++        mMarqueeText.clear();
++        mQuickspaceContent = null;
++        mEventSubIcon = null;
++        mNowPlayingIcon = null;
++        mEventTitleSub = null;
++        mEventTitleSubColored = null;
++        mGreetingsExt = null;
++        mGreetingsExtClock = null;
++        mWeatherContentSub = null;
++        mWeatherIconSub = null;
++        mWeatherTempSub = null;
++        mEventTitle = null;
++    }
++
++    public void setPadding(int n, int n2, int n3, int n4) {
++        super.setPadding(0, 0, 0, 0);
++    }
++}
+diff --git a/src/com/android/launcher3/quickspace/QuickspaceController.java b/src/com/android/launcher3/quickspace/QuickspaceController.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..676fda21aa9427cb2c7356f229daf89fd8a0f99b
+--- /dev/null
++++ b/src/com/android/launcher3/quickspace/QuickspaceController.java
+@@ -0,0 +1,325 @@
++/*
++ * Copyright (C) 2021-2026 crDroid Android Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++package com.android.launcher3.quickspace;
++
++import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
++import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
++
++import android.content.Context;
++import android.graphics.drawable.Drawable;
++import android.os.Handler;
++import android.util.Log;
++
++import org.omnirom.omnijaws.client.OmniJawsClient;
++
++import com.android.launcher3.LauncherPrefs;
++import com.android.launcher3.R;
++
++import java.util.HashMap;
++import java.util.List;
++import java.util.Locale;
++import java.util.Map;
++import java.util.concurrent.CopyOnWriteArrayList;
++
++/**
++ * Feeds {@link QuickSpaceView}. Weather comes from OmniJaws only, never from Google.
++ */
++public class QuickspaceController implements OmniJawsClient.OmniJawsObserver {
++
++    private static final String TAG = "Launcher3:QuickspaceController";
++
++    private final List<OnDataListener> mListeners = new CopyOnWriteArrayList<>();
++    private final Context mContext;
++    private final Map<String, Integer> mConditionMap;
++    private QuickEventsController mEventsController;
++    private OmniJawsClient mWeatherClient;
++    private OmniJawsClient.WeatherInfo mWeatherInfo;
++    private Drawable mConditionImage;
++    private boolean mOmniRegistered = false;
++
++    private static final long DATE_UPDATE_DELAY_MS = 3 * 60 * 1000;
++
++    private final Handler mHandler = MAIN_EXECUTOR.getHandler();
++    private final Handler mBgHandler = UI_HELPER_EXECUTOR.getHandler();
++
++    private final NowPlaying mNowPlaying;
++
++    private final Runnable mOnDataUpdatedRunnable = new Runnable() {
++            @Override
++            public void run() {
++                for (OnDataListener list : mListeners) {
++                    list.onDataUpdated();
++                }
++            }
++        };
++
++    private final Runnable mWeatherRunnable = new Runnable() {
++            @Override
++            public void run() {
++                try {
++                    final OmniJawsClient client = mWeatherClient;
++                    if (client == null) return;
++                    client.queryWeather(mContext);
++                    final OmniJawsClient.WeatherInfo info = client.getWeatherInfo();
++                    final Drawable image = (info == null) ? null
++                            : client.getWeatherConditionImage(mContext, info.conditionCode);
++                    mHandler.post(() -> {
++                        if (mWeatherClient == null) return;
++                        mWeatherInfo = info;
++                        if (info != null) mConditionImage = image;
++                        notifyListeners();
++                    });
++                } catch (Exception e) {
++                    Log.w(TAG, "weather query failed", e);
++                }
++            }
++        };
++
++    private final Runnable mDateRunnable = new Runnable() {
++            @Override
++            public void run() {
++                mHandler.removeCallbacks(this);
++                if (mEventsController == null) return;
++                mEventsController.updateDate();
++                mHandler.postDelayed(this, DATE_UPDATE_DELAY_MS);
++                notifyListeners();
++            }
++        };
++
++    public interface OnDataListener {
++        void onDataUpdated();
++    }
++
++    public QuickspaceController(Context context) {
++        // Binder and singleton callbacks can outlive the activity.
++        mContext = context.getApplicationContext();
++        mConditionMap = initializeConditionMap();
++        mEventsController = new QuickEventsController(mContext);
++        mNowPlaying = new NowPlaying(mContext, this::onMediaChanged);
++    }
++
++    private void updateWeatherSource() {
++        if (LauncherPrefs.SHOW_QUICKSPACE_WEATHER.get(mContext)) {
++            addOmniJawsIfEnabled();
++        } else if (mWeatherClient != null) {
++            removeOmniIfRegistered();
++            notifyListeners();
++        }
++    }
++
++    private void addOmniJawsIfEnabled() {
++        if (mWeatherClient == null) mWeatherClient = OmniJawsClient.get();
++        if (!mOmniRegistered) {
++            mWeatherClient.addObserver(mContext, this);
++            mOmniRegistered = true;
++        } else if (mWeatherInfo != null) {
++            // Already kept fresh by the update broadcasts.
++            return;
++        }
++        queryAndUpdateWeather();
++    }
++
++    public void addListener(OnDataListener listener) {
++        if (listener == null) return;
++        boolean wasEmpty = mListeners.isEmpty();
++        if (!mListeners.contains(listener)) {
++            mListeners.add(listener);
++        }
++        if (wasEmpty) {
++            updateWeatherSource();
++            mNowPlaying.start();
++            mEventsController.updateQuickEvents();
++            startDateUpdates();
++        }
++        listener.onDataUpdated();
++    }
++
++    private void removeOmniIfRegistered() {
++        if (mOmniRegistered && mWeatherClient != null) {
++            mWeatherClient.removeObserver(mContext, this);
++            mOmniRegistered = false;
++        }
++        mBgHandler.removeCallbacks(mWeatherRunnable);
++        mWeatherClient = null;
++        mWeatherInfo = null;
++        mConditionImage = null;
++    }
++
++    public void removeListener(OnDataListener listener) {
++        if (listener == null) return;
++        mListeners.remove(listener);
++        if (mListeners.isEmpty()) {
++            removeOmniIfRegistered();
++            mNowPlaying.stop();
++            removePendingCallbacks();
++        }
++    }
++
++    public boolean isQuickEvent() {
++        return mEventsController.isQuickEvent();
++    }
++
++    public QuickEventsController getEventController() {
++        return mEventsController;
++    }
++
++    public boolean isWeatherAvailable() {
++        // Set off the main thread; null when OmniJaws is disabled.
++        return mWeatherInfo != null
++                && LauncherPrefs.SHOW_QUICKSPACE_WEATHER.get(mContext);
++    }
++
++    public OmniJawsClient getOmniJawsClient() {
++        return mWeatherClient != null ? mWeatherClient : OmniJawsClient.get();
++    }
++
++    public Drawable getWeatherIcon() {
++        return mConditionImage;
++    }
++
++    public String getWeatherTemp() {
++        if (mWeatherInfo == null) return null;
++
++        StringBuilder weatherTemp = new StringBuilder();
++        if (LauncherPrefs.SHOW_QUICKSPACE_WEATHER_CITY.get(mContext)) {
++            weatherTemp.append(mWeatherInfo.city).append(" ");
++        }
++        weatherTemp.append(mWeatherInfo.temp).append(mWeatherInfo.tempUnits);
++        if (LauncherPrefs.SHOW_QUICKSPACE_WEATHER_TEXT.get(mContext)) {
++            weatherTemp.append(" • ").append(getConditionText(mWeatherInfo.condition));
++        }
++        return weatherTemp.toString();
++    }
++
++    private String getConditionText(String input) {
++        if (input == null || input.isEmpty()) return "";
++
++        Locale locale = mContext.getResources().getConfiguration().getLocales().get(0);
++        boolean isEnglish = locale.getLanguage().toLowerCase(Locale.ROOT).startsWith("en");
++        String lowerCaseInput = input.toLowerCase();
++
++        if (!isEnglish) {
++            for (Map.Entry<String, Integer> entry : mConditionMap.entrySet()) {
++                if (lowerCaseInput.contains(entry.getKey())) {
++                    return mContext.getResources().getString(entry.getValue());
++                }
++            }
++        }
++        return capitalizeWords(lowerCaseInput);
++    }
++
++    private Map<String, Integer> initializeConditionMap() {
++        Map<String, Integer> map = new HashMap<>();
++        map.put("clouds", R.string.quick_event_weather_clouds);
++        map.put("rain", R.string.quick_event_weather_rain);
++        map.put("clear", R.string.quick_event_weather_clear);
++        map.put("storm", R.string.quick_event_weather_storm);
++        map.put("snow", R.string.quick_event_weather_snow);
++        map.put("wind", R.string.quick_event_weather_wind);
++        map.put("mist", R.string.quick_event_weather_mist);
++        return map;
++    }
++
++    private String capitalizeWords(String input) {
++        if (input == null || input.isEmpty()) return input;
++
++        String[] words = input.split("\\s+");
++        StringBuilder capitalized = new StringBuilder();
++        for (String word : words) {
++            if (!word.isEmpty()) {
++                capitalized.append(Character.toUpperCase(word.charAt(0)))
++                           .append(word.substring(1).toLowerCase())
++                           .append(" ");
++            }
++        }
++        return capitalized.toString().trim();
++    }
++
++    private void removePendingCallbacks() {
++        mHandler.removeCallbacks(mDateRunnable);
++        mHandler.removeCallbacks(mOnDataUpdatedRunnable);
++        mBgHandler.removeCallbacks(mWeatherRunnable);
++    }
++
++    public void onPause() {
++        mNowPlaying.stop();
++        removePendingCallbacks();
++    }
++
++    public void onResume() {
++        mNowPlaying.start();
++        updateWeatherSource();
++        startDateUpdates();
++        notifyListeners();
++    }
++
++    public void onDestroy() {
++        mNowPlaying.stop();
++        removePendingCallbacks();
++        mListeners.clear();
++        removeOmniIfRegistered();
++    }
++
++    @Override
++    public void weatherUpdated() {
++        queryAndUpdateWeather();
++    }
++
++    @Override
++    public void weatherError(int errorReason) {
++        Log.d(TAG, "weatherError " + errorReason);
++        if (errorReason == OmniJawsClient.EXTRA_ERROR_DISABLED) {
++            mWeatherInfo = null;
++            notifyListeners();
++        }
++    }
++
++    @Override
++    public void updateSettings() {
++        Log.i(TAG, "updateSettings");
++        queryAndUpdateWeather();
++    }
++
++    private void startDateUpdates() {
++        mHandler.removeCallbacks(mDateRunnable);
++        mHandler.post(mDateRunnable);
++    }
++
++    private void queryAndUpdateWeather() {
++        if (mWeatherClient == null) return;
++        mBgHandler.removeCallbacks(mWeatherRunnable);
++        mBgHandler.post(mWeatherRunnable);
++    }
++
++    public void notifyListeners() {
++        mHandler.removeCallbacks(mOnDataUpdatedRunnable);
++        mHandler.post(mOnDataUpdatedRunnable);
++    }
++
++    private void onMediaChanged() {
++        boolean playing = mNowPlaying.isPlaying()
++                && LauncherPrefs.SHOW_QUICKSPACE_NOWPLAYING.get(mContext);
++        if (mEventsController.setMediaInfo(
++                playing ? mNowPlaying.getTitle() : null,
++                playing ? mNowPlaying.getArtist() : null,
++                playing,
++                playing ? mNowPlaying.getAppIcon() : null,
++                mNowPlaying::launchApp)) {
++            mEventsController.updateQuickEvents();
++            notifyListeners();
++        }
++    }
++}
+diff --git a/src/com/android/launcher3/quickspace/receivers/QuickSpaceActionReceiver.java b/src/com/android/launcher3/quickspace/receivers/QuickSpaceActionReceiver.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..a215a356c7edc02b55af3c474e44d38ad372bf27
+--- /dev/null
++++ b/src/com/android/launcher3/quickspace/receivers/QuickSpaceActionReceiver.java
+@@ -0,0 +1,70 @@
++/*
++ * Copyright (C) 2018-2025 crDroid Android Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++package com.android.launcher3.quickspace.receivers;
++
++import android.content.ActivityNotFoundException;
++import android.content.ContentUris;
++import android.content.Intent;
++import android.net.Uri;
++import android.os.UserHandle;
++import android.provider.CalendarContract;
++import android.util.Log;
++import android.view.View;
++import android.view.View.OnClickListener;
++
++import org.omnirom.omnijaws.client.OmniJawsClient;
++
++import com.android.launcher3.Launcher;
++import com.android.launcher3.quickspace.QuickspaceController;
++
++public class QuickSpaceActionReceiver {
++
++    private static final String TAG = "QuickSpaceAction";
++
++    private static final OnClickListener calendarClick = v -> openCalendar(v);
++
++    private static Launcher launcherFrom(View v) {
++        return Launcher.getLauncher(v.getContext());
++    }
++
++    private static void openCalendar(View view) {
++        Uri.Builder b = CalendarContract.CONTENT_URI.buildUpon().appendPath("time");
++        ContentUris.appendId(b, System.currentTimeMillis());
++        Uri uri = b.build();
++        Intent i = new Intent(Intent.ACTION_VIEW)
++            .setData(uri)
++            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
++        try {
++            launcherFrom(view).startActivitySafely(view, i, null);
++        } catch (ActivityNotFoundException ex) {
++            Log.w(TAG, "No calendar app", ex);
++        } catch (SecurityException ignored) { }
++    }
++
++    public static void openWeather(View view, QuickspaceController controller) {
++        if (controller != null) openOmniJaws(view, controller.getOmniJawsClient());
++    }
++
++    private static void openOmniJaws(View view, OmniJawsClient client) {
++        Intent i = client.getWeatherActivityIntent(view.getContext())
++            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
++        try {
++            launcherFrom(view).startActivitySafely(view, i, null);
++        } catch (ActivityNotFoundException | SecurityException ignored) { }
++    }
++
++    public static OnClickListener getCalendarAction() { return calendarClick; }
++}
+diff --git a/src/com/android/launcher3/quickspace/views/DoubleShadowTextView.java b/src/com/android/launcher3/quickspace/views/DoubleShadowTextView.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..a127d776121a0a9067e8c3f6da2ecb13511b9281
+--- /dev/null
++++ b/src/com/android/launcher3/quickspace/views/DoubleShadowTextView.java
+@@ -0,0 +1,104 @@
++/*
++ * Copyright (C) 2018-2025 crDroid Android Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++package com.android.launcher3.quickspace.views;
++
++import static com.android.launcher3.icons.GraphicsUtils.setColorAlphaBound;
++
++import android.content.Context;
++import android.graphics.Canvas;
++import android.graphics.Color;
++import android.util.AttributeSet;
++import android.widget.TextView;
++
++import com.android.launcher3.views.ShadowInfo;
++
++public class DoubleShadowTextView extends TextView {
++
++    private final ShadowInfo mShadowInfo;
++
++    public DoubleShadowTextView(Context context) {
++        this(context, null);
++    }
++
++    public DoubleShadowTextView(Context context, AttributeSet attrs) {
++        this(context, attrs, 0);
++    }
++
++    public DoubleShadowTextView(Context context, AttributeSet attrs, int defStyle) {
++        super(context, attrs, defStyle);
++        mShadowInfo = ShadowInfo.Companion.fromContext(context, attrs, defStyle);
++        float keyExtent = mShadowInfo.getKeyShadowBlur()
++                + Math.max(Math.abs(mShadowInfo.getKeyShadowOffsetX()),
++                           Math.abs(mShadowInfo.getKeyShadowOffsetY()));
++        setShadowLayer(Math.max(keyExtent, mShadowInfo.getAmbientShadowBlur()), 0f, 0f,
++                mShadowInfo.getKeyShadowColor());
++    }
++
++    private boolean skipDoubleShadow() {
++        int textAlpha = Color.alpha(getCurrentTextColor());
++        int keyShadowAlpha = Color.alpha(mShadowInfo.getKeyShadowColor());
++        int ambientShadowAlpha = Color.alpha(mShadowInfo.getAmbientShadowColor());
++        if (textAlpha == 0 || (keyShadowAlpha == 0 && ambientShadowAlpha == 0)) {
++            getPaint().clearShadowLayer();
++            return true;
++        } else if (ambientShadowAlpha > 0 && keyShadowAlpha == 0) {
++            getPaint().setShadowLayer(mShadowInfo.getAmbientShadowBlur(), 0, 0,
++                    getTextShadowColor(mShadowInfo.getAmbientShadowColor(), textAlpha));
++            return true;
++        } else if (keyShadowAlpha > 0 && ambientShadowAlpha == 0) {
++            getPaint().setShadowLayer(
++                    mShadowInfo.getKeyShadowBlur(),
++                    mShadowInfo.getKeyShadowOffsetX(),
++                    mShadowInfo.getKeyShadowOffsetY(),
++                    getTextShadowColor(mShadowInfo.getKeyShadowColor(), textAlpha));
++            return true;
++        } else {
++            return false;
++        }
++    }
++
++    @Override
++    public void onDraw(Canvas canvas) {
++        // If text is transparent or shadow alpha is 0, don't draw any shadow
++        if (skipDoubleShadow()) {
++            super.onDraw(canvas);
++            return;
++        }
++
++        int textAlpha = Color.alpha(getCurrentTextColor());
++
++        getPaint().setShadowLayer(mShadowInfo.getAmbientShadowBlur(), 0, 0,
++                getTextShadowColor(mShadowInfo.getAmbientShadowColor(), textAlpha));
++        super.onDraw(canvas);
++
++        canvas.save();
++        canvas.clipRect(getScrollX(), getScrollY() + getExtendedPaddingTop(),
++                getScrollX() + getWidth(), getScrollY() + getHeight());
++        getPaint().setShadowLayer(
++                mShadowInfo.getKeyShadowBlur(),
++                mShadowInfo.getKeyShadowOffsetX(),
++                mShadowInfo.getKeyShadowOffsetY(),
++                getTextShadowColor(mShadowInfo.getKeyShadowColor(), textAlpha));
++        super.onDraw(canvas);
++        canvas.restore();
++    }
++
++    // Multiplies the alpha of shadowColor by textAlpha.
++    private static int getTextShadowColor(int shadowColor, int textAlpha) {
++        return setColorAlphaBound(shadowColor,
++                Math.round(Color.alpha(shadowColor) * textAlpha / 255f));
++    }
++}
+diff --git a/tests/multivalentTests/src/com/android/launcher3/model/WorkspaceItemSpaceFinderTest.kt b/tests/multivalentTests/src/com/android/launcher3/model/WorkspaceItemSpaceFinderTest.kt
+index 5ff48163f3e2dc929015bd288269ec6719adeea3..7727ec76728b7e0680222d819a2e40413edf5f4a 100644
+--- a/tests/multivalentTests/src/com/android/launcher3/model/WorkspaceItemSpaceFinderTest.kt
++++ b/tests/multivalentTests/src/com/android/launcher3/model/WorkspaceItemSpaceFinderTest.kt
+@@ -20,6 +20,7 @@ import android.graphics.Rect
+ import android.util.Size
+ import androidx.test.ext.junit.runners.AndroidJUnit4
+ import androidx.test.filters.SmallTest
++import com.android.launcher3.LauncherPrefs
+ import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
+ import com.android.launcher3.WorkspaceLayoutManager.FIRST_SCREEN_ID
+ import com.android.launcher3.model.data.ItemInfo
+@@ -53,6 +54,7 @@ class WorkspaceItemSpaceFinderTest : AbstractWorkspaceModelTest() {
+                 mTargetContext.bgDataModel,
+                 mAppState.invariantDeviceProfile,
+                 model,
++                LauncherPrefs.get(mTargetContext),
+             )
+             .findSpaceForItem(mAddedWorkspaceItems, spanX, spanY, excludedScreens, startingFrom)
+ 

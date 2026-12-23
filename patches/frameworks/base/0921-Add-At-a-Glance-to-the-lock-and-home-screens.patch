@@ -1,0 +1,721 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add At a Glance to the lock and home screens
+
+Date, weather, what plays and the next event, without Google. The home screen part and the weather service are from crDroid.
+
+Co-authored-by: Pranav Vashi <neobuddy89@gmail.com>
+Source: https://github.com/crdroidandroid/android_packages_apps_Launcher3/tree/17.0/src/com/android/launcher3/quickspace
+Source: https://github.com/crdroidandroid/android_packages_services_OmniJaws/commit/8a9dfeb9599e9fb75c1ded64692481f977e13459
+Source: https://github.com/crdroidandroid/android_packages_resources_apps/tree/17.0
+---
+
+diff --git a/packages/SystemUI/AndroidManifest.xml b/packages/SystemUI/AndroidManifest.xml
+index a83e306e053c9057aab10ffea49a47e9e24b1a90..2ec50d3e2b91cafa120918b3343204a21c35c9f1 100644
+--- a/packages/SystemUI/AndroidManifest.xml
++++ b/packages/SystemUI/AndroidManifest.xml
+@@ -359,6 +359,10 @@
+     <!-- Permission to make accessibility service access Bubbles -->
+     <uses-permission android:name="android.permission.ADD_TRUSTED_DISPLAY" />
+ 
++    <!-- Weather and the next event on the lock screen -->
++    <uses-permission android:name="org.omnirom.omnijaws.READ_WEATHER" />
++    <uses-permission android:name="android.permission.READ_CALENDAR" />
++
+     <!-- Permission for Smartspace. -->
+     <uses-permission android:name="android.permission.MANAGE_SMARTSPACE" />
+ 
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/keyguard/ui/composable/elements/LockGlanceContent.kt b/packages/SystemUI/compose/features/src/com/android/systemui/keyguard/ui/composable/elements/LockGlanceContent.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..3051a7b547acc59e3d4e265923c37ba9d49a6694
+--- /dev/null
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/keyguard/ui/composable/elements/LockGlanceContent.kt
+@@ -0,0 +1,181 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.keyguard.ui.composable.elements
++
++import android.content.Intent
++import androidx.compose.animation.AnimatedContent
++import androidx.compose.animation.animateColorAsState
++import androidx.compose.animation.fadeIn
++import androidx.compose.animation.fadeOut
++import androidx.compose.animation.togetherWith
++import androidx.compose.foundation.basicMarquee
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.ExperimentalLayoutApi
++import androidx.compose.foundation.layout.FlowRow
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.size
++import androidx.compose.material3.Icon
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.State
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.res.dimensionResource
++import androidx.compose.ui.res.painterResource
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.dp
++import androidx.core.graphics.drawable.toBitmap
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import com.android.systemui.keyguard.glance.LockGlance
++import com.android.systemui.keyguard.glance.LockGlanceRepository
++import com.android.systemui.plugins.ActivityStarter
++import com.android.systemui.plugins.FalsingManager
++import com.android.systemui.res.R
++import javax.inject.Inject
++
++/** Draws [LockGlance] where Google's Smartspace would be. */
++class LockGlanceContent
++@Inject
++constructor(
++    private val repository: LockGlanceRepository,
++    private val activityStarter: ActivityStarter,
++    private val falsingManager: FalsingManager,
++) {
++    /** Date and weather, above each other beside a small clock or in a line. */
++    @OptIn(ExperimentalLayoutApi::class)
++    @Composable
++    fun DateAndWeather(
++        isColumn: Boolean,
++        isDozing: Boolean,
++        modifier: Modifier = Modifier,
++        centered: Boolean = false,
++    ) {
++        val glance by repository.glance.collectAsStateWithLifecycle()
++        val shown = glance ?: return
++        val color by textColor(isDozing)
++        val content: @Composable () -> Unit = {
++            GlanceText(shown.date, color)
++            shown.weather?.let { Weather(it, color, isDozing) }
++        }
++        if (isColumn) {
++            Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) { content() }
++        } else {
++            // Wraps instead of cutting off with large fonts.
++            val side = if (centered) Alignment.CenterHorizontally else Alignment.Start
++            FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp, side)) {
++                content()
++            }
++        }
++    }
++
++    /** The next event or alarm. */
++    @Composable
++    fun Upcoming(isDozing: Boolean, modifier: Modifier = Modifier) {
++        val glance by repository.glance.collectAsStateWithLifecycle()
++        val color by textColor(isDozing)
++        AnimatedContent(
++            targetState = glance?.upcoming,
++            transitionSpec = { fadeIn() togetherWith fadeOut() },
++            // The intent differs for every event, the text is what is seen.
++            contentKey = { it?.text to it?.isAlarm },
++            modifier = modifier,
++            label = "LockGlanceUpcoming",
++        ) { upcoming ->
++            if (upcoming != null) {
++                Row(
++                    verticalAlignment = Alignment.CenterVertically,
++                    horizontalArrangement = Arrangement.spacedBy(6.dp),
++                    modifier = Modifier.opens { upcoming.intent },
++                ) {
++                    Icon(
++                        painterResource(
++                            if (upcoming.isAlarm) R.drawable.ic_alarm else R.drawable.ic_lock_event
++                        ),
++                        contentDescription = null,
++                        tint = color,
++                        modifier = Modifier.size(18.dp),
++                    )
++                    GlanceText(upcoming.text, color)
++                }
++            }
++        }
++    }
++
++    @Composable
++    private fun Weather(weather: LockGlance.Weather, color: Color, isDozing: Boolean) {
++        Row(
++            verticalAlignment = Alignment.CenterVertically,
++            horizontalArrangement = Arrangement.spacedBy(4.dp),
++            modifier =
++                Modifier.opens {
++                    Intent(Intent.ACTION_MAIN)
++                        .setClassName(
++                            LockGlanceRepository.WEATHER_PACKAGE,
++                            "${LockGlanceRepository.WEATHER_PACKAGE}.WeatherActivity",
++                        )
++                },
++        ) {
++            weather.icon?.let { icon ->
++                val bitmap =
++                    remember(icon) { icon.toBitmap(ICON_PIXELS, ICON_PIXELS).asImageBitmap() }
++                Icon(bitmap, weather.condition, Modifier.size(20.dp), tint = color)
++            }
++            // Long with every option on: goes by once, and stays still on the always-on display.
++            GlanceText(
++                weather.text,
++                color,
++                if (isDozing) Modifier else Modifier.basicMarquee(iterations = 1),
++            )
++        }
++    }
++
++    @Composable
++    private fun GlanceText(text: String, color: Color, modifier: Modifier = Modifier) {
++        val size =
++            with(LocalDensity.current) {
++                dimensionResource(R.dimen.widget_label_font_size).toSp() * fontScale
++            }
++        Text(
++            text,
++            modifier = modifier,
++            color = color,
++            style = TextStyle(fontSize = size),
++            maxLines = 1,
++            overflow = TextOverflow.Ellipsis,
++        )
++    }
++
++    /** Always-on display is black, whatever the wallpaper is. */
++    @Composable
++    private fun textColor(isDozing: Boolean): State<Color> {
++        val onWallpaper by repository.textColor.collectAsStateWithLifecycle()
++        return animateColorAsState(
++            if (isDozing) Color.White else Color(onWallpaper),
++            label = "LockGlanceColor",
++        )
++    }
++
++    private fun Modifier.opens(intent: () -> Intent) = clickable {
++        if (!falsingManager.isFalseTap(FalsingManager.LOW_PENALTY)) {
++            activityStarter.postStartActivityDismissingKeyguard(
++                intent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
++                0,
++            )
++        }
++    }
++
++    private companion object {
++        const val ICON_PIXELS = 96
++    }
++}
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/keyguard/ui/composable/elements/SmartspaceElementProvider.kt b/packages/SystemUI/compose/features/src/com/android/systemui/keyguard/ui/composable/elements/SmartspaceElementProvider.kt
+index f3d57d575148d4b585b38270384af27d80583680..51185aa3be06b21f4c464a833603b911666a68d8 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/keyguard/ui/composable/elements/SmartspaceElementProvider.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/keyguard/ui/composable/elements/SmartspaceElementProvider.kt
+@@ -71,6 +71,7 @@ constructor(
+     private val smartspaceController: LockscreenSmartspaceController,
+     private val keyguardUnlockAnimationController: KeyguardUnlockAnimationController,
+     private val keyguardSmartspaceViewModel: KeyguardSmartspaceViewModel,
++    private val lockGlance: LockGlanceContent,
+ ) : LockscreenElementProvider {
+     override val elements: List<MovableLockscreenElement> by lazy {
+         listOf(
+@@ -96,6 +97,12 @@ constructor(
+         @Composable
+         override fun LockscreenScope<MovableElementContentScope>.LockscreenElement() {
+             if (!keyguardSmartspaceViewModel.isSmartspaceEnabled) {
++                val isDozing by keyguardSmartspaceViewModel.isDozing.collectAsStateWithLifecycle()
++                lockGlance.DateAndWeather(
++                    isColumn = true,
++                    isDozing,
++                    Modifier.burnInAware(isClock = false).nonAuthUI(),
++                )
+                 return
+             }
+ 
+@@ -124,6 +131,13 @@ constructor(
+         @Composable
+         override fun LockscreenScope<MovableElementContentScope>.LockscreenElement() {
+             if (!keyguardSmartspaceViewModel.isSmartspaceEnabled) {
++                val isDozing by keyguardSmartspaceViewModel.isDozing.collectAsStateWithLifecycle()
++                lockGlance.DateAndWeather(
++                    isColumn = false,
++                    isDozing,
++                    Modifier.burnInAware(isClock = false).nonAuthUI(),
++                    centered = key == Smartspace.DWA.LargeClock.Below,
++                )
+                 return
+             }
+ 
+@@ -186,6 +200,15 @@ constructor(
+         @Composable
+         override fun LockscreenScope<MovableElementContentScope>.LockscreenElement() {
+             if (!keyguardSmartspaceViewModel.isSmartspaceEnabled) {
++                val isDozing by keyguardSmartspaceViewModel.isDozing.collectAsStateWithLifecycle()
++                lockGlance.Upcoming(
++                    isDozing,
++                    Modifier.padding(
++                            horizontal = dimensionResource(R.dimen.smartspace_padding_horizontal)
++                        )
++                        .burnInAware(isClock = false)
++                        .nonAuthUI(),
++                )
+                 return
+             }
+ 
+diff --git a/packages/SystemUI/res/drawable/ic_lock_event.xml b/packages/SystemUI/res/drawable/ic_lock_event.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..787924d55d79ce9454e5e7475e8af111fbfbfb75
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/ic_lock_event.xml
+@@ -0,0 +1,15 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#FFFFFFFF"
++        android:fillType="evenOdd"
++        android:pathData="M7,2h2v2h6V2h2v2h2a2,2 0,0 1,2 2v13a2,2 0,0 1,-2 2H5a2,2 0,0 1,-2 -2V6a2,2 0,0 1,2 -2h2zM5,10v9h14v-9z" />
++</vector>
+diff --git a/packages/SystemUI/res/values/penguin_qs_strings.xml b/packages/SystemUI/res/values/penguin_qs_strings.xml
+index cc7236ae9e8dec2800e450fbd734d2ab2c0a47a0..3d469eda24f68e496c5aa5bf7ea0bb3404a70c4f 100644
+--- a/packages/SystemUI/res/values/penguin_qs_strings.xml
++++ b/packages/SystemUI/res/values/penguin_qs_strings.xml
+@@ -22,4 +22,12 @@
+     <string name="penguin_sheet_off">Off</string>
+     <string name="penguin_sheet_unavailable">Not available</string>
+     <string name="penguin_media_audio_output">Audio output</string>
++
++    <!-- Lock screen: date, weather and what is next -->
++    <string name="lock_glance_celsius"><xliff:g id="degrees" example="21">%1$d</xliff:g>\u00b0C</string>
++    <string name="lock_glance_fahrenheit"><xliff:g id="degrees" example="70">%1$d</xliff:g>\u00b0F</string>
++    <string name="lock_glance_wind_kmh"><xliff:g id="speed" example="12">%1$d</xliff:g> km/h</string>
++    <string name="lock_glance_wind_mph"><xliff:g id="speed" example="8">%1$d</xliff:g> mph</string>
++    <string name="lock_glance_event"><xliff:g id="event" example="Dentist">%1$s</xliff:g>, <xliff:g id="time" example="15:00">%2$s</xliff:g></string>
++    <string name="lock_glance_event_hidden">Event at <xliff:g id="time" example="15:00">%1$s</xliff:g></string>
+ </resources>
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/glance/LockGlanceRepository.kt b/packages/SystemUI/src/com/android/systemui/keyguard/glance/LockGlanceRepository.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..1bb6e0e79fa152b28cbdb4a70c60354834f646e2
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/glance/LockGlanceRepository.kt
+@@ -0,0 +1,407 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.keyguard.glance
++
++import android.app.AlarmManager
++import android.content.ContentUris
++import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
++import android.database.ContentObserver
++import android.graphics.drawable.Drawable
++import android.net.Uri
++import android.os.UserHandle
++import android.provider.CalendarContract
++import android.provider.CalendarContract.Attendees
++import android.provider.CalendarContract.Instances
++import android.provider.Settings
++import android.text.format.DateFormat
++import android.util.Log
++import com.android.settingslib.Utils
++import com.android.systemui.broadcast.BroadcastDispatcher
++import com.android.systemui.dagger.SysUISingleton
++import com.android.systemui.dagger.qualifiers.Background
++import com.android.systemui.res.R
++import com.android.systemui.settings.UserTracker
++import com.android.systemui.shade.ShadeDisplayAware
++import com.android.systemui.statusbar.policy.ConfigurationController
++import com.android.systemui.statusbar.policy.onConfigChanged
++import com.android.systemui.statusbar.policy.onThemeChanged
++import com.android.systemui.user.domain.interactor.SelectedUserInteractor
++import com.android.systemui.util.settings.SecureSettings
++import com.android.systemui.util.settings.SettingsProxyExt.observerFlow
++import com.android.systemui.util.settings.SystemSettings
++import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
++import java.util.Date
++import java.util.Locale
++import javax.inject.Inject
++import kotlin.math.roundToInt
++import kotlinx.coroutines.CoroutineDispatcher
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.ExperimentalCoroutinesApi
++import kotlinx.coroutines.channels.awaitClose
++import kotlinx.coroutines.flow.Flow
++import kotlinx.coroutines.flow.SharingStarted
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.combine
++import kotlinx.coroutines.flow.distinctUntilChanged
++import kotlinx.coroutines.flow.flatMapLatest
++import kotlinx.coroutines.flow.flowOf
++import kotlinx.coroutines.flow.flowOn
++import kotlinx.coroutines.flow.map
++import kotlinx.coroutines.flow.merge
++import kotlinx.coroutines.flow.onStart
++import kotlinx.coroutines.flow.stateIn
++
++/** What the lock screen shows next to the clock. */
++data class LockGlance(val date: String, val weather: Weather?, val upcoming: Upcoming?) {
++    /** [text] is the temperature and what else the user wants to see with it. */
++    data class Weather(val text: String, val condition: String, val icon: Drawable?)
++
++    /** The next calendar event or alarm. */
++    data class Upcoming(val text: String, val isAlarm: Boolean, val intent: Intent)
++}
++
++/**
++ * Date, weather and what is coming up, all from the phone itself: the weather from OmniJaws, the
++ * rest from the calendar and the clock. Nothing runs unless the option is on and the lock screen is
++ * showing.
++ */
++@SysUISingleton
++@OptIn(ExperimentalCoroutinesApi::class)
++class LockGlanceRepository
++@Inject
++constructor(
++    @ShadeDisplayAware private val context: Context,
++    @Background private val scope: CoroutineScope,
++    @Background private val dispatcher: CoroutineDispatcher,
++    private val broadcasts: BroadcastDispatcher,
++    private val userTracker: UserTracker,
++    private val systemSettings: SystemSettings,
++    private val secureSettings: SecureSettings,
++    private val configurationController: ConfigurationController,
++    selectedUserInteractor: SelectedUserInteractor,
++) {
++    /** Null while the option is off. */
++    val glance: StateFlow<LockGlance?> =
++        selectedUserInteractor.selectedUser
++            .flatMapLatest { user ->
++                systemSettings
++                    .observerFlow(user, SETTING)
++                    .onStart { emit(Unit) }
++                    .map { systemSettings.getIntForUser(SETTING, 0, user) != 0 }
++                    .distinctUntilChanged()
++                    .flatMapLatest { enabled -> if (enabled) glance(user) else flowOf(null) }
++            }
++            .flowOn(dispatcher)
++            .stateIn(scope, SharingStarted.WhileSubscribed(STOP_DELAY_MS), null)
++
++    /** The colour that reads well on the wallpaper. */
++    val textColor: StateFlow<Int> =
++        configurationController.onThemeChanged
++            .onStart { emit(Unit) }
++            .map { readTextColor() }
++            .stateIn(scope, SharingStarted.WhileSubscribed(STOP_DELAY_MS), readTextColor())
++
++    private fun readTextColor() =
++        Utils.getColorAttrDefaultColor(context, R.attr.wallpaperTextColor)
++
++    private fun glance(user: Int): Flow<LockGlance?> {
++        // Sent every minute while the screen shows something, and once after waking up.
++        val clock =
++            merge(
++                    broadcasts.broadcastFlow(
++                        IntentFilter().apply {
++                            addAction(Intent.ACTION_TIME_TICK)
++                            addAction(Intent.ACTION_TIME_CHANGED)
++                            addAction(Intent.ACTION_TIMEZONE_CHANGED)
++                        }
++                    ),
++                    configurationController.onConfigChanged.map {},
++                )
++                .onStart { emit(Unit) }
++        return combine(clock, weather(user), events(user), alarm(user), showsDetails(user)) {
++                _,
++                weather,
++                events,
++                alarm,
++                showsDetails ->
++                val now = System.currentTimeMillis()
++                LockGlance(
++                    date = formatDate(now),
++                    weather = weather?.takeIf { now - it.time < WEATHER_MAX_AGE_MS }?.shown,
++                    upcoming = upcoming(now, events, alarm, showsDetails),
++                )
++            }
++            .distinctUntilChanged()
++    }
++
++    private fun formatDate(time: Long): String {
++        val locale = context.resources.configuration.locales[0] ?: Locale.getDefault()
++        val pattern = DateFormat.getBestDateTimePattern(locale, "EEEMMMd")
++        return DateFormat.format(pattern, Date(time)).toString()
++    }
++
++    private fun upcoming(
++        now: Long,
++        events: List<Event>,
++        alarm: AlarmManager.AlarmClockInfo?,
++        showsDetails: Boolean,
++    ): LockGlance.Upcoming? {
++        val event =
++            events.firstOrNull {
++                it.begin - now < EVENT_LEAD_MS && now < minOf(it.end, it.begin + EVENT_LINGER_MS)
++            }
++        if (event != null) {
++            val time = formatTime(event.begin)
++            return LockGlance.Upcoming(
++                text =
++                    if (showsDetails && event.title.isNotBlank()) {
++                        context.getString(R.string.lock_glance_event, event.title, time)
++                    } else {
++                        context.getString(R.string.lock_glance_event_hidden, time)
++                    },
++                isAlarm = false,
++                intent =
++                    Intent(Intent.ACTION_VIEW)
++                        .setData(ContentUris.withAppendedId(EVENTS_URI, event.id))
++                        .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.begin)
++                        .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.end),
++            )
++        }
++        val alarmTime = alarm?.triggerTime ?: return null
++        if (alarmTime < now || alarmTime - now > ALARM_LEAD_MS) return null
++        return LockGlance.Upcoming(
++            text = formatTime(alarmTime),
++            isAlarm = true,
++            intent = Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS),
++        )
++    }
++
++    private fun formatTime(time: Long) =
++        DateFormat.getTimeFormat(userTracker.userContext).format(Date(time))
++
++    /** Event names are private: they follow the lock screen's own notification settings. */
++    private fun showsDetails(user: Int): Flow<Boolean> {
++        val names =
++            arrayOf(
++                Settings.Secure.LOCK_SCREEN_SHOW_NOTIFICATIONS,
++                Settings.Secure.LOCK_SCREEN_ALLOW_PRIVATE_NOTIFICATIONS,
++            )
++        return secureSettings
++            .observerFlow(user, *names)
++            .onStart { emit(Unit) }
++            .map { names.all { secureSettings.getIntForUser(it, 0, user) != 0 } }
++            .distinctUntilChanged()
++    }
++
++    private fun alarm(user: Int): Flow<AlarmManager.AlarmClockInfo?> =
++        broadcasts
++            .broadcastFlow(
++                IntentFilter(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED),
++                UserHandle.of(user),
++            )
++            .onStart { emit(Unit) }
++            .map { context.getSystemService(AlarmManager::class.java)?.getNextAlarmClock(user) }
++
++    private class Event(val id: Long, val title: String, val begin: Long, val end: Long)
++
++    private fun events(user: Int): Flow<List<Event>> =
++        merge(
++                changes(CalendarContract.CONTENT_URI, user),
++                // The window that was read moves on with the day.
++                broadcasts.broadcastFlow(IntentFilter(Intent.ACTION_TIME_TICK)) { _, _ ->
++                    System.currentTimeMillis() / EVENT_REFRESH_MS
++                }.distinctUntilChanged().map {},
++            )
++            .onStart { emit(Unit) }
++            .map { readEvents() }
++
++    private fun readEvents(): List<Event> {
++        val now = System.currentTimeMillis()
++        val uri =
++            Instances.CONTENT_URI.buildUpon()
++                .also {
++                    ContentUris.appendId(it, now - EVENT_LINGER_MS)
++                    ContentUris.appendId(it, now + EVENT_LEAD_MS + EVENT_REFRESH_MS)
++                }
++                .build()
++        val events = mutableListOf<Event>()
++        query(uri, EVENT_COLUMNS, EVENT_SELECTION, Instances.BEGIN) { cursor ->
++            while (cursor.moveToNext()) {
++                events +=
++                    Event(
++                        id = cursor.getLong(0),
++                        title = cursor.getString(1).orEmpty(),
++                        begin = cursor.getLong(2),
++                        end = cursor.getLong(3),
++                    )
++            }
++        }
++        return events
++    }
++
++    private class TimedWeather(val shown: LockGlance.Weather, val time: Long)
++
++    private fun weather(user: Int): Flow<TimedWeather?> =
++        merge(
++                // The weather app only runs for the main user.
++                changes(WEATHER_URI, UserHandle.USER_SYSTEM),
++                systemSettings.observerFlow(user, WEATHER, LOCATION, CONDITION, WIND, HUMIDITY),
++            )
++            .onStart { emit(Unit) }
++            .map { if (shows(WEATHER, user, true)) readWeather(user) else null }
++
++    private fun shows(name: String, user: Int, default: Boolean = false) =
++        systemSettings.getIntForUser(name, if (default) 1 else 0, user) != 0
++
++    private fun isMetric(): Boolean {
++        var metric = true
++        query(WEATHER_SETTINGS_URI, arrayOf("units")) {
++            if (it.moveToFirst()) metric = it.getInt(0) == 0
++        }
++        return metric
++    }
++
++    private fun readWeather(user: Int): TimedWeather? {
++        val metric = isMetric()
++        var weather: TimedWeather? = null
++        query(WEATHER_URI, WEATHER_COLUMNS) { cursor ->
++            if (!cursor.moveToFirst() || cursor.isNull(0)) return@query
++            val code = cursor.getInt(1)
++            val condition =
++                cursor.getString(2).orEmpty().replaceFirstChar { it.titlecase(Locale.getDefault()) }
++            val parts = buildList {
++                add(
++                    context.getString(
++                        if (metric) R.string.lock_glance_celsius
++                        else R.string.lock_glance_fahrenheit,
++                        cursor.getFloat(0).roundToInt(),
++                    )
++                )
++                if (shows(LOCATION, user)) add(cursor.getString(4))
++                if (shows(CONDITION, user, true)) add(condition)
++                if (shows(WIND, user) && !cursor.isNull(5)) {
++                    val speed =
++                        context.getString(
++                            if (metric) R.string.lock_glance_wind_kmh
++                            else R.string.lock_glance_wind_mph,
++                            cursor.getFloat(5).roundToInt(),
++                        )
++                    add("$speed ${cursor.getString(6).orEmpty()}".trim())
++                }
++                if (shows(HUMIDITY, user)) add(cursor.getString(7))
++            }
++            weather =
++                TimedWeather(
++                    LockGlance.Weather(
++                        text = parts.filterNot { it.isNullOrBlank() }.joinToString(" \u2022 "),
++                        condition = condition,
++                        icon = weatherIcon(code),
++                    ),
++                    cursor.getLong(3),
++                )
++        }
++        return weather
++    }
++
++    private var lastIcon: Pair<Int, Drawable?>? = null
++
++    /** The same code keeps the same drawable, so that an update without news changes nothing. */
++    private fun weatherIcon(code: Int): Drawable? {
++        lastIcon?.let { if (it.first == code) return it.second }
++        val icon =
++            try {
++                val resources = context.packageManager.getResourcesForApplication(WEATHER_PACKAGE)
++                val id = resources.getIdentifier("outline_$code", "drawable", WEATHER_PACKAGE)
++                if (id == 0) null else resources.getDrawable(id, null)
++            } catch (e: Exception) {
++                Log.w(TAG, "No icon for weather $code", e)
++                null
++            }
++        lastIcon = code to icon
++        return icon
++    }
++
++    /** Runs [read] on the result, or not at all when the app behind [uri] is missing. */
++    private fun query(
++        uri: Uri,
++        columns: Array<String>,
++        selection: String? = null,
++        order: String? = null,
++        read: (android.database.Cursor) -> Unit,
++    ) {
++        val resolver =
++            if (uri.authority == WEATHER_URI.authority) context.contentResolver else userTracker.userContentResolver
++        try {
++            resolver.query(uri, columns, selection, null, order)?.use(read)
++        } catch (e: Exception) {
++            Log.w(TAG, "Cannot read ${uri.authority}", e)
++        }
++    }
++
++    private fun changes(uri: Uri, user: Int): Flow<Unit> = conflatedCallbackFlow {
++        val observer =
++            object : ContentObserver(null) {
++                override fun onChange(selfChange: Boolean) {
++                    trySend(Unit)
++                }
++            }
++        val registered =
++            try {
++                context.contentResolver.registerContentObserver(uri, true, observer, user)
++                true
++            } catch (e: SecurityException) {
++                // The provider is not installed.
++                Log.w(TAG, "Cannot watch ${uri.authority}", e)
++                false
++            }
++        awaitClose { if (registered) context.contentResolver.unregisterContentObserver(observer) }
++    }
++
++    companion object {
++        private const val TAG = "LockGlance"
++        private const val SETTING = "lock_glance"
++
++        // Named as in crDroid.
++        private const val WEATHER = "lockscreen_weather_enabled"
++        private const val LOCATION = "lockscreen_weather_location"
++        private const val CONDITION = "lockscreen_weather_text"
++        private const val WIND = "lockscreen_weather_wind_info"
++        private const val HUMIDITY = "lockscreen_weather_humidity_info"
++
++        const val WEATHER_PACKAGE = "org.omnirom.omnijaws"
++        private val WEATHER_URI = Uri.parse("content://$WEATHER_PACKAGE.provider/weather")
++        private val WEATHER_SETTINGS_URI =
++            Uri.parse("content://$WEATHER_PACKAGE.provider/settings")
++        private val WEATHER_COLUMNS =
++            arrayOf(
++                "temperature",
++                "condition_code",
++                "condition",
++                "time_stamp",
++                "city",
++                "wind_speed",
++                "pin_wheel",
++                "humidity",
++            )
++
++        private val EVENTS_URI = CalendarContract.Events.CONTENT_URI
++        private val EVENT_COLUMNS =
++            arrayOf(Instances.EVENT_ID, Instances.TITLE, Instances.BEGIN, Instances.END)
++        private const val EVENT_SELECTION =
++            "${Instances.ALL_DAY} = 0 AND ${Instances.VISIBLE} = 1 AND " +
++                "${Instances.SELF_ATTENDEE_STATUS} != ${Attendees.ATTENDEE_STATUS_DECLINED}"
++
++        private const val MINUTE_MS = 60_000L
++        private const val STOP_DELAY_MS = 5_000L
++        private const val WEATHER_MAX_AGE_MS = 6 * 60 * MINUTE_MS
++        private const val EVENT_LEAD_MS = 60 * MINUTE_MS
++        private const val EVENT_LINGER_MS = 10 * MINUTE_MS
++        private const val EVENT_REFRESH_MS = 30 * MINUTE_MS
++        private const val ALARM_LEAD_MS = 12 * 60 * MINUTE_MS
++    }
++}
