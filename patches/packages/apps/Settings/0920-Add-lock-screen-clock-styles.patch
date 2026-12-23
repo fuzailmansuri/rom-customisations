@@ -1,0 +1,198 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add lock screen clock styles
+
+
+
+---
+
+diff --git a/res/values/pokedex_settings_strings.xml b/res/values/pokedex_settings_strings.xml
+index b44ee97217147a6488b33e6c6a7d4a66655e07e0..632aa6243ffcb70e5efadc9241f5e97b42fef27c 100644
+--- a/res/values/pokedex_settings_strings.xml
++++ b/res/values/pokedex_settings_strings.xml
+@@ -46,6 +46,22 @@
+     <string name="pokedex_lollipop_cards_summary">Gives notifications the nearly square corners of the first Material Design</string>
+     <string name="pokedex_mland_title">Marshmallow Land</string>
+     <string name="pokedex_mland_summary">The hidden game of Android 6, for up to six players</string>
++
++    <!-- Lock screen clock. The values are clock ids: DEFAULT is Android's own, which is
++         Google's, with an optional font shape after the ';'. The rest are ClockStyle in SystemUI. -->
++    <string name="pokedex_lock_clock_title">Lock screen clock</string>
++    <string name="pokedex_lock_clock_google">Google (default)</string>
++    <string name="pokedex_lock_clock_google_condensed">Google, bold and narrow</string>
++    <string name="pokedex_lock_clock_google_light">Google, thin and wide</string>
++    <string name="pokedex_lock_clock_google_sharp">Google, square corners</string>
++    <string name="pokedex_lock_clock_google_condensed_sharp">Google, bold and narrow, square corners</string>
++    <string name="pokedex_lock_clock_custom">Set in Wallpaper &amp; style</string>
++    <string name="pokedex_lock_clock_classic">Classic</string>
++    <string name="pokedex_lock_clock_glass">Glass</string>
++    <string name="pokedex_lock_clock_chrome">Chrome</string>
++    <string name="pokedex_lock_clock_two_tone">Two-tone</string>
++    <string name="pokedex_lock_clock_dots">Dots</string>
++    <string name="pokedex_lock_clock_minimal">Minimal</string>
+     <string name="pokedex_lock_clock_lollipop">Lollipop</string>
+     <string-array name="pokedex_lock_clock_entries" translatable="false">
+         <item>@string/pokedex_lock_clock_google</item>
+diff --git a/res/xml/pokedex_settings.xml b/res/xml/pokedex_settings.xml
+index 1e8af218879caee3a67d151ae018c14c442c6fc5..ada07d8149184577f3aff064ffcae0923ae1fbef 100644
+--- a/res/xml/pokedex_settings.xml
++++ b/res/xml/pokedex_settings.xml
+@@ -25,6 +25,13 @@
+             android:summary="@string/liquid_glass_summary"
+             android:fragment="com.android.settings.display.glass.LiquidGlassSettings" />
+ 
++        <com.android.settings.pokedex.LockClockPreference
++            android:key="lock_clock_style"
++            android:title="@string/pokedex_lock_clock_title"
++            android:summary="%s"
++            android:entries="@array/pokedex_lock_clock_entries"
++            android:entryValues="@array/pokedex_lock_clock_values"
++            android:defaultValue="DEFAULT" />
+ 
+         <com.android.settings.display.island.SystemSettingListPreference
+             android:key="shade_full_page"
+diff --git a/src/com/android/settings/pokedex/LockClockPreference.java b/src/com/android/settings/pokedex/LockClockPreference.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..a51050c335cb85e1388a20d89b67ac927c4f1a1b
+--- /dev/null
++++ b/src/com/android/settings/pokedex/LockClockPreference.java
+@@ -0,0 +1,138 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.pokedex;
++
++import android.content.Context;
++import android.provider.Settings;
++import android.util.AttributeSet;
++import android.util.Log;
++
++import androidx.preference.ListPreference;
++
++import com.android.settings.R;
++
++import org.json.JSONArray;
++import org.json.JSONException;
++import org.json.JSONObject;
++
++import java.util.Map;
++import java.util.TreeMap;
++
++/**
++ * Picks the lock screen clock. It writes the same setting as the clock page of the wallpaper app,
++ * and keeps the colour chosen there.
++ *
++ * <p>A value is a clock id, and for Android's own clock it can carry a font shape as well:
++ * {@code DEFAULT;wght=800,wdth=30,ROND=100,slnt=0}.
++ */
++public class LockClockPreference extends ListPreference {
++    private static final String TAG = "LockClockPreference";
++    private static final String KEY_CLOCK_ID = "clockId";
++    // Font shapes, which only Android's own clock has.
++    private static final String KEY_AXES = "axes";
++    private static final String KEY_AXIS = "key";
++    private static final String KEY_AXIS_VALUE = "value";
++
++    private static final String DEFAULT_CLOCK = "DEFAULT";
++    // The shape of Android's clock when none is stored: FONT_AXES in FlexClockController.
++    private static final Map<String, Integer> DEFAULT_AXES =
++            Map.of("wght", 500, "wdth", 100, "ROND", 100, "slnt", 0);
++
++    public LockClockPreference(Context context, AttributeSet attrs) {
++        super(context, attrs);
++    }
++
++    @Override
++    public CharSequence getSummary() {
++        // A shape made in the wallpaper app is not on our list.
++        return getEntry() == null
++                ? getContext().getText(R.string.pokedex_lock_clock_custom) : super.getSummary();
++    }
++
++    @Override
++    protected String getPersistedString(String defaultValue) {
++        final JSONObject clock = readClock();
++        final String id = clock.optString(KEY_CLOCK_ID, DEFAULT_CLOCK);
++        if (!id.equals(DEFAULT_CLOCK)) {
++            // An unknown clock, such as one from a removed app, falls back to Android's own.
++            return findIndexOfValue(id) >= 0 ? id : DEFAULT_CLOCK;
++        }
++
++        final Map<String, Integer> axes = readAxes(clock);
++        for (CharSequence value : getEntryValues()) {
++            final String[] parts = value.toString().split(";");
++            if (parts[0].equals(DEFAULT_CLOCK) && parseAxes(parts).equals(axes)) {
++                return value.toString();
++            }
++        }
++        return DEFAULT_CLOCK + ";" + axes;
++    }
++
++    @Override
++    protected boolean persistString(String value) {
++        // Setting the first value also ends up here, and must not touch the clock.
++        if (value.equals(getPersistedString(null))) return true;
++
++        final JSONObject clock = readClock();
++        final String[] parts = value.split(";");
++        try {
++            clock.put(KEY_CLOCK_ID, parts[0]);
++            clock.remove(KEY_AXES);
++            if (parts.length > 1) {
++                final JSONArray axes = new JSONArray();
++                for (Map.Entry<String, Integer> axis : parseAxes(parts).entrySet()) {
++                    axes.put(new JSONObject()
++                            .put(KEY_AXIS, axis.getKey())
++                            .put(KEY_AXIS_VALUE, axis.getValue()));
++                }
++                clock.put(KEY_AXES, axes);
++            }
++        } catch (JSONException e) {
++            Log.e(TAG, "Cannot store clock " + value, e);
++            return false;
++        }
++        return Settings.Secure.putString(getContext().getContentResolver(),
++                Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_FACE, clock.toString());
++    }
++
++    /** The shape in a split list value, or the default one when it has none. */
++    private static Map<String, Integer> parseAxes(String[] parts) {
++        final Map<String, Integer> axes = new TreeMap<>(DEFAULT_AXES);
++        if (parts.length > 1) {
++            for (String axis : parts[1].split(",")) {
++                final String[] pair = axis.split("=");
++                axes.put(pair[0], Integer.parseInt(pair[1]));
++            }
++        }
++        return axes;
++    }
++
++    /** The stored shape, with the default for every axis that is not stored. */
++    private static Map<String, Integer> readAxes(JSONObject clock) {
++        final Map<String, Integer> axes = new TreeMap<>(DEFAULT_AXES);
++        final JSONArray stored = clock.optJSONArray(KEY_AXES);
++        for (int i = 0; stored != null && i < stored.length(); i++) {
++            final JSONObject axis = stored.optJSONObject(i);
++            // Android ignores axes its clock does not have.
++            if (axis != null && axes.containsKey(axis.optString(KEY_AXIS))) {
++                axes.put(axis.optString(KEY_AXIS), (int) Math.round(axis.optDouble(KEY_AXIS_VALUE)));
++            }
++        }
++        return axes;
++    }
++
++    private JSONObject readClock() {
++        final String json = Settings.Secure.getString(getContext().getContentResolver(),
++                Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_FACE);
++        if (json == null || json.isEmpty()) return new JSONObject();
++        try {
++            return new JSONObject(json);
++        } catch (JSONException e) {
++            Log.w(TAG, "Ignoring a broken clock setting", e);
++            return new JSONObject();
++        }
++    }
++}

@@ -1,0 +1,868 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add lock screen clock styles
+
+
+
+---
+
+diff --git a/packages/SystemUI/customization/clocks/common/src/com/android/systemui/customization/clocks/view/TopClockFaceLayout.kt b/packages/SystemUI/customization/clocks/common/src/com/android/systemui/customization/clocks/view/TopClockFaceLayout.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..5b2972ca9a42447e8c49613bb13a1df70f2baa15
+--- /dev/null
++++ b/packages/SystemUI/customization/clocks/common/src/com/android/systemui/customization/clocks/view/TopClockFaceLayout.kt
+@@ -0,0 +1,78 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.customization.clocks.view
++
++import android.content.Context
++import android.view.View
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.unit.dp
++import androidx.constraintlayout.widget.ConstraintSet
++import com.android.compose.animation.scene.ElementContentScope
++import com.android.systemui.customization.clocks.R as clocksR
++import com.android.systemui.plugins.keyguard.ui.clocks.ClockFaceLayout
++import com.android.systemui.plugins.keyguard.ui.clocks.ClockPreviewConfig
++import com.android.systemui.plugins.keyguard.ui.clocks.ClockViewIds
++import com.android.systemui.plugins.keyguard.ui.composable.elements.BaseLockscreenElement
++import com.android.systemui.plugins.keyguard.ui.composable.elements.BaseLockscreenElement.ElementSource
++import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElement
++import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys
++import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys.Clock
++import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys.Smartspace
++import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope
++
++/** Puts the large clock at the top of the screen, right under the date. */
++class TopClockFaceLayout
++private constructor(private val base: DefaultClockFaceLayout, private val alignStart: Boolean) :
++    ClockFaceLayout by base {
++    constructor(view: View, alignStart: Boolean) : this(DefaultClockFaceLayout(view), alignStart)
++
++    override val elements: List<BaseLockscreenElement> by lazy {
++        base.elements + TopClockRegion()
++    }
++
++    override fun applyPreviewConstraints(
++        clockPreviewConfig: ClockPreviewConfig,
++        constraints: ConstraintSet,
++    ): ConstraintSet =
++        base.applyPreviewConstraints(clockPreviewConfig, constraints).apply {
++            val id = ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE
++            setVerticalBias(id, 0f)
++            if (alignStart) {
++                val margin =
++                    base.view.resources.getDimensionPixelSize(clocksR.dimen.clock_padding_start)
++                connect(id, ConstraintSet.START, ConstraintSet.PARENT_ID, ConstraintSet.START, margin)
++                setHorizontalBias(id, 0f)
++            }
++        }
++
++    private inner class TopClockRegion : LockscreenElement {
++        override val key = LockscreenElementKeys.Region.Clock.Large
++        override val context: Context = base.view.context
++        override val source = ElementSource.DYNAMIC
++
++        @Composable
++        override fun LockscreenScope<ElementContentScope>.LockscreenElement() {
++            Column(
++                horizontalAlignment =
++                    if (alignStart) Alignment.Start else Alignment.CenterHorizontally,
++                modifier = Modifier.fillMaxSize().padding(top = 32.dp),
++            ) {
++                LockscreenElement(Smartspace.DWA.LargeClock.Above, Modifier)
++                LockscreenElement(
++                    Clock.Large,
++                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
++                )
++                LockscreenElement(Smartspace.Cards, Modifier.fillMaxWidth())
++            }
++        }
++    }
++}
+diff --git a/packages/SystemUI/customization/res/values/strings.xml b/packages/SystemUI/customization/res/values/strings.xml
+index 897c842b6d4b099c02e24e04e579045ff8282d4b..b58b74f631439a8016ff84de40aa91a2d5c4d25d 100644
+--- a/packages/SystemUI/customization/res/values/strings.xml
++++ b/packages/SystemUI/customization/res/values/strings.xml
+@@ -22,4 +22,13 @@
+ 
+     <!-- default clock face description [CHAR LIMIT=NONE]-->
+     <string name="clock_default_description">Digital default</string>
++
++    <!-- Names of the lock screen clock styles we add. [CHAR LIMIT=NONE] -->
++    <string name="clock_style_classic">Classic</string>
++    <string name="clock_style_glass">Glass</string>
++    <string name="clock_style_chrome">Chrome</string>
++    <string name="clock_style_two_tone">Two-tone</string>
++    <string name="clock_style_dots">Dots</string>
++    <string name="clock_style_minimal">Minimal</string>
++    <string name="clock_style_lollipop">Lollipop</string>
+ </resources>
+\ No newline at end of file
+diff --git a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/DefaultClockProvider.kt b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/DefaultClockProvider.kt
+index 379a414206dac8eb28c476d6878fe028eacfcadc..c6a09c0fa29b80dfdc71c3149602690c3a862cfe 100644
+--- a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/DefaultClockProvider.kt
++++ b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/DefaultClockProvider.kt
+@@ -36,6 +36,10 @@ import com.android.systemui.plugins.keyguard.ui.clocks.ClockSettings
+ import com.android.systemui.shared.clocks.controller.FlexClockController
+ import com.android.systemui.shared.clocks.controller.FlexClockController.Companion.buildPresetGroup
+ import com.android.systemui.shared.clocks.controller.FlexClockController.Companion.getDefaultAxes
++import com.android.systemui.shared.clocks.styles.ClockFill
++import com.android.systemui.shared.clocks.styles.ClockStyle
++import com.android.systemui.shared.clocks.styles.ClockThumbnail
++import com.android.systemui.shared.clocks.styles.StyledClockController
+ 
+ private val TAG = DefaultClockProvider::class.simpleName
+ const val DEFAULT_CLOCK_ID = "DEFAULT"
+@@ -60,7 +64,7 @@ constructor(
+         return listOf(
+             ClockMetadata(DEFAULT_CLOCK_ID),
+             ClockMetadata(FLEX_CLOCK_ID, isDeprecated = true, replacementTarget = DEFAULT_CLOCK_ID),
+-        )
++        ) + ClockStyle.entries.map { ClockMetadata(it.id) }
+     }
+ 
+     override fun createClock(ctx: Context, settings: ClockSettings): ClockController {
+@@ -68,6 +72,10 @@ constructor(
+             throw IllegalArgumentException("${settings.clockId} is unsupported by $TAG")
+         }
+ 
++        ClockStyle.of(settings.clockId)?.let { style ->
++            return StyledClockController(ctx, resources, style, settings, timeKeeperFactory())
++        }
++
+         val buffers = messageBuffers ?: ClockMessageBuffers(ClockLogger.DEFAULT_MESSAGE_BUFFER)
+         val fontAxes = getDefaultAxes(settings).merge(settings.axes)
+         val clockSettings = settings.copy(axes = ClockAxisStyle(fontAxes))
+@@ -97,6 +105,19 @@ constructor(
+             throw IllegalArgumentException("${settings.clockId} is unsupported by $TAG")
+         }
+ 
++        ClockStyle.of(settings.clockId)?.let { style ->
++            val name = resources.getString(style.title)
++            val color = resources.getColor(android.R.color.system_neutral1_500, null)
++            val accent = resources.getColor(android.R.color.system_accent1_500, null)
++            return ClockPickerConfig(
++                style.id,
++                name,
++                name,
++                ClockThumbnail(style, color, accent),
++                isReactiveToTone = style.fill != ClockFill.Chrome,
++            )
++        }
++
+         val fontAxes = getDefaultAxes(settings).merge(settings.axes)
+         return ClockPickerConfig(
+             settings.clockId ?: DEFAULT_CLOCK_ID,
+diff --git a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/styles/ClockPainter.kt b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/styles/ClockPainter.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..9634676271ec79107fe707834d2909cc3e3fcfa7
+--- /dev/null
++++ b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/styles/ClockPainter.kt
+@@ -0,0 +1,237 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.shared.clocks.styles
++
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.LinearGradient
++import android.graphics.Paint
++import android.graphics.Rect
++import android.graphics.Shader
++import android.graphics.Typeface
++import com.android.systemui.shared.clocks.DefaultClockProvider
++import kotlin.math.roundToInt
++
++/**
++ * Draws the time in one [style].
++ *
++ * Every digit gets a cell of the same width, so the clock keeps its size from minute to minute, and
++ * the thin always-on digits line up with the ones they fade into.
++ */
++class ClockPainter(private val style: ClockStyle, private val stacked: Boolean) {
++    var textSize = 0f
++        set(value) {
++            if (field == value) return
++            field = value
++            measure()
++        }
++
++    /** "h:mm", in the digits of the current language. */
++    var time = ""
++        set(value) {
++            if (field == value) return
++            field = value
++            lines = (if (stacked) value.split(COLON) else listOf(value)).map(::glyphsOf)
++            measure()
++        }
++
++    /** The clock, or just its minutes when the hours are in [accent]. */
++    var color = Color.WHITE
++    var accent = Color.WHITE
++    var aodColor = Color.WHITE
++
++    /** 0 with the screen on, 1 in always-on display. */
++    var doze = 0f
++
++    private val awakePaint = digitPaint(style.weight)
++    private val aodPaint = digitPaint(AOD_WEIGHT.coerceAtMost(style.weight))
++    private val bounds = Rect()
++
++    /** One string per character, as the digits of some scripts take two chars. */
++    private var lines = emptyList<List<String>>()
++    private var digitWidth = 0f
++    private var colonWidth = 0f
++    private var digitHeight = 0f
++    /** From the top of the tallest digit. */
++    private var baseline = 0f
++    private var metal: Shader? = null
++
++    private val lineGap
++        get() = digitHeight * LINE_GAP
++
++    val width: Float
++        get() = lines.maxOfOrNull { widthOf(it) } ?: 0f
++
++    /** The width with two hour digits, so a clock fitted to it keeps its size after 9:59. */
++    val fullWidth: Float
++        get() = if (stacked) widthOf(digits = 2, colons = 0) else widthOf(digits = 4, colons = 1)
++
++    val height: Float
++        get() = lines.size * digitHeight + (lines.size - 1).coerceAtLeast(0) * lineGap
++
++    fun draw(canvas: Canvas, alignStart: Boolean, rtl: Boolean) {
++        val full = width
++        lines.forEachIndexed { index, line ->
++            val spare = full - widthOf(line)
++            val x =
++                when {
++                    !alignStart -> spare / 2
++                    rtl -> spare
++                    else -> 0f
++                }
++            val count = canvas.save()
++            canvas.translate(x, index * (digitHeight + lineGap))
++            // The metal needs its shader from the first frame, so it fades by alpha as well.
++            if (doze < 1f) drawLine(canvas, line, awake(isHours = stacked && index == 0), 1f - doze)
++            if (doze > 0f) drawLine(canvas, line, aodPaint.apply { color = aodColor }, doze)
++            canvas.restoreToCount(count)
++        }
++    }
++
++    private fun awake(isHours: Boolean): Paint {
++        awakePaint.shader = metal
++        awakePaint.color =
++            when (style.fill) {
++                ClockFill.Chrome -> Color.WHITE
++                ClockFill.TwoTone -> if (isHours || !stacked) accent else color
++                else -> color
++            }
++        return awakePaint
++    }
++
++    private fun drawLine(canvas: Canvas, line: List<String>, paint: Paint, fraction: Float) {
++        val body = if (style.fill == ClockFill.Glass && paint === awakePaint) GLASS_ALPHA else 1f
++        paint.alpha = (255 * body * fraction).roundToInt()
++        var x = 0f
++        for (glyph in line) {
++            val cell = if (glyph == COLON) colonWidth else digitWidth
++            if (style.fill == ClockFill.Dots) {
++                drawDots(canvas, glyph, x, paint, small = paint === aodPaint)
++            } else {
++                canvas.drawText(glyph, x + (cell - paint.measureText(glyph)) / 2, baseline, paint)
++            }
++            x += cell
++        }
++    }
++
++    private fun drawDots(canvas: Canvas, glyph: String, left: Float, paint: Paint, small: Boolean) {
++        val step = digitHeight / DOT_ROWS
++        val radius = step * if (small) AOD_DOT_RADIUS else DOT_RADIUS
++        if (glyph == COLON) {
++            canvas.drawCircle(left + step / 2, step * 2.5f, radius, paint)
++            canvas.drawCircle(left + step / 2, step * 4.5f, radius, paint)
++            return
++        }
++        val dots = DOT_DIGITS.getOrNull(Character.digit(glyph.codePointAt(0), 10)) ?: return
++        dots.forEachIndexed { row, bits ->
++            for (column in 0 until DOT_COLUMNS) {
++                if (bits shr (DOT_COLUMNS - 1 - column) and 1 == 0) continue
++                canvas.drawCircle(left + step * (column + 0.5f), step * (row + 0.5f), radius, paint)
++            }
++        }
++    }
++
++    private fun widthOf(line: List<String>): Float {
++        if (line.isEmpty()) return 0f
++        val colons = line.count { it == COLON }
++        return widthOf(line.size - colons, colons)
++    }
++
++    private fun widthOf(digits: Int, colons: Int): Float {
++        val cells = digits * digitWidth + colons * colonWidth
++        // The last dot column is followed by a gap that belongs between digits only.
++        return if (style.fill == ClockFill.Dots) cells - digitHeight / DOT_ROWS else cells
++    }
++
++    private fun measure() {
++        awakePaint.textSize = textSize
++        aodPaint.textSize = textSize
++        val digits = digitsOfScript()
++        var top = 0
++        var bottom = 0
++        for (digit in digits) {
++            awakePaint.getTextBounds(digit, 0, digit.length, bounds)
++            top = minOf(top, bounds.top)
++            bottom = maxOf(bottom, bounds.bottom)
++        }
++        baseline = -top.toFloat()
++        digitHeight = (bottom - top).toFloat()
++        if (style.fill == ClockFill.Dots) {
++            val step = digitHeight / DOT_ROWS
++            digitWidth = step * (DOT_COLUMNS + 1)
++            colonWidth = step * 2
++        } else {
++            digitWidth = digits.maxOf { awakePaint.measureText(it) }
++            colonWidth = awakePaint.measureText(COLON)
++        }
++        metal =
++            if (style.fill == ClockFill.Chrome) {
++                LinearGradient(0f, 0f, 0f, digitHeight, METAL, METAL_STOPS, Shader.TileMode.CLAMP)
++            } else {
++                null
++            }
++    }
++
++    /** 0 to 9 in the script [time] is written in. */
++    private fun digitsOfScript(): List<String> {
++        val digit =
++            lines.flatten().map { it.codePointAt(0) }.find { Character.isDigit(it) } ?: '0'.code
++        val zero = digit - Character.digit(digit, 10)
++        return (zero..zero + 9).map { String(Character.toChars(it)) }
++    }
++
++    private fun glyphsOf(line: String): List<String> =
++        line.codePoints().toArray().map { String(Character.toChars(it)) }
++
++    private fun digitPaint(weight: Int) =
++        Paint(Paint.ANTI_ALIAS_FLAG).apply {
++            // Not Paint's own style.
++            val family = this@ClockPainter.style.family
++            if (family != null) {
++                typeface = Typeface.create(family, Typeface.NORMAL)
++            } else {
++                typeface = DefaultClockProvider.FLEX_TYPEFACE
++                fontVariationSettings = "'wght' $weight, 'ROND' 100"
++            }
++        }
++
++    private companion object {
++        const val COLON = ":"
++        const val AOD_WEIGHT = 250
++        const val GLASS_ALPHA = 0.6f
++        const val LINE_GAP = 0.16f
++
++        const val DOT_ROWS = 7
++        const val DOT_COLUMNS = 5
++        const val DOT_RADIUS = 0.42f
++        const val AOD_DOT_RADIUS = 0.26f
++
++        val METAL =
++            intArrayOf(
++                0xFFF7F8FA.toInt(),
++                0xFFD3D7DE.toInt(),
++                0xFF9AA1AD.toInt(),
++                0xFFDDE0E6.toInt(),
++                0xFFB9BFC9.toInt(),
++            )
++        val METAL_STOPS = floatArrayOf(0f, 0.3f, 0.55f, 0.8f, 1f)
++
++        /** 5x7 digits, one row per number, with the leftmost dot in the highest bit. */
++        val DOT_DIGITS =
++            arrayOf(
++                intArrayOf(0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110),
++                intArrayOf(0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110),
++                intArrayOf(0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b01000, 0b11111),
++                intArrayOf(0b11111, 0b00010, 0b00100, 0b00010, 0b00001, 0b10001, 0b01110),
++                intArrayOf(0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010),
++                intArrayOf(0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110),
++                intArrayOf(0b00110, 0b01000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110),
++                intArrayOf(0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000),
++                intArrayOf(0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110),
++                intArrayOf(0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100),
++            )
++    }
++}
+diff --git a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/styles/ClockStyle.kt b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/styles/ClockStyle.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..6c9561863abac3271d24b1aacc0cb2551c752fa8
+--- /dev/null
++++ b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/styles/ClockStyle.kt
+@@ -0,0 +1,116 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.shared.clocks.styles
++
++import androidx.annotation.StringRes
++import com.android.systemui.customization.R
++
++/** Where a large clock sits on the lock screen. */
++enum class ClockPlace {
++    Top,
++    TopStart,
++    Centre,
++}
++
++/** How the digits of a clock are drawn while the screen is on. */
++enum class ClockFill {
++    Solid,
++    /** Lets the wallpaper through. */
++    Glass,
++    /** The metal of the Chrome Quick Settings style. */
++    Chrome,
++    /** Hours in the accent colour, minutes in white. */
++    TwoTone,
++    /** Digits made of round dots. */
++    Dots,
++}
++
++/**
++ * The lock screen clocks we add next to Android's own.
++ *
++ * @param scale size of the large clock, relative to the size Android asks for
++ */
++enum class ClockStyle(
++    val id: String,
++    @StringRes val title: Int,
++    val place: ClockPlace,
++    val fill: ClockFill,
++    val stacked: Boolean,
++    val weight: Int,
++    val scale: Float,
++    /** A system font family, for clocks that don't use Android's own clock font. */
++    val family: String? = null,
++) {
++    Classic(
++        "PENGUIN_CLASSIC",
++        R.string.clock_style_classic,
++        ClockPlace.Top,
++        ClockFill.Solid,
++        stacked = false,
++        weight = 600,
++        scale = 0.72f,
++    ),
++    Glass(
++        "PENGUIN_GLASS",
++        R.string.clock_style_glass,
++        ClockPlace.Top,
++        ClockFill.Glass,
++        stacked = false,
++        weight = 800,
++        scale = 0.86f,
++    ),
++    Chrome(
++        "PENGUIN_CHROME",
++        R.string.clock_style_chrome,
++        ClockPlace.Centre,
++        ClockFill.Chrome,
++        stacked = true,
++        weight = 900,
++        scale = 1.1f,
++    ),
++    TwoTone(
++        "PENGUIN_TWO_TONE",
++        R.string.clock_style_two_tone,
++        ClockPlace.TopStart,
++        ClockFill.TwoTone,
++        stacked = true,
++        weight = 700,
++        scale = 0.8f,
++    ),
++    Dots(
++        "PENGUIN_DOTS",
++        R.string.clock_style_dots,
++        ClockPlace.Centre,
++        ClockFill.Dots,
++        stacked = true,
++        weight = 400,
++        scale = 0.9f,
++    ),
++    Minimal(
++        "PENGUIN_MINIMAL",
++        R.string.clock_style_minimal,
++        ClockPlace.TopStart,
++        ClockFill.Solid,
++        stacked = false,
++        weight = 300,
++        scale = 0.42f,
++    ),
++    /** The thin Roboto of Android 5 and 6. */
++    Lollipop(
++        "PENGUIN_LOLLIPOP",
++        R.string.clock_style_lollipop,
++        ClockPlace.Top,
++        ClockFill.Solid,
++        stacked = false,
++        weight = 100,
++        scale = 0.8f,
++        family = "sans-serif-thin",
++    );
++
++    companion object {
++        fun of(id: String?): ClockStyle? = entries.find { it.id == id }
++    }
++}
+diff --git a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/styles/ClockThumbnail.kt b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/styles/ClockThumbnail.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..db99bc16c5e88f5a4f6990d48cc52bef371bb900
+--- /dev/null
++++ b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/styles/ClockThumbnail.kt
+@@ -0,0 +1,49 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.shared.clocks.styles
++
++import android.graphics.Canvas
++import android.graphics.ColorFilter
++import android.graphics.PixelFormat
++import android.graphics.drawable.Drawable
++import kotlin.math.min
++
++/** A small picture of a [ClockStyle] for the clock picker. */
++class ClockThumbnail(private val style: ClockStyle, color: Int, accent: Int) : Drawable() {
++    private val painter =
++        ClockPainter(style, style.stacked).apply {
++            time = "10:08"
++            this.color = color
++            this.accent = accent
++        }
++
++    override fun draw(canvas: Canvas) {
++        if (bounds.isEmpty) return
++        painter.textSize = REFERENCE_SIZE
++        val scale =
++            FILL * min(bounds.width() / painter.width, bounds.height() / painter.height)
++        painter.textSize = REFERENCE_SIZE * scale
++        val count = canvas.save()
++        canvas.translate(
++            bounds.exactCenterX() - painter.width / 2,
++            bounds.exactCenterY() - painter.height / 2,
++        )
++        painter.draw(canvas, alignStart = style.place == ClockPlace.TopStart, rtl = false)
++        canvas.restoreToCount(count)
++    }
++
++    override fun setAlpha(alpha: Int) {}
++
++    override fun setColorFilter(colorFilter: ColorFilter?) {}
++
++    @Deprecated("Deprecated in Java")
++    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
++
++    private companion object {
++        const val REFERENCE_SIZE = 100f
++        const val FILL = 0.7f
++    }
++}
+diff --git a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/styles/StyledClockController.kt b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/styles/StyledClockController.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..6a8a47fb60ad2a60dced5df8b2ed22a9c674b2c6
+--- /dev/null
++++ b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/styles/StyledClockController.kt
+@@ -0,0 +1,189 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.shared.clocks.styles
++
++import android.content.Context
++import android.content.res.Resources
++import android.graphics.Color
++import android.icu.util.TimeZone
++import android.view.Gravity
++import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
++import android.widget.FrameLayout
++import com.android.systemui.customization.clocks.DigitalTimeFormatter
++import com.android.systemui.customization.clocks.R as clocksR
++import com.android.systemui.customization.clocks.TimeKeeper
++import com.android.systemui.customization.clocks.view.DefaultClockFaceLayout
++import com.android.systemui.customization.clocks.view.TopClockFaceLayout
++import com.android.systemui.plugins.keyguard.VRect
++import com.android.systemui.plugins.keyguard.VRectF
++import com.android.systemui.plugins.keyguard.data.model.AlarmData
++import com.android.systemui.plugins.keyguard.data.model.WeatherData
++import com.android.systemui.plugins.keyguard.data.model.ZenData
++import com.android.systemui.plugins.keyguard.ui.clocks.ClockAnimations
++import com.android.systemui.plugins.keyguard.ui.clocks.ClockAxisStyle
++import com.android.systemui.plugins.keyguard.ui.clocks.ClockConfig
++import com.android.systemui.plugins.keyguard.ui.clocks.ClockController
++import com.android.systemui.plugins.keyguard.ui.clocks.ClockEventListeners
++import com.android.systemui.plugins.keyguard.ui.clocks.ClockEvents
++import com.android.systemui.plugins.keyguard.ui.clocks.ClockFaceConfig
++import com.android.systemui.plugins.keyguard.ui.clocks.ClockFaceController
++import com.android.systemui.plugins.keyguard.ui.clocks.ClockFaceEvents
++import com.android.systemui.plugins.keyguard.ui.clocks.ClockFaceLayout
++import com.android.systemui.plugins.keyguard.ui.clocks.ClockPositionAnimationArgs
++import com.android.systemui.plugins.keyguard.ui.clocks.ClockSettings
++import com.android.systemui.plugins.keyguard.ui.clocks.ClockViewIds
++import com.android.systemui.plugins.keyguard.ui.clocks.ThemeConfig
++import com.android.systemui.plugins.keyguard.ui.clocks.TimeFormatKind
++import java.io.PrintWriter
++import java.util.Locale
++
++/** Runs the two faces of a [ClockStyle]: large on its own, small above notifications. */
++class StyledClockController(
++    context: Context,
++    private val resources: Resources,
++    private val style: ClockStyle,
++    settings: ClockSettings,
++    private val timeKeeper: TimeKeeper,
++) : ClockController {
++    private val formatter =
++        DigitalTimeFormatter("h:mm", timeKeeper, enableContentDescription = true)
++
++    override val smallClock = StyledClockFace(context, settings, isLarge = false)
++    override val largeClock = StyledClockFace(context, settings, isLarge = true)
++    override val config =
++        resources.getString(style.title).let { name -> ClockConfig(style.id, name, name) }
++    override val eventListeners = ClockEventListeners()
++
++    override val events =
++        object : ClockEvents {
++            override fun onTimeZoneChanged(timeZone: TimeZone) {
++                timeKeeper.timeZone = timeZone
++                tick()
++            }
++
++            override fun onTimeFormatChanged(formatKind: TimeFormatKind) {
++                formatter.formatKind = formatKind
++                tick()
++            }
++
++            override fun onLocaleChanged(locale: Locale) {
++                formatter.locale = locale
++                tick()
++            }
++
++            override fun onWeatherDataChanged(data: WeatherData) {}
++
++            override fun onAlarmDataChanged(data: AlarmData) {}
++
++            override fun onZenDataChanged(data: ZenData) {}
++        }
++
++    override fun initialize(isDarkTheme: Boolean, dozeFraction: Float, foldFraction: Float) {
++        for (face in listOf(smallClock, largeClock)) {
++            face.events.onThemeChanged(face.theme.copy(isDarkTheme = isDarkTheme))
++            face.animations.doze(dozeFraction)
++            face.events.onTimeTick()
++        }
++        // Clear the space the lock screen kept for the clock before this one.
++        eventListeners.fire {
++            onBoundsChanged(VRectF.ZERO, isLargeClock = false)
++            onBoundsChanged(VRectF.ZERO, isLargeClock = true)
++        }
++    }
++
++    override fun dump(pw: PrintWriter) {
++        pw.println("StyledClockController: $style")
++    }
++
++    private fun tick() {
++        smallClock.events.onTimeTick()
++        largeClock.events.onTimeTick()
++    }
++
++    inner class StyledClockFace(
++        private val context: Context,
++        settings: ClockSettings,
++        private val isLarge: Boolean,
++    ) : ClockFaceController {
++        override val view =
++            StyledClockView(context, style, isLarge).apply {
++                id =
++                    if (isLarge) ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE
++                    else ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL
++                layoutParams = FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER)
++            }
++
++        override val layout: ClockFaceLayout =
++            if (!isLarge || style.place == ClockPlace.Centre) DefaultClockFaceLayout(view)
++            else TopClockFaceLayout(view, alignStart = style.place == ClockPlace.TopStart)
++
++        override val config = ClockFaceConfig()
++        override var theme = ThemeConfig(isDarkTheme = true, settings.seedColor)
++
++        override val events =
++            object : ClockFaceEvents {
++                override fun onTimeTick() {
++                    timeKeeper.updateTime()
++                    view.setTime(formatter.getText())
++                    view.contentDescription = formatter.getContentDescription()
++                }
++
++                override fun onThemeChanged(theme: ThemeConfig) {
++                    this@StyledClockFace.theme = theme
++                    val accent = theme.getDefaultColor(context)
++                    view.setColors(
++                        color =
++                            when {
++                                // Two-tone minutes stay neutral, to stand apart from the hours.
++                                theme.seedColor != null && style.fill != ClockFill.TwoTone -> accent
++                                theme.isDarkTheme -> Color.WHITE
++                                else -> context.getColor(android.R.color.system_neutral1_900)
++                            },
++                        accent = accent,
++                        aodColor = theme.getAodColor(context),
++                    )
++                }
++
++                override fun onFontSettingChanged(fontSizePx: Float) {
++                    view.setTextSize(if (isLarge) fontSizePx * style.scale else fontSizePx)
++                }
++
++                override fun onTargetRegionChanged(targetRegion: VRect) {}
++
++                override fun onSecondaryDisplayChanged(onSecondaryDisplay: Boolean) {}
++            }
++
++        override val animations =
++            object : ClockAnimations {
++                override fun enter() {}
++
++                override fun doze(fraction: Float) = view.setDoze(fraction)
++
++                override fun fold(fraction: Float) {}
++
++                override fun charge() {}
++
++                override fun onPositionAnimated(anim: ClockPositionAnimationArgs) {}
++
++                override fun onPickerCarouselSwiping(swipingFraction: Float) {}
++
++                override fun onFidgetTap(x: Float, y: Float) {}
++
++                override fun onFontAxesChanged(style: ClockAxisStyle) {}
++            }
++
++        // Some hosts show a face without ever sending a size or a tick.
++        init {
++            events.onFontSettingChanged(
++                resources.getDimension(
++                    if (isLarge) clocksR.dimen.large_clock_text_size
++                    else clocksR.dimen.small_clock_text_size
++                )
++            )
++            events.onTimeTick()
++        }
++    }
++}
+diff --git a/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/styles/StyledClockView.kt b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/styles/StyledClockView.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..2f5c590de908eb01647a2ea24d371572fcf9163c
+--- /dev/null
++++ b/packages/SystemUI/customization/src/com/android/systemui/shared/clocks/styles/StyledClockView.kt
+@@ -0,0 +1,80 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.shared.clocks.styles
++
++import android.annotation.SuppressLint
++import android.content.Context
++import android.graphics.Canvas
++import android.view.View
++import kotlin.math.ceil
++import kotlin.math.min
++
++/** One face of a [ClockStyle]. It shrinks to fit when the screen or the text is too large. */
++@SuppressLint("ViewConstructor")
++class StyledClockView(context: Context, private val style: ClockStyle, isLarge: Boolean) :
++    View(context) {
++    private val painter = ClockPainter(style, stacked = isLarge && style.stacked)
++    private val alignStart = !isLarge || style.place == ClockPlace.TopStart
++    private var wantedTextSize = 0f
++
++    fun setTime(time: String) {
++        if (painter.time == time) return
++        painter.time = time
++        requestLayout()
++        invalidate()
++    }
++
++    fun setTextSize(px: Float) {
++        if (wantedTextSize == px) return
++        wantedTextSize = px
++        requestLayout()
++        invalidate()
++    }
++
++    fun setColors(color: Int, accent: Int, aodColor: Int) {
++        painter.color = color
++        painter.accent = accent
++        painter.aodColor = aodColor
++        invalidate()
++    }
++
++    fun setDoze(fraction: Float) {
++        if (painter.doze == fraction) return
++        painter.doze = fraction
++        invalidate()
++    }
++
++    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
++        painter.textSize = wantedTextSize
++        val fit =
++            min(
++                fitting(painter.fullWidth, widthMeasureSpec),
++                fitting(painter.height, heightMeasureSpec),
++            )
++        if (fit < 1f) painter.textSize = wantedTextSize * fit
++        setMeasuredDimension(
++            resolveSize(ceil(painter.width).toInt(), widthMeasureSpec),
++            resolveSize(ceil(painter.height).toInt(), heightMeasureSpec),
++        )
++    }
++
++    override fun onDraw(canvas: Canvas) {
++        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
++        val spare = width - painter.width
++        val x =
++            when {
++                !alignStart -> spare / 2
++                rtl -> spare
++                else -> 0f
++            }
++        canvas.translate(x, (height - painter.height) / 2)
++        painter.draw(canvas, alignStart, rtl)
++    }
++
++    private fun fitting(size: Float, spec: Int): Float =
++        if (MeasureSpec.getMode(spec) == MeasureSpec.UNSPECIFIED || size <= 0f) 1f
++        else MeasureSpec.getSize(spec) / size
++}
