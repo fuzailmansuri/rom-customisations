@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add the Classic Quick Settings style
+
+Android 13's panel, for the combined shade, with tile finishes.
+
+---
+
+diff --git a/res/values/liquid_glass_arrays.xml b/res/values/liquid_glass_arrays.xml
+index 0f3fbb38fc26ac4d70ba9dbf7ee71d921b668dd8..668dfd608f938a4d5700ae0efb87e282290e1642 100644
+--- a/res/values/liquid_glass_arrays.xml
++++ b/res/values/liquid_glass_arrays.xml
+@@ -6,6 +6,7 @@
+ <resources>
+     <string-array name="qs_panel_style_entries" translatable="false">
+         <item>@string/qs_panel_style_stock</item>
++        <item>@string/qs_panel_style_classic</item>
+         <item>@string/qs_panel_style_coloros</item>
+         <item>@string/qs_panel_style_penguin</item>
+         <item>@string/qs_panel_style_myui</item>
+@@ -99,6 +100,13 @@
+         <item>@string/qs_style_icon_large</item>
+     </string-array>
+ 
++    <!-- TileFinish in SystemUI, in order, then the shapes: Android 13's own and ChromeCorners. -->
++    <string-array name="qs_classic_finish_entries" translatable="false">
++        <item>@string/qs_classic_finish_flat</item>
++        <item>@string/qs_classic_finish_shine</item>
++        <item>@string/qs_classic_finish_chrome</item>
++    </string-array>
++
+     <string-array name="qs_classic_corners_entries" translatable="false">
+         <item>@string/qs_classic_corners_own</item>
+         <item>@string/qs_chrome_corners_round</item>
+diff --git a/res/values/liquid_glass_strings.xml b/res/values/liquid_glass_strings.xml
+index 14bb274d0f334b89fb8cce989a3381d609ed2de8..0203e81d57c7cc80610fa877821bbd1e830f7196 100644
+--- a/res/values/liquid_glass_strings.xml
++++ b/res/values/liquid_glass_strings.xml
+@@ -12,6 +12,8 @@
+     <string name="qs_glass_category_title">Quick Settings glass</string>
+     <string name="qs_panel_style_title">Quick Settings layout</string>
+     <string name="qs_panel_style_stock">Stock (AOSP)</string>
++    <string name="qs_panel_style_classic">Classic (Android 13)</string>
++    <string name="qs_panel_style_classic_combined">Switched to the combined shade, which Classic needs</string>
+     <string name="qs_panel_style_coloros">ColorOS (split glass tiles)</string>
+     <string name="qs_panel_style_penguin">Penguin</string>
+     <string name="qs_panel_style_myui">MyUI</string>
+@@ -54,6 +56,11 @@
+     <string name="qs_style_icon_large">Large</string>
+     <string name="qs_style_cards_title">Connection cards</string>
+     <string name="qs_style_cards_summary">Turn off to keep Wi-Fi, Bluetooth and the like as tiles that you can resize</string>
++    <string name="qs_classic_finish_flat">Flat</string>
++    <string name="qs_classic_finish_shine">Shine</string>
++    <string name="qs_classic_finish_chrome">Chrome</string>
++    <string name="qs_classic_badges_title">Icons on badges</string>
++    <string name="qs_classic_corners_own">Android 13</string>
+     <string name="qs_style_resize_title">Tile sizes and order</string>
+     <string name="qs_style_resize_summary">Tap the pencil in Quick Settings, then drag or tap a tile\'s corner to resize it</string>
+     <string name="liquid_glass_dual_tone_title">Dual-tone tiles</string>

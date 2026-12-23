@@ -1,0 +1,1275 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add the Classic Quick Settings style
+
+Android 13's panel, for the combined shade, with tile finishes.
+
+---
+
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsScene.kt b/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsScene.kt
+index 8465247fc9b9727615c8a2284977e31e84aba692..532797ec53f923cd2ece64daf6c995421d344a04 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsScene.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsScene.kt
+@@ -87,6 +87,7 @@ import com.android.systemui.notifications.ui.composable.ScrollingNotificationPan
+ import com.android.systemui.penguin.LocalQsPanels
+ import com.android.systemui.penguin.QsPanels
+ import com.android.systemui.qs.shared.style.LocalQsPanelStyle
++import com.android.systemui.qs.shared.style.QsPanelStyle
+ import com.android.systemui.qs.shared.style.QsPanelStyleRepository
+ import java.util.Optional
+ import com.android.systemui.qs.composefragment.ui.GridAnchor
+@@ -247,7 +248,11 @@ private fun ContentScope.QuickSettingsScene(
+     ) {
+         // This is the background for the whole scene, as the elements don't necessarily provide
+         // a background that extends to the edges.
+-        ShadePanelScrim(viewModel.isTransparencyEnabled)
++        // Android 13's shade was solid.
++        val isTransparencyEnabled =
++            viewModel.isTransparencyEnabled &&
++                qsPanelStyleRepository.style.collectAsState().value != QsPanelStyle.Classic
++        ShadePanelScrim(isTransparencyEnabled)
+ 
+         val sceneState =
+             rememberMutableSceneTransitionLayoutState(
+@@ -351,7 +356,7 @@ private fun ContentScope.QuickSettingsScene(
+                 jankMonitor = jankMonitor,
+                 shouldPunchHoleBehindScrim = true,
+                 shouldFillMaxHeight = true,
+-                isTransparencyEnabled = viewModel.isTransparencyEnabled,
++                isTransparencyEnabled = isTransparencyEnabled,
+                 stackTopPadding = dimensionResource(id = R.dimen.notification_side_paddings_single),
+                 stackBottomPadding = { navigationBarPadding.calculateBottomPadding() },
+                 shouldIncludeHeadsUpSpace = false,
+@@ -436,21 +441,26 @@ private fun ContentScope.QuickSettingsContent(
+                             .align(Alignment.TopCenter)
+                             .sysuiResTag("expanded_qs_scroll_view")
+                 ) {
+-                    with(LocalWindowSizeClass.current) {
+-                        when {
+-                            isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) ->
+-                                CollapsedShadeHeader(
+-                                    viewModel = headerViewModel,
+-                                    isSplitShade = false,
+-                                )
+-                            else ->
+-                                ExpandedShadeHeader(
+-                                    viewModel = headerViewModel,
+-                                    modifier = Modifier.padding(horizontal = 16.dp),
+-                                )
++                    val header =
++                        @Composable {
++                            with(LocalWindowSizeClass.current) {
++                                when {
++                                    isWidthAtLeastBreakpoint(
++                                        WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND
++                                    ) ->
++                                        CollapsedShadeHeader(
++                                            viewModel = headerViewModel,
++                                            isSplitShade = false,
++                                        )
++                                    else ->
++                                        ExpandedShadeHeader(
++                                            viewModel = headerViewModel,
++                                            modifier = Modifier.padding(horizontal = 16.dp),
++                                        )
++                                }
++                            }
+                         }
+                     }
+-                    Spacer(modifier = Modifier.height(16.dp))
+                     QuickSettingsContent(
+                         viewModel.qsContainerViewModel,
+                         mediaInRow,
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsShadeOverlay.kt b/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsShadeOverlay.kt
+index bfa716c06099e0344e85310ab855e4098da07859..9ce8d5c8f34aebedff036a541388cb53aeb5c063 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsShadeOverlay.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/qs/ui/composable/QuickSettingsShadeOverlay.kt
+@@ -588,7 +588,7 @@ private fun ContentScope.QuickSettingsLayout(
+ }
+ 
+ @Composable
+-private fun VerticalSeparator(height: Dp) {
++internal fun VerticalSeparator(height: Dp) {
+     Spacer(Modifier.height(height = height))
+ }
+ 
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeScene.kt b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeScene.kt
+index e0542361e0f73844f44f5c6141ccc99d236af39a..66a08b7f595783d859e1d1334b8e7c1a3b3b1b56 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeScene.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeScene.kt
+@@ -442,7 +442,7 @@ private fun ContentScope.SingleShade(
+                     shouldPunchHoleBehindScrim = true,
+                     shouldContentFillMaxSize = true,
+                     shouldScrimBackgroundFillMaxHeight = true,
+-                    isTransparencyEnabled = viewModel.isTransparencyEnabled,
++                    isTransparencyEnabled = isTransparencyEnabled,
+                     stackTopPadding = notificationStackPadding,
+                     stackBottomPadding = navBarHeight,
+                     contentScrollState = scrollState,
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/ConnectivityFolder.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/ConnectivityFolder.kt
+index d0e69cad9e89c92e6222a78044e0a5db6f17a022..de052fc13eba6a44bc35f75270f33a79d9937c39 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/ConnectivityFolder.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/ConnectivityFolder.kt
+@@ -197,6 +197,12 @@ fun effectiveQsPanelStyle(): QsPanelStyle =
+     QsPanelStyle.effective(
+         secureIntSetting(QsPanelStyle.SETTING_NAME, QsPanelStyle.DEFAULT.value),
+         secureIntSetting(QsPanelStyle.ONE_UI_SETTING_NAME, 0) != 0,
++        separatePanels =
++            secureIntSetting(
++                Settings.Secure.DUAL_SHADE,
++                if (LocalContext.current.resources.getBoolean(R.bool.config_dualShadeEnabledByDefault)) 1
++                else 0,
++            ) != 0,
+     )
+ 
+ @Composable
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyle.kt b/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyle.kt
+index 40201064c9452a277afb9035e45ad4d1940bb17a..bf9ec9b54bc0f1226c656c0ae503e33f300df476 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyle.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyle.kt
+@@ -35,7 +35,10 @@ enum class QsPanelStyle(val value: Int) {
+     Lunaris(7),
+ 
+     /** This ROM's own look: one shape for every tile and slider, in a choice of finishes. */
+-    Chrome(8);
++    Chrome(8),
++
++    /** Android 13 and 14's panel, as LineageOS 20 and 21 had it. Combined shade only. */
++    Classic(9),
+ 
+     /** Uses AOSP's own tiles and Quick Settings content rather than a Penguin layout. */
+     val stockLayout: Boolean
+@@ -57,7 +60,9 @@ enum class QsPanelStyle(val value: Int) {
+             if (value in HIDDEN) DEFAULT
+             else entries.firstOrNull { it.value == value } ?: DEFAULT
+ 
+-        fun effective(chosen: Int, oneUi: Boolean): QsPanelStyle =
+-            if (oneUi) OneUi else fromValue(chosen)
++        fun effective(chosen: Int, oneUi: Boolean, separatePanels: Boolean): QsPanelStyle {
++            val style = if (oneUi) OneUi else fromValue(chosen)
++            return if (style == Classic && separatePanels) DEFAULT else style
++        }
+     }
+ }
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyleRepository.kt b/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyleRepository.kt
+index 5e8d9d183960bff546f69391953d64ccd40044d7..a147e4a7ad8b74952825272e9cf09581ae370b29 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyleRepository.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/shared/style/QsPanelStyleRepository.kt
+@@ -18,6 +18,7 @@ package com.android.systemui.qs.shared.style
+ 
+ import com.android.systemui.dagger.SysUISingleton
+ import com.android.systemui.dagger.qualifiers.Application
++import com.android.systemui.shade.data.repository.ShadeConfigRepository
+ import com.android.systemui.shared.settings.data.repository.SecureSettingsRepository
+ import javax.inject.Inject
+ import kotlinx.coroutines.CoroutineScope
+@@ -32,6 +33,7 @@ class QsPanelStyleRepository
+ constructor(
+     @Application applicationScope: CoroutineScope,
+     secureSettingsRepository: SecureSettingsRepository,
++    shadeConfigRepository: ShadeConfigRepository,
+ ) {
+ 
+     val style: StateFlow<QsPanelStyle> =
+@@ -44,8 +46,9 @@ constructor(
+                     QsPanelStyle.ONE_UI_SETTING_NAME,
+                     false,
+                 ),
+-            ) { chosen, oneUi ->
+-                QsPanelStyle.effective(chosen, oneUi)
++                shadeConfigRepository.isDualShadeSettingEnabled,
++            ) { chosen, oneUi, separatePanels ->
++                QsPanelStyle.effective(chosen, oneUi, separatePanels)
+             }
+             .stateIn(
+                 scope = applicationScope,
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/shared/style/TileFinish.kt b/packages/SystemUI/src/com/android/systemui/qs/shared/style/TileFinish.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..2db6c2746bf6ebc6eb05a265823c72db3327bfa7
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/qs/shared/style/TileFinish.kt
+@@ -0,0 +1,114 @@
++/*
++ * Copyright (C) 2026 The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.qs.shared.style
++
++import androidx.compose.runtime.Immutable
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawWithCache
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.graphics.drawOutline
++import androidx.compose.ui.graphics.drawscope.Stroke
++import androidx.compose.ui.graphics.lerp
++import androidx.compose.ui.graphics.luminance
++import androidx.compose.ui.graphics.toArgb
++import androidx.compose.ui.unit.dp
++import androidx.core.graphics.ColorUtils
++
++/** What the tiles of a flat style are made of. Chrome is satin metal, not a mirror. */
++enum class TileFinish { Flat, Shine, Chrome }
++
++/** A tile's colours from top to bottom, its text, and how bright its upper edge is. */
++@Immutable
++class TileTones(val top: Color, val bottom: Color, val edge: Float, val text: Color) {
++    fun fill() = Brush.verticalGradient(listOf(top, bottom))
++
++    fun edge() =
++        Brush.verticalGradient(
++            0f to Color.White.copy(alpha = edge),
++            EdgeEnd to Color.White.copy(alpha = 0f),
++        )
++}
++
++/** Where the lit edge ends, as a share of the tile's height. */
++private const val EdgeEnd = .58f
++
++/**
++ * Every colour of every finish, from the panel's own: [off] with [text] on it, and [accent] with
++ * [onAccent] on it. Colours mix in Oklab.
++ */
++fun tileTones(
++    finish: TileFinish,
++    on: Boolean,
++    dark: Boolean,
++    off: Color,
++    text: Color,
++    accent: Color,
++    onAccent: Color,
++): TileTones =
++    when (finish) {
++        TileFinish.Flat ->
++            if (on) TileTones(accent, accent, 0f, onAccent) else TileTones(off, off, 0f, text)
++        TileFinish.Shine ->
++            when {
++                !on && dark -> TileTones(lerp(off, Color.White, .05f), off, .24f, text)
++                !on -> TileTones(lerp(off, Color.White, .22f), off, .85f, text)
++                onAccent.luminance() < .5f ->
++                    TileTones(lerp(accent, Color.White, .16f), accent, .8f, onAccent)
++                else -> {
++                    val lit = lerp(accent, Color.White, .09f)
++                    // Where lightening the top would cost the text its contrast, darken the bottom.
++                    if (ColorUtils.calculateContrast(onAccent.toArgb(), lit.toArgb()) >= 4.5) {
++                        TileTones(lit, accent, .55f, onAccent)
++                    } else {
++                        TileTones(accent, lerp(accent, Color.Black, .09f), .55f, onAccent)
++                    }
++                }
++            }
++        TileFinish.Chrome -> {
++            fun satin(top: Long, topTint: Float, bottom: Long, bottomTint: Float, edge: Float, text: Long) =
++                TileTones(
++                    lerp(Color(top), accent, topTint),
++                    lerp(Color(bottom), accent, bottomTint),
++                    edge,
++                    Color(text),
++                )
++            when {
++                on && dark -> satin(0xFFECEFF4, .30f, 0xFFA3ABB9, .34f, .95f, 0xFF10192B)
++                on -> satin(0xFF5D6672, .52f, 0xFF39414D, .52f, .6f, 0xFFFFFFFF)
++                dark -> satin(0xFF343841, .06f, 0xFF1C1F25, .04f, .32f, 0xFFECEFF5)
++                else -> satin(0xFFE9EBF0, .05f, 0xFFD2D6DE, .07f, .9f, 0xFF1C1F26)
++            }
++        }
++    }
++
++/**
++ * Fills a tile, from its [off] tones to its [on] ones as [lit] goes from 0 to 1, with a hairline
++ * edge lit from above. Nothing moves by itself, and the brushes last until the size changes. The
++ * tile must be clipped to [shape].
++ */
++fun Modifier.tileFinish(shape: Shape, off: TileTones, on: TileTones, lit: () -> Float): Modifier =
++    drawWithCache {
++        val outline = shape.createOutline(size, layoutDirection, this)
++        val offFill = off.fill()
++        val onFill = on.fill()
++        val offEdge = off.edge()
++        val onEdge = on.edge()
++        // The clip leaves the inner half of the line.
++        val line = Stroke(2.dp.toPx())
++        onDrawBehind {
++            val shown = lit().coerceIn(0f, 1f)
++            if (shown < 1f) {
++                drawOutline(outline, offFill)
++                drawOutline(outline, offEdge, alpha = 1f - shown, style = line)
++            }
++            if (shown > 0f) {
++                drawOutline(outline, onFill, alpha = shown)
++                drawOutline(outline, onEdge, alpha = shown, style = line)
++            }
++        }
++    }
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/ui/composable/ClassicQuickSettings.kt b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/ClassicQuickSettings.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..2a9afa600af40cbffb3887aaf3049261721dd139
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/ClassicQuickSettings.kt
+@@ -0,0 +1,704 @@
++/*
++ * Copyright (C) 2021 The Android Open Source Project
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.qs.ui.composable
++
++import android.content.res.Configuration
++import android.graphics.Typeface
++import android.service.quicksettings.Tile
++import androidx.annotation.ColorRes
++import androidx.compose.animation.animateColorAsState
++import androidx.compose.animation.core.animateDpAsState
++import androidx.compose.animation.core.animateFloatAsState
++import androidx.compose.animation.core.tween
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.ExperimentalFoundationApi
++import androidx.compose.foundation.background
++import androidx.compose.foundation.basicMarquee
++import androidx.compose.foundation.combinedClickable
++import androidx.compose.foundation.isSystemInDarkTheme
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Arrangement.spacedBy
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.heightIn
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.pager.HorizontalPager
++import androidx.compose.foundation.pager.rememberPagerState
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.Icon
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.Immutable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.runtime.snapshotFlow
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.draw.clipToBounds
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.geometry.CornerRadius
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.RoundRect
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.graphics.drawscope.Stroke
++import androidx.compose.ui.graphics.drawscope.clipPath
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.graphics.luminance
++import androidx.compose.ui.layout.layout
++import androidx.compose.ui.platform.LocalConfiguration
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.platform.LocalLayoutDirection
++import androidx.compose.ui.res.colorResource
++import androidx.compose.ui.res.dimensionResource
++import androidx.compose.ui.res.painterResource
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.role
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.semantics.stateDescription
++import androidx.compose.ui.semantics.toggleableState
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.font.FontFamily
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.LayoutDirection
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.em
++import androidx.compose.ui.unit.sp
++import androidx.core.graphics.drawable.toBitmap
++import androidx.lifecycle.compose.LifecycleStartEffect
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import com.android.compose.animation.scene.ContentScope
++import com.android.systemui.brightness.ui.compose.AutoBrightnessButton
++import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
++import com.android.systemui.compose.modifiers.sysuiResTag
++import com.android.systemui.lifecycle.rememberViewModel
++import com.android.systemui.media.remedia.ui.compose.Media
++import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
++import com.android.systemui.qs.composefragment.cosPagerDrag
++import com.android.systemui.qs.composefragment.rememberTileState
++import com.android.systemui.qs.composefragment.ui.GridAnchor
++import com.android.systemui.qs.panels.ui.compose.TileListener
++import com.android.systemui.qs.panels.ui.compose.infinitegrid.SmallTileContent
++import com.android.systemui.qs.panels.ui.compose.toolbar.EditModeButton
++import com.android.systemui.qs.panels.ui.viewmodel.QuickQuickSettingsViewModel
++import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
++import com.android.systemui.qs.shared.style.ChromeShape
++import com.android.systemui.qs.shared.style.QsPanelStyle
++import com.android.systemui.qs.shared.style.QsStyleOptions
++import com.android.systemui.qs.shared.style.TileFinish
++import com.android.systemui.qs.shared.style.qsStyleOptions
++import com.android.systemui.qs.shared.style.tileFinish
++import com.android.systemui.qs.shared.style.tileTones
++import com.android.systemui.qs.shared.ui.QuickSettings.Elements
++import com.android.systemui.qs.shared.ui.QuickSettings.Elements.toElementKey
++import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
++import com.android.systemui.res.R
++import kotlinx.coroutines.flow.filterNotNull
++
++/*
++ * The Quick Settings of Android 13 and 14, as LineageOS 20 and 21 had them: two columns of labelled
++ * pills, four of them above the notifications, and a thick brightness slider. Sizes, colours and
++ * motion are those of QSTileViewImpl, TileLayout and BrightnessSliderView in lineage-20.0. It needs
++ * the combined shade; QsPanelStyleRepository falls back to the stock style without it.
++ */
++
++private const val QuickTiles = 4
++private const val LandscapeRows = 2
++private const val ColorMillis = 200
++private val Corner = 28.dp
++private val TileHeight = 80.dp
++private val TilePadding = 12.dp
++private val Gap = 8.dp
++private val SliderHeight = 48.dp
++private val FinishedSliderHeight = 52.dp
++/** The corner of a finished slider's filled part where it meets the track. */
++private val LevelCorner = 14.dp
++
++/** The old Quick Settings theme, which followed the light and dark theme. */
++@Immutable
++private class ClassicColors(
++    val accent: Color,
++    val off: Color,
++    val under: Color,
++    val text: Color,
++    val textSoft: Color,
++    val textFaint: Color,
++    val onAccent: Color,
++    val onAccentSoft: Color,
++)
++
++@Composable private fun res(@ColorRes id: Int): Color = colorResource(id)
++
++@Composable
++private fun classicColors(): ClassicColors =
++    if (isSystemInDarkTheme()) {
++        ClassicColors(
++            accent = res(android.R.color.system_accent1_100),
++            off = res(android.R.color.system_neutral1_800),
++            under = res(android.R.color.system_neutral1_900),
++            text = res(android.R.color.system_neutral1_50),
++            textSoft = res(android.R.color.system_neutral2_200),
++            textFaint = res(android.R.color.system_neutral2_400),
++            onAccent = res(android.R.color.system_neutral1_900),
++            onAccentSoft = res(android.R.color.system_neutral2_700),
++        )
++    } else {
++        ClassicColors(
++            accent = res(android.R.color.system_accent1_600),
++            off = res(android.R.color.system_neutral1_10),
++            under = res(android.R.color.system_neutral1_100),
++            text = res(android.R.color.system_neutral1_900),
++            textSoft = res(android.R.color.system_neutral2_700),
++            textFaint = res(android.R.color.system_neutral2_500),
++            onAccent = res(android.R.color.system_neutral1_50),
++            onAccentSoft = res(android.R.color.system_neutral2_200),
++        )
++    }
++
++/** What the options make of the old tiles. Without any it is Android 13's own look. */
++@Immutable
++private class ClassicLook(options: QsStyleOptions, val colors: ClassicColors, dark: Boolean) {
++    val badges = options.badges
++    val flat = options.finish == TileFinish.Flat
++    val labelWeight = if (flat) 500 else 600
++    val iconScale = options.icon / QsStyleOptions.DEFAULT_ICON
++    val shape = options.corners?.let { ChromeShape(it.share) } ?: RoundedCornerShape(Corner)
++    val accent = options.accent ?: colors.accent
++    val onAccent = if (options.accent != null) Color.White else colors.onAccent
++    val on = tones(options.finish, true, dark)
++    val off = tones(options.finish, false, dark)
++    val onSoft =
++        when {
++            flat && options.accent == null -> colors.onAccentSoft
++            // Light text on the accent has no contrast to spare.
++            on.text.luminance() > .5f -> on.text
++            else -> on.text.copy(alpha = .86f)
++        }
++    val offSoft =
++        if (options.finish == TileFinish.Chrome) off.text.copy(alpha = .86f) else colors.textSoft
++
++    /** Null leaves the auto brightness button in its own colours. */
++    val button = if (flat && options.accent == null) null else off to on
++
++    private fun tones(finish: TileFinish, on: Boolean, dark: Boolean) =
++        tileTones(finish, on, dark, colors.off, colors.text, accent, onAccent)
++}
++
++@Composable
++private fun rememberClassicLook(options: QsStyleOptions, colors: ClassicColors): ClassicLook {
++    val dark = isSystemInDarkTheme()
++    return remember(options, dark, colors.accent, colors.off) { ClassicLook(options, colors, dark) }
++}
++
++/** The device's body font, so a font chosen in the theme picker applies here too. */
++@Composable
++private fun bodyFont(weight: Int): FontFamily {
++    val name = stringResource(com.android.internal.R.string.config_bodyFontFamily)
++    return remember(name, weight) {
++        val regular = Typeface.create(name, Typeface.NORMAL)
++        FontFamily(if (weight == 400) regular else Typeface.create(regular, weight, false))
++    }
++}
++
++/** The four tiles shown above the notifications. */
++@Composable
++fun ContentScope.ClassicQuickQuickSettings(
++    viewModel: QuickQuickSettingsViewModel,
++    listening: () -> Boolean,
++    modifier: Modifier = Modifier,
++) {
++    val sized = viewModel.tileViewModels
++    val tiles = remember(sized) { sized.map { it.tile }.take(QuickTiles) }
++    val squish by viewModel.squishinessViewModel.squishiness.collectAsStateWithLifecycle()
++    Box(modifier) {
++        GridAnchor()
++        val look = rememberClassicLook(qsStyleOptions(QsPanelStyle.Classic), classicColors())
++        ClassicTileGrid(tiles, classicColumns(), look) { squish }
++    }
++    TileListener(tiles, listening)
++}
++
++/** The slider above the notifications, for LineageOS' "Always show" brightness setting. */
++@Composable
++fun ContentScope.ClassicShadeBrightness(container: QuickSettingsContainerViewModel) {
++    val settings = rememberQsBrightnessOptions()
++    if (settings.show != SHOW_SLIDER_ALWAYS || !container.isBrightnessSliderVisible) return
++    Element(Elements.BrightnessSlider, Modifier) {
++        ClassicBrightnessSlider(
++            container.brightnessSliderViewModel,
++            rememberClassicLook(qsStyleOptions(QsPanelStyle.Classic), classicColors()),
++            settings.auto,
++            enabled = layoutState.isIdle(contentKey),
++        )
++    }
++}
++
++@Composable
++internal fun ContentScope.ClassicQuickSettingsContent(
++    viewModel: QuickSettingsContainerViewModel,
++    modifier: Modifier = Modifier,
++    mediaSquishiness: () -> Float = { 1f },
++) {
++    val options = qsStyleOptions(QsPanelStyle.Classic)
++    val look = rememberClassicLook(options, classicColors())
++    val brightness = rememberQsBrightnessOptions()
++    var interactable by remember { mutableStateOf(false) }
++    LaunchedEffect(Unit) {
++        snapshotFlow { Elements.QuickSettingsContent.currentAlpha() }
++            .filterNotNull()
++            .collect { interactable = it >= .5f }
++    }
++    val slider =
++        @Composable {
++            if (viewModel.isBrightnessSliderVisible && brightness.show != SHOW_SLIDER_NEVER) {
++                Element(Elements.BrightnessSlider, Modifier) {
++                    ClassicBrightnessSlider(
++                        viewModel.brightnessSliderViewModel,
++                        look,
++                        brightness.auto,
++                        enabled = interactable,
++                    )
++                }
++            }
++        }
++
++    Column(
++        modifier
++            .element(Elements.QuickSettingsContent)
++            .padding(horizontal = dimensionResource(R.dimen.qs_horizontal_margin))
++            .sysuiResTag("quick_settings_panel"),
++        verticalArrangement = spacedBy(16.dp),
++    ) {
++        if (brightness.atTop) slider()
++        ClassicPages(viewModel, options, look, interactable)
++        if (!brightness.atTop) slider()
++        if (isAlwaysComposedContentVisible() && viewModel.showMedia) {
++            Element(key = Media.Elements.MediaCarousel, modifier = Modifier) {
++                Media(
++                    viewModelFactory = viewModel.mediaViewModelFactory,
++                    presentationStyle = MediaPresentationStyle.Default,
++                    behavior = QuickSettingsContainerViewModel.mediaUiBehavior,
++                    onDismissed = viewModel::onMediaSwipeToDismiss,
++                    mediaSquishiness = mediaSquishiness,
++                    location = Media.Location.QS,
++                )
++            }
++        }
++    }
++}
++
++/** Pages of tiles, then the dots with the edit button at the end of their row. */
++@Composable
++private fun ContentScope.ClassicPages(
++    viewModel: QuickSettingsContainerViewModel,
++    options: QsStyleOptions,
++    look: ClassicLook,
++    interactable: Boolean,
++) {
++    val tiles = viewModel.tileGridViewModel.tileViewModels
++    val colors = look.colors
++    val sizes = rememberTileSizes(QsPanelStyle.Classic)
++    // A pill is two cells wide.
++    val pills = classicColumns()
++    val rows = if (pills == 2) options.rows else options.rows.coerceAtMost(LandscapeRows)
++    val bySpec = remember(tiles) { tiles.associateBy { it.spec.spec } }
++    val pages =
++        remember(bySpec, options, sizes, pills, rows) {
++            val specs = bySpec.keys.toList()
++            tileBoard(QsPanelStyle.Classic, options, specs, sizes, pills * 2, rows).pages
++        }
++    val label = bodyFont(look.labelWeight)
++    val secondary = bodyFont(400)
++    val pager = rememberPagerState { pages.size }
++    var listening by remember { mutableStateOf(false) }
++    LifecycleStartEffect(Unit) {
++        listening = true
++        onStopOrDispose { listening = false }
++    }
++    TileListener(tiles) { listening }
++    // The shared tiles only line up with the first page.
++    LaunchedEffect(interactable) { if (!interactable) pager.scrollToPage(0) }
++
++    Column {
++        Box(Modifier.element(Elements.QuickSettingsTiles)) {
++            GridAnchor()
++            HorizontalPager(
++                state = pager,
++                pageSpacing = 16.dp,
++                userScrollEnabled = false,
++                verticalAlignment = Alignment.Top,
++                modifier = Modifier.fillMaxWidth().cosPagerDrag(pager, pages.size > 1),
++            ) { page ->
++                SizedGrid(pages.getOrNull(page).orEmpty(), pills * 2, Gap, tileHeight()) { cell ->
++                    val tile = bySpec[cell.spec] ?: return@SizedGrid
++                    Element(tile.spec.toElementKey(), Modifier) {
++                        val small = cell.size == QsTileSize.Small
++                        ClassicTile(tile, look, label, secondary, small) { 1f }
++                    }
++                }
++            }
++        }
++        val edit =
++            rememberViewModel(traceName = "ClassicQuickSettings-editButton") {
++                viewModel.editModeButtonViewModelFactory.create()
++            }
++        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
++            if (pages.size > 1) {
++                Row(Modifier.align(Alignment.Center), horizontalArrangement = spacedBy(4.dp)) {
++                    repeat(pages.size) { index ->
++                        val at = index == pager.currentPage
++                        Box(
++                            Modifier.size(6.4.dp)
++                                .clip(CircleShape)
++                                .background(if (at) colors.text else colors.text.copy(alpha = .3f))
++                        )
++                    }
++                }
++            }
++            Box(Modifier.align(Alignment.CenterEnd)) {
++                EditModeButton(viewModel = edit, isVisible = interactable)
++            }
++        }
++    }
++}
++
++@Composable
++private fun classicColumns(): Int =
++    if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) 4 else 2
++
++/** Large text makes a tile taller rather than cutting its second line. */
++@Composable
++private fun tileHeight(): Dp =
++    with(LocalDensity.current) { maxOf(TileHeight, 40.sp.toDp() + TilePadding * 2) }
++
++@Composable
++private fun ContentScope.ClassicTileGrid(
++    tiles: List<TileViewModel>,
++    columns: Int,
++    look: ClassicLook,
++    squishiness: () -> Float,
++) {
++    val label = bodyFont(look.labelWeight)
++    val secondary = bodyFont(400)
++    Column(Modifier.fillMaxWidth(), verticalArrangement = spacedBy(Gap)) {
++        tiles.chunked(columns).forEach { row ->
++            Row(Modifier.fillMaxWidth(), horizontalArrangement = spacedBy(Gap)) {
++                row.forEach { tile ->
++                    Box(Modifier.weight(1f)) {
++                        Element(tile.spec.toElementKey(), Modifier) {
++                            ClassicTile(tile, look, label, secondary, squishiness = squishiness)
++                        }
++                    }
++                }
++                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
++            }
++        }
++    }
++}
++
++@OptIn(ExperimentalFoundationApi::class)
++@Composable
++private fun ClassicTile(
++    tile: TileViewModel,
++    look: ClassicLook,
++    labelFont: FontFamily,
++    secondaryFont: FontFamily,
++    small: Boolean = false,
++    squishiness: () -> Float,
++) {
++    val (state, icon) = rememberTileState(tile)
++    val active = state.visualState == Tile.STATE_ACTIVE
++    val available = state.visualState != Tile.STATE_UNAVAILABLE
++    val colors = look.colors
++
++    @Composable
++    fun fade(color: Color) = animateColorAsState(color, tween(ColorMillis), label = "classicTile")
++
++    val background =
++        fade(
++            when {
++                !available -> colors.off.copy(alpha = .3f)
++                active -> look.on.top
++                else -> look.off.top
++            }
++        )
++    val lit = animateFloatAsState(if (active) 1f else 0f, tween(ColorMillis), label = "classicLit")
++    // Kept, so that a colour change only redraws.
++    val surface =
++        remember(look, available) {
++            if (look.flat || !available) Modifier.drawBehind { drawRect(background.value) }
++            else Modifier.tileFinish(look.shape, look.off, look.on) { lit.value }
++        }
++    val label by
++        fade(
++            when {
++                !available -> colors.textFaint
++                active -> look.on.text
++                else -> look.off.text
++            }
++        )
++    val secondary by
++        fade(
++            when {
++                !available -> colors.textFaint
++                active -> look.onSoft
++                else -> look.offSoft
++            }
++        )
++    val a11y = state.accessibilityUiState
++    Row(
++        Modifier.fillMaxWidth()
++            .heightIn(min = tileHeight())
++            // The old panel's tiles grew out of a tenth of their height as the shade opened.
++            .layout { measurable, constraints ->
++                val placeable = measurable.measure(constraints)
++                val height = (placeable.height * (.1f + .9f * squishiness())).toInt()
++                layout(placeable.width, height) {
++                    placeable.place(0, (height - placeable.height) / 2)
++                }
++            }
++            .clip(look.shape)
++            .then(surface)
++            .combinedClickable(
++                enabled = available,
++                onClick = { tile.mainClick(null) },
++                onLongClick =
++                    if (state.handlesSettingsClick) ({ tile.settingsClick(null) }) else null,
++            )
++            .semantics(mergeDescendants = true) {
++                contentDescription = a11y.contentDescription
++                stateDescription = a11y.stateDescription
++                role = a11y.accessibilityRole
++                a11y.toggleableState?.let { toggleableState = it }
++            }
++            .then(
++                if (small) Modifier
++                else
++                    Modifier.padding(
++                        start = if (look.badges) 10.dp else 16.dp,
++                        end = 12.dp,
++                        top = TilePadding,
++                        bottom = TilePadding,
++                    )
++            ),
++        horizontalArrangement = if (small) Arrangement.Center else Arrangement.Start,
++        verticalAlignment = Alignment.CenterVertically,
++    ) {
++        ClassicIcon(icon, look, label, active && available, if (small) 24.dp else 20.dp)
++        if (small) return@Row
++        Column(Modifier.weight(1f).padding(start = 10.dp)) {
++            val style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = .01.em)
++            Text(
++                text = state.label,
++                color = label,
++                style = style,
++                fontFamily = labelFont,
++                maxLines = 1,
++                modifier = Modifier.clipToBounds().basicMarquee(iterations = 1),
++            )
++            if (state.secondaryLabel.isNotEmpty()) {
++                Text(
++                    text = state.secondaryLabel,
++                    color = secondary,
++                    style = style,
++                    fontFamily = secondaryFont,
++                    maxLines = 1,
++                    overflow = TextOverflow.Ellipsis,
++                )
++            }
++        }
++        val side = state.sideDrawable
++        if (side != null) {
++            val bitmap = remember(side) { side.toBitmap().asImageBitmap() }
++            androidx.compose.foundation.Image(
++                bitmap = bitmap,
++                contentDescription = null,
++                modifier = Modifier.padding(start = 4.dp).size(28.dp),
++            )
++        } else if (a11y.toggleableState == null || state.handlesToggleClick) {
++            // Tiles that open something instead of switching.
++            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
++            Icon(
++                painter = painterResource(com.android.internal.R.drawable.ic_chevron_end),
++                contentDescription = null,
++                tint = label,
++                modifier =
++                    Modifier.padding(start = 4.dp).size(20.dp).graphicsLayer {
++                        if (rtl) scaleX = -1f
++                    },
++            )
++        }
++    }
++}
++
++private val BadgeSize = 40.dp
++private val BadgeCornerOn = 14.dp
++private val BadgeOff = Color(0x3D808696)
++
++/** A tile's icon, on a badge if those are on: round, and a rounded square on a tile that is on. */
++@Composable
++private fun ClassicIcon(
++    icon: com.android.systemui.common.shared.model.Icon,
++    look: ClassicLook,
++    color: Color,
++    active: Boolean,
++    size: Dp,
++) {
++    val glyph = size * look.iconScale
++    if (!look.badges) {
++        SmallTileContent(iconProvider = { icon }, color = color, size = { glyph })
++        return
++    }
++    val badge by
++        animateColorAsState(
++            if (active) look.onAccent else BadgeOff,
++            tween(ColorMillis),
++            label = "classicBadge",
++        )
++    val corner =
++        animateDpAsState(
++            if (active) BadgeCornerOn else BadgeSize / 2,
++            tween(ColorMillis),
++            label = "classicBadgeCorner",
++        )
++    Box(
++        Modifier.size(BadgeSize).drawBehind {
++            drawRoundRect(badge, cornerRadius = CornerRadius(corner.value.toPx()))
++        },
++        contentAlignment = Alignment.Center,
++    ) {
++        SmallTileContent(
++            iconProvider = { icon },
++            color = if (active) look.accent else color,
++            size = { glyph },
++        )
++    }
++}
++
++/**
++ * The old slider: a thin track, and a pill that fills to the level with a sun at its end. It takes
++ * the level under the finger, on a tap or once a drag is clearly sideways.
++ */
++@Composable
++private fun ClassicBrightnessSlider(
++    viewModel: BrightnessSliderViewModel,
++    look: ClassicLook,
++    showAuto: Boolean,
++    enabled: Boolean,
++) {
++    val colors = look.colors
++    val height = if (look.flat) SliderHeight else FinishedSliderHeight
++    val sun = painterResource(R.drawable.ic_brightness_full)
++    QsBrightnessSlider(
++        viewModel,
++        enabled = enabled,
++        height = height,
++        inset = height / 2,
++        mirror = colors.under,
++        level = { share, _, rtl ->
++            if (look.flat) FlatLevel(look, share, rtl) else FinishedLevel(look, share, rtl)
++            Icon(
++                painter = sun,
++                contentDescription = null,
++                tint = look.on.text,
++                modifier =
++                    Modifier.layout { measurable, constraints ->
++                        val icon = 20.dp.roundToPx()
++                        val placeable =
++                            measurable.measure(
++                                androidx.compose.ui.unit.Constraints.fixed(icon, icon)
++                            )
++                        layout(constraints.maxWidth, constraints.maxHeight) {
++                            val high = constraints.maxHeight
++                            val end = high + (constraints.maxWidth - high) * share
++                            placeable.placeRelative(
++                                (end - 14.dp.toPx() - icon).toInt(),
++                                (high - icon) / 2,
++                            )
++                        }
++                    },
++            )
++        },
++    ) {
++        if (showAuto) {
++            Spacer(Modifier.width(8.dp))
++            AutoBrightnessButton(
++                autoMode = viewModel.autoMode,
++                onIconClick = { viewModel.onIconClick() },
++                size = height,
++                onCorner = if (look.flat) 16.dp else 17.dp,
++                off = colors.off,
++                finish = look.button,
++            )
++        }
++    }
++}
++
++@Composable
++private fun FlatLevel(look: ClassicLook, share: Float, rtl: Boolean) {
++    Canvas(Modifier.fillMaxSize()) {
++        val inset = 22.dp.toPx()
++        val track = 4.dp.toPx()
++        drawRoundRect(
++            color = look.colors.off,
++            topLeft = Offset(inset, (size.height - track) / 2),
++            size = Size(size.width - 2 * inset, track),
++            cornerRadius = CornerRadius(track / 2),
++        )
++        // Never narrower than a circle, so the sun always has room.
++        val filled = size.height + (size.width - size.height) * share
++        drawRoundRect(
++            color = look.accent,
++            topLeft = Offset(if (rtl) size.width - filled else 0f, 0f),
++            size = Size(filled, size.height),
++            cornerRadius = CornerRadius(size.height / 2),
++        )
++    }
++}
++
++/** The level in the finish of the tiles that are on, in a track as thick as itself. */
++@Composable
++private fun FinishedLevel(look: ClassicLook, share: Float, rtl: Boolean) {
++    val fill = remember(look) { look.on.fill() }
++    val edge = remember(look) { look.on.edge() }
++    val path = remember { Path() }
++    Canvas(Modifier.fillMaxSize()) {
++        val round = size.height / 2
++        drawRoundRect(look.off.bottom, cornerRadius = CornerRadius(round))
++        val filled = size.height + (size.width - size.height) * share
++        // Rounder towards the end of the track, to stay inside it.
++        val inner = maxOf(LevelCorner.toPx(), round - (size.width - filled))
++        val outerCorner = CornerRadius(round)
++        val innerCorner = CornerRadius(inner)
++        val left = if (rtl) innerCorner else outerCorner
++        val right = if (rtl) outerCorner else innerCorner
++        val from = if (rtl) size.width - filled else 0f
++        path.rewind()
++        path.addRoundRect(
++            RoundRect(from, 0f, from + filled, size.height, left, right, right, left)
++        )
++        drawPath(path, fill)
++        // The clip leaves the inner half of the line.
++        clipPath(path) { drawPath(path, edge, style = Stroke(2.dp.toPx())) }
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/ui/composable/QsBrightnessSlider.kt b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/QsBrightnessSlider.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..3cc2133c9b780d2e7f5994a098a9bedd0e4c1051
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/QsBrightnessSlider.kt
+@@ -0,0 +1,241 @@
++/*
++ * Copyright (C) 2021 The Android Open Source Project
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.qs.ui.composable
++
++import android.database.ContentObserver
++import android.os.UserHandle
++import androidx.compose.animation.animateColorAsState
++import androidx.compose.foundation.background
++import androidx.compose.foundation.gestures.awaitEachGesture
++import androidx.compose.foundation.gestures.awaitFirstDown
++import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
++import androidx.compose.foundation.gestures.horizontalDrag
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.BoxScope
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.RowScope
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableFloatStateOf
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.rememberUpdatedState
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.platform.LocalLayoutDirection
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.semantics.ProgressBarRangeInfo
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.disabled
++import androidx.compose.ui.semantics.progressBarRangeInfo
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.semantics.setProgress
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.LayoutDirection
++import androidx.compose.ui.unit.dp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import com.android.compose.gesture.gesturesDisabled
++import com.android.compose.modifiers.thenIf
++import com.android.compose.ui.graphics.drawInOverlay
++import com.android.systemui.brightness.domain.model.GammaBrightness
++import com.android.systemui.brightness.ui.compose.rememberShowAutoBrightness
++import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
++import com.android.systemui.brightness.ui.viewmodel.Drag
++import com.android.systemui.compose.modifiers.sysuiResTag
++import com.android.systemui.res.R
++import com.android.systemui.util.policy.PolicyRestriction
++import kotlinx.coroutines.launch
++import lineageos.providers.LineageSettings
++
++internal const val SHOW_SLIDER_NEVER = 0
++internal const val SHOW_SLIDER_ALWAYS = 2
++
++internal data class QsBrightnessOptions(val show: Int, val atTop: Boolean, val auto: Boolean)
++
++/** LineageOS' own brightness slider settings. */
++@Composable
++internal fun rememberQsBrightnessOptions(): QsBrightnessOptions {
++    val context = LocalContext.current
++    val resolver = context.contentResolver
++    var changes by remember { mutableIntStateOf(0) }
++    val keys =
++        listOf(
++            LineageSettings.Secure.QS_SHOW_BRIGHTNESS_SLIDER,
++            LineageSettings.Secure.QS_BRIGHTNESS_SLIDER_POSITION,
++        )
++    DisposableEffect(resolver) {
++        val observer =
++            object : ContentObserver(null) {
++                override fun onChange(selfChange: Boolean) {
++                    context.mainExecutor.execute { changes++ }
++                }
++            }
++        keys.forEach {
++            resolver.registerContentObserver(
++                LineageSettings.Secure.getUriFor(it),
++                false,
++                observer,
++                UserHandle.USER_ALL,
++            )
++        }
++        onDispose { resolver.unregisterContentObserver(observer) }
++    }
++    val auto = rememberShowAutoBrightness()
++    return remember(changes, auto) {
++        fun read(key: String, default: Int) =
++            LineageSettings.Secure.getIntForUser(resolver, key, default, UserHandle.USER_CURRENT)
++        QsBrightnessOptions(
++            show = read(LineageSettings.Secure.QS_SHOW_BRIGHTNESS_SLIDER, 1),
++            atTop = read(LineageSettings.Secure.QS_BRIGHTNESS_SLIDER_POSITION, 0) == 0,
++            auto = auto,
++        )
++    }
++}
++
++/**
++ * A brightness slider without a look of its own. It takes the level under the finger, on a tap or
++ * once a drag is clearly sideways, and leaves every other touch to the shade.
++ *
++ * @param inset where the lowest and highest levels are, from the ends of the slider
++ * @param mirror the colour behind the slider while it stays over the app being dimmed
++ * @param level draws the slider from its share of the range and whether it is being dragged
++ */
++@Composable
++internal fun QsBrightnessSlider(
++    viewModel: BrightnessSliderViewModel,
++    enabled: Boolean,
++    height: Dp,
++    inset: Dp,
++    mirror: Color,
++    level: @Composable BoxScope.(share: Float, dragging: Boolean, rtl: Boolean) -> Unit,
++    trailing: @Composable RowScope.() -> Unit,
++) {
++    val gamma = viewModel.currentBrightness.value
++    if (gamma == BrightnessSliderViewModel.initialValue.value) return
++    val min = viewModel.minBrightness.value
++    val max = viewModel.maxBrightness.value
++    val scope = rememberCoroutineScope()
++    val context = LocalContext.current
++    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
++    val restriction by
++        viewModel.policyRestriction.collectAsStateWithLifecycle(PolicyRestriction.NoRestriction)
++    val overridden by viewModel.brightnessOverriddenByWindow.collectAsStateWithLifecycle()
++    var dragging by remember { mutableStateOf(false) }
++    var held by remember { mutableFloatStateOf(0f) }
++    val share =
++        if (dragging) held else ((gamma - min).toFloat() / (max - min).coerceAtLeast(1))
++
++    DisposableEffect(Unit) { onDispose { viewModel.setIsDragging(false) } }
++
++    fun gammaAt(share: Float) = GammaBrightness(min + ((max - min) * share).toInt())
++    fun set(share: Float, done: Boolean) {
++        held = share
++        scope.launch {
++            viewModel.onDrag(
++                if (done) Drag.Stopped(gammaAt(share)) else Drag.Dragging(gammaAt(share))
++            )
++        }
++    }
++
++    val currentRestriction by rememberUpdatedState(restriction)
++    val currentOverridden by rememberUpdatedState(overridden)
++    val backdrop by
++        animateColorAsState(
++            if (dragging && viewModel.supportsMirroring) mirror
++            else mirror.copy(alpha = 0f),
++            label = "brightnessMirror",
++        )
++    val description = stringResource(R.string.accessibility_brightness)
++
++    Row(
++        Modifier.fillMaxWidth()
++            .thenIf(!enabled) { Modifier.gesturesDisabled() }
++            .sysuiResTag("brightness_slider"),
++        verticalAlignment = Alignment.CenterVertically,
++    ) {
++        Box(
++            Modifier.weight(1f)
++                // While dragging, the slider stays over the app as the shade fades out.
++                .then(if (viewModel.showMirror) Modifier.drawInOverlay() else Modifier)
++                .background(backdrop, RoundedCornerShape(32.dp))
++                .height(height)
++                .semantics {
++                    contentDescription = description
++                    progressBarRangeInfo = ProgressBarRangeInfo(share, 0f..1f)
++                    if (restriction is PolicyRestriction.Restricted) disabled()
++                    setProgress { target ->
++                        set(target.coerceIn(0f, 1f), done = true)
++                        true
++                    }
++                }
++                .pointerInput(rtl, min, max) {
++                    awaitEachGesture {
++                        val down = awaitFirstDown(requireUnconsumed = false)
++                        val blocked = currentRestriction
++                        if (blocked is PolicyRestriction.Restricted) {
++                            down.consume()
++                            viewModel.showPolicyRestrictionDialog(blocked)
++                            return@awaitEachGesture
++                        }
++                        fun at(x: Float): Float {
++                            val edge = inset.toPx()
++                            val run = (size.width - 2 * edge).coerceAtLeast(1f)
++                            val share = ((x - edge) / run).coerceIn(0f, 1f)
++                            return if (rtl) 1f - share else share
++                        }
++                        var ended = false
++                        val start =
++                            awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
++                                change.consume()
++                            }
++                        if (start == null) {
++                            // No sideways drag: a tap, unless the shade took the gesture.
++                            val up = currentEvent.changes.firstOrNull { it.id == down.id }
++                            if (up == null || up.pressed || up.isConsumed) return@awaitEachGesture
++                            viewModel.emitBrightnessTouchForFalsing()
++                            set(at(up.position.x), done = true)
++                            ended = true
++                        }
++                        if (currentOverridden) {
++                            viewModel.showToast(
++                                context,
++                                com.android.internal.R.string.brightness_unable_adjust_msg,
++                            )
++                        }
++                        if (ended || start == null) return@awaitEachGesture
++                        try {
++                            set(at(start.position.x), done = false)
++                            dragging = true
++                            viewModel.setIsDragging(true)
++                            horizontalDrag(start.id) {
++                                it.consume()
++                                set(at(it.position.x), done = false)
++                            }
++                        } finally {
++                            set(held, done = true)
++                            dragging = false
++                            viewModel.setIsDragging(false)
++                            viewModel.emitBrightnessTouchForFalsing()
++                        }
++                    }
++                }
++        ) {
++            level(share, dragging, rtl)
++        }
++        trailing()
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/ui/composable/StyledQuickSettingsContent.kt b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/StyledQuickSettingsContent.kt
+index 18a011f1089c63b66dfc4f5ee31e4ab3dc973a39..6003a2a5850c273cbad30b2eaf7aa37ad4a6b45e 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/ui/composable/StyledQuickSettingsContent.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/ui/composable/StyledQuickSettingsContent.kt
+@@ -230,6 +230,7 @@ fun ContentScope.StyledQuickSettingsContent(
+             QsPanelStyle.Stock ->
+                 DefaultQuickSettingsContent(viewModel, mediaInRow, modifier, mediaSquishiness)
+             QsPanelStyle.Penguin -> PenguinGridQuickSettings(viewModel, modifier)
++            QsPanelStyle.Classic -> ClassicQuickSettingsContent(viewModel, modifier, mediaSquishiness)
+             // Their glass is dark in both themes, as the Penguin panel's: use the dark palette.
+             QsPanelStyle.MyUi ->
+                 CompositionLocalProvider(LocalGlassBlurAlpha provides contentGlass) {
