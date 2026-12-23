@@ -1,0 +1,82 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <130100626+fuzailmansuri@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 12:59:34 +0000
+Subject: [PATCH 021/140] DynamicIsland: Add companion bubble and haptics
+ toggles, enable lockscreen by default
+
+Change-Id: Ib226d82cf4ffeb067f85e905de9f31d7cd19e4f8
+
+---
+ .../popups/shared/DynamicIslandFeatureSettings.kt            | 4 ++++
+ .../popups/ui/compose/StatusBarDynamicIslandChip.kt          | 5 +++--
+ .../popups/ui/compose/StatusBarDynamicIslandContainer.kt     | 4 +++-
+ .../popups/ui/viewmodel/DynamicIslandChipsViewModel.kt       | 2 +-
+ 4 files changed, 11 insertions(+), 4 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/shared/DynamicIslandFeatureSettings.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/shared/DynamicIslandFeatureSettings.kt
+index c8c6e2342d64..7dfec0ff69af 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/shared/DynamicIslandFeatureSettings.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/shared/DynamicIslandFeatureSettings.kt
+@@ -68,6 +68,10 @@ object DynamicIslandFeatureSettings {
+     const val IOS_HEIGHT = "status_bar_dynamic_island_ios_height"
+     /** The dot that stands in for status bar icons the island covers (1, default). */
+     const val COVERED_ICONS_DOT = "status_bar_dynamic_island_covered_icons_dot"
++    /** Show a separate round bubble beside the pill when two or more activities run (1, default). */
++    const val COMPANION_BUBBLE = "status_bar_dynamic_island_companion_bubble"
++    /** Subtle crisp haptic feedback on press, expand, and swipe (1, default). */
++    const val HAPTICS = "status_bar_dynamic_island_haptics"
+ 
+     /** Open cards from the top of the capsule, over the camera cutout, instead of below it. */
+     const val COVER_CUTOUT = "status_bar_dynamic_island_cover_cutout"
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandChip.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandChip.kt
+index 4d276834c6bc..8922ca749725 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandChip.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandChip.kt
+@@ -132,8 +132,9 @@ fun StatusBarDynamicIslandChip(
+         Modifier.onGloballyPositioned { coordinates ->
+             onChipBoundsChanged(coordinates.boundsInScreen(view))
+         }
++    val hapticsEnabled = rememberIslandInt(DynamicIslandFeatureSettings.HAPTICS, 1).value == 1
+     val hapticOnTap: () -> Unit = {
+-        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
++        if (hapticsEnabled) view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+         onTap()
+     }
+     val mediaOpenApp: (() -> Unit)? =
+@@ -142,7 +143,7 @@ fun StatusBarDynamicIslandChip(
+             ?.model
+             ?.openApp
+     val hapticOnLongPress: () -> Unit = {
+-        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
++        if (hapticsEnabled) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+         mediaOpenApp?.invoke()
+     }
+     val widthScale = rememberPenguinIslandWidthScale()
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandContainer.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandContainer.kt
+index 8fbdd7f37140..4b00a70e688b 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandContainer.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandContainer.kt
+@@ -235,7 +235,9 @@ fun StatusBarDynamicIslandContainer(
+         }
+     }
+ 
+-    val showCompanion = chips.size >= COMPANION_MIN_TASKS
++    val companionBubbleEnabled =
++        rememberIslandInt(DynamicIslandFeatureSettings.COMPANION_BUBBLE, 1).value == 1
++    val showCompanion = companionBubbleEnabled && chips.size >= COMPANION_MIN_TASKS
+     LaunchedEffect(showCompanion) {
+         if (!showCompanion && openedFromBubble && popupAnchorChip != null) {
+             openedFromBubble = false
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/viewmodel/DynamicIslandChipsViewModel.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/viewmodel/DynamicIslandChipsViewModel.kt
+index 37f9f4c92e68..3e332c7ae8df 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/viewmodel/DynamicIslandChipsViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/viewmodel/DynamicIslandChipsViewModel.kt
+@@ -97,7 +97,7 @@ constructor(
+     private var isDynamicIslandEnabled by mutableStateOf(readDynamicIslandEnabled())
+     private var isLockscreenEnabled by
+         mutableStateOf(
+-            context.contentResolver.readDynamicIslandFeatureEnabled(LOCKSCREEN, defaultValue = false)
++            context.contentResolver.readDynamicIslandFeatureEnabled(LOCKSCREEN, defaultValue = true)
+         )
+     private val dynamicIslandObserver =
+         object : ContentObserver(Handler(Looper.getMainLooper())) {

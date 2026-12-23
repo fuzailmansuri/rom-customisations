@@ -1,0 +1,194 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Saikiran <bjsaikiran@gmail.com>
+Date: Sun, 20 Dec 2026 12:45:50 +0000
+Subject: [PATCH 013/140] DynamicIsland [1/7]: Add Settings.System keys and
+ state repository
+
+Port Dynamic Island Settings.System constants from Project-PenguinOS/frameworks_base
+(celerity, core/java/android/provider/Settings.java) and DynamicIslandStateRepository
+from Project-PenguinOS/penguin_packages_apps_PenguinSystemUI.
+
+Deviations:
+- Relocated DynamicIslandStateRepository to statusbar.quickactions.popups.data.repository
+  for Android 17 QPR2 featurepods -> quickactions layout.
+- Simplified shouldSuppressCallHeadsUp() to Engine 0 (Penguin/ColorOS) only.
+
+Change-Id: I22d152c132152a422f4cc69e7310af11f38f444c
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: Ghosuto <clash.raja10@gmail.com>
+
+Source: https://github.com/Project-PenguinOS/penguin_packages_apps_PenguinSystemUI/tree/celerity
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: Ghosuto <clash.raja10@gmail.com>
+
+---
+ core/java/android/provider/Settings.java      | 61 ++++++++++++++
+ .../DynamicIslandStateRepository.kt           | 83 +++++++++++++++++++
+ 2 files changed, 144 insertions(+)
+ create mode 100644 packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/data/repository/DynamicIslandStateRepository.kt
+
+diff --git a/core/java/android/provider/Settings.java b/core/java/android/provider/Settings.java
+index 090c41d92bc7..91d34b120704 100644
+--- a/core/java/android/provider/Settings.java
++++ b/core/java/android/provider/Settings.java
+@@ -7398,6 +7398,67 @@ public final class Settings {
+             return isCallingPackageAllowedToWriteSettings(context, Process.myUid(),
+                     context.getOpPackageName(), false);
+         }
++
++        /**
++         * Whether to show the Dynamic Island in the status bar.
++         * @hide
++         */
++        public static final String STATUS_BAR_SHOW_DYNAMIC_ISLAND =
++                "status_bar_show_dynamic_island";
++
++        /**
++         * Whether to use the waveform seekbar in media controls.
++         * @hide
++         */
++        public static final String MEDIA_WAVEFORM_SEEKBAR = "media_waveform_seekbar";
++
++        /**
++         * @hide
++         */
++        public static final String STATUS_BAR_DYNAMIC_ISLAND_WIDTH_SCALE =
++                "status_bar_dynamic_island_width_scale";
++
++        /**
++         * @hide
++         */
++        public static final String STATUS_BAR_DYNAMIC_ISLAND_HEIGHT_SCALE =
++                "status_bar_dynamic_island_height_scale";
++
++        /**
++         * @hide
++         */
++        public static final String STATUS_BAR_DYNAMIC_ISLAND_FLASHLIGHT =
++                "status_bar_dynamic_island_flashlight";
++
++        /**
++         * @hide
++         */
++        public static final String STATUS_BAR_DYNAMIC_ISLAND_LIVE_SCORES =
++                "status_bar_dynamic_island_live_scores";
++
++        /**
++         * @hide
++         */
++        public static final String STATUS_BAR_DYNAMIC_ISLAND_MEDIA_CONTROLS =
++                "status_bar_dynamic_island_media_controls";
++
++        /**
++         * @hide
++         */
++        public static final String STATUS_BAR_DYNAMIC_ISLAND_SCREEN_RECORDING =
++                "status_bar_dynamic_island_screen_recording";
++
++        /**
++         * @hide
++         */
++        public static final String STATUS_BAR_DYNAMIC_ISLAND_STOPWATCH =
++                "status_bar_dynamic_island_stopwatch";
++
++        /**
++         * @hide
++         */
++        public static final String STATUS_BAR_DYNAMIC_ISLAND_LYRICS =
++                "status_bar_dynamic_island_lyrics";
+     }
+ 
+     /**
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/data/repository/DynamicIslandStateRepository.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/data/repository/DynamicIslandStateRepository.kt
+new file mode 100644
+index 000000000000..1b1b51d377fb
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/data/repository/DynamicIslandStateRepository.kt
+@@ -0,0 +1,83 @@
++/*
++ * Copyright (C) 2026 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.systemui.statusbar.quickactions.popups.data.repository
++
++import android.content.Context
++import android.os.UserHandle
++import android.provider.Settings
++import android.service.notification.StatusBarNotification
++import android.view.Display
++import com.android.systemui.dagger.SysUISingleton
++import com.android.systemui.dagger.qualifiers.Application
++import com.android.systemui.islandevents.shared.CallNotificationInfo
++import com.android.systemui.statusbar.NotificationLockscreenUserManager
++import javax.inject.Inject
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.asStateFlow
++import kotlinx.coroutines.flow.update
++
++data class DynamicIslandState(
++    val canShowCalls: Boolean = false,
++    val callNotificationKeys: Set<String> = emptySet(),
++    val isScreenRecordingShown: Boolean = false,
++    val notificationKeys: Set<String> = emptySet(),
++)
++
++@SysUISingleton
++class DynamicIslandStateRepository
++@Inject
++constructor(
++    @Application private val context: Context,
++    private val lockscreenUserManager: NotificationLockscreenUserManager,
++) {
++    private val mutableStates = MutableStateFlow<Map<Int, DynamicIslandState>>(emptyMap())
++    val states = mutableStates.asStateFlow()
++
++    /** Whether the Penguin island can open a call card now, per display. */
++    private val penguinCanShowCalls = MutableStateFlow<Map<Int, Boolean>>(emptyMap())
++
++    fun setPenguinCanShowCalls(displayId: Int, canShow: Boolean) {
++        penguinCanShowCalls.update { it + (displayId to canShow) }
++    }
++
++    fun setState(displayId: Int, state: DynamicIslandState) {
++        mutableStates.update { it + (displayId to state) }
++    }
++
++    fun removeDisplay(displayId: Int) {
++        mutableStates.update { it - displayId }
++    }
++
++    fun shouldSuppressCallHeadsUp(sbn: StatusBarNotification): Boolean {
++        val canShowCalls =
++            penguinCanShowCalls.value[Display.DEFAULT_DISPLAY] == true &&
++                Settings.System.getIntForUser(
++                    context.contentResolver,
++                    PENGUIN_ISLAND_CALLS,
++                    0,
++                    UserHandle.USER_CURRENT,
++                ) != 0
++        if (!canShowCalls) return false
++        if (sbn.userId != UserHandle.USER_ALL && !lockscreenUserManager.isCurrentProfile(sbn.userId)) {
++            return false
++        }
++
++        return CallNotificationInfo.from(sbn) != null
++    }
++}
++
++private const val PENGUIN_ISLAND_CALLS = "status_bar_dynamic_island_calls"

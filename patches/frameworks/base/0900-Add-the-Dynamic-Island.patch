@@ -1,0 +1,3098 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ghosuto <clash.raja10@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add the Dynamic Island
+
+From PenguinOS, with our own motion, continuous corners, companion bubble and haptics.
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: Saikiran <bjsaikiran@gmail.com>
+Co-authored-by: grepfox <grepfox@tutamail.com>
+Co-authored-by: redducc <sushmit718@gmail.com>
+Co-authored-by: TwistedVision518 <pranavpraveen0@gmail.com>
+Source: https://github.com/Project-PenguinOS/penguin_packages_apps_PenguinSystemUI/tree/celerity
+Source: https://github.com/Project-PenguinOS/packages_apps_Settings/tree/celerity
+---
+
+diff --git a/packages/SystemUI/res/values/island_custom_strings.xml b/packages/SystemUI/res/values/island_custom_strings.xml
+index 9aa9db225be279214e380944658ef193ea2a3e99..5b207f1033228f42223a0339a4fbe94e775fbc6b 100644
+--- a/packages/SystemUI/res/values/island_custom_strings.xml
++++ b/packages/SystemUI/res/values/island_custom_strings.xml
+@@ -36,6 +36,10 @@
+     <string name="dynamic_island_event_recent_apps">Recent apps</string>
+     <string name="dynamic_island_event_paused">Paused</string>
+     <string name="dynamic_island_event_saved">Saved</string>
++    <!-- The pile of island cards. -->
++    <string name="dynamic_island_card_dismiss">Dismiss</string>
++    <string name="dynamic_island_cards_fold">Show less</string>
++    <string name="dynamic_island_cards_spread">Show all cards</string>
+     <!-- Dynamic island system events -->
+     <string name="ax_dynamic_bar_timer">Timer</string>
+     <string name="ax_dynamic_bar_alarm">Alarm</string>
+diff --git a/packages/SystemUI/src/com/android/systemui/media/MediaSessionManager.kt b/packages/SystemUI/src/com/android/systemui/media/MediaSessionManager.kt
+index 6b3f7f40c1769a06e0ec00bcc9af90659d992de6..52a71f057477200cc3f1122c96d3f47da05d655e 100644
+--- a/packages/SystemUI/src/com/android/systemui/media/MediaSessionManager.kt
++++ b/packages/SystemUI/src/com/android/systemui/media/MediaSessionManager.kt
+@@ -122,7 +122,7 @@ constructor(
+         return MediaSessionSnapshot(
+             playbackState = session.state.toPlaybackState(),
+             albumArt = session.background,
+-            appIcon = session.appIconModel.appIcon,
++            appIcon = session.appIcon,
+             mediaColor = session.colorScheme?.primary?.toArgb(),
+             title = session.title,
+             artist = session.subtitle.orEmpty(),
+diff --git a/packages/SystemUI/src/com/android/systemui/penguin/CompactText.kt b/packages/SystemUI/src/com/android/systemui/penguin/CompactText.kt
+deleted file mode 100644
+index 9c22c29c9ecacff609839c63e9f961bc290c36b0..0000000000000000000000000000000000000000
+--- a/packages/SystemUI/src/com/android/systemui/penguin/CompactText.kt
++++ /dev/null
+@@ -1,16 +0,0 @@
+-/*
+- * SPDX-License-Identifier: Apache-2.0
+- */
+-
+-package com.android.systemui.penguin
+-
+-import android.app.Notification.Metric
+-import android.app.Notification.ResolvedBasicCompactContent
+-import com.android.systemui.notifications.content.shared.model.PromotedNotificationContentModel
+-
+-/** The few words a promoted notification wants in the status bar, if they are plain text. */
+-val PromotedNotificationContentModel.shortCriticalText: String?
+-    get() =
+-        ((compactContent as? ResolvedBasicCompactContent)?.text as? Metric.FixedText)
+-            ?.value
+-            ?.toString()
+diff --git a/packages/SystemUI/src/com/android/systemui/penguin/PenguinHooksModule.kt b/packages/SystemUI/src/com/android/systemui/penguin/PenguinHooksModule.kt
+index ab50ac79714309a286aa39ffcb3db980f2d79f70..77213b069a977cd279df57d7b9e4c9e59a5ce32e 100644
+--- a/packages/SystemUI/src/com/android/systemui/penguin/PenguinHooksModule.kt
++++ b/packages/SystemUI/src/com/android/systemui/penguin/PenguinHooksModule.kt
+@@ -32,6 +32,7 @@ interface PenguinHooksModule {
+     @ClassKey(IslandCallHeadsUpStartable::class)
+     fun islandCallHeadsUpStartable(impl: IslandCallHeadsUpStartable): CoreStartable
+ 
++
+     @Binds
+     @IntoMap
+     @ClassKey(PenguinMediaOutput.Startable::class)
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/domain/interactor/MediaControlChipInteractor.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/domain/interactor/MediaControlChipInteractor.kt
+index 3f29218bccf575536e424d87dea60db1d127ac55..add98a1f559a677f268f97102d71ffa442acc54b 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/domain/interactor/MediaControlChipInteractor.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/domain/interactor/MediaControlChipInteractor.kt
+@@ -16,7 +16,7 @@
+ 
+ package com.android.systemui.statusbar.quickactions.dynamicisland.media.domain.interactor
+ 
+-import com.android.systemui.media.remedia.data.model.MediaDataUtils
++import com.android.systemui.media.NotificationMediaManager
+ import com.android.systemui.media.controls.shared.MediaSeekBarStyle
+ import android.app.PendingIntent
+ import android.content.Context
+@@ -318,8 +318,8 @@ private fun MediaDataModel.toMediaControlState(
+         model =
+             MediaControlChipModel(
+                 packageName = packageName,
+-                appIcon = appIconModel.appIcon,
+-                artworkIcon = background ?: appIconModel.appIcon,
++                appIcon = appIcon,
++                artworkIcon = background ?: appIcon,
+                 appName = appName,
+                 artistName = subtitle,
+                 songName = title,
+@@ -548,7 +548,7 @@ private fun MediaController.resolvePlaybackInfo(context: Context): PlaybackInfo
+ 
+ private fun PlaybackState.computeActualPosition(durationMs: Long): Long {
+     var currentPosition = position.coerceAtLeast(0L)
+-    if (MediaDataUtils.isPlayingState(state) && lastPositionUpdateTime > 0L) {
++    if (NotificationMediaManager.isPlayingState(state) && lastPositionUpdateTime > 0L) {
+         currentPosition =
+             ((playbackSpeed * (SystemClock.elapsedRealtime() - lastPositionUpdateTime)).toLong() +
+                     position)
+@@ -562,7 +562,7 @@ private fun PlaybackState.toPlayPauseAction(
+     controller: MediaController,
+ ): MediaAction? {
+     return when {
+-        MediaDataUtils.isPlayingState(state) && supportsPlaybackAction(PlaybackState.ACTION_PAUSE) ->
++        NotificationMediaManager.isPlayingState(state) && supportsPlaybackAction(PlaybackState.ACTION_PAUSE) ->
+             MediaAction(
+                 icon = context.getDrawable(R.drawable.ic_media_pause_button),
+                 action = Runnable { controller.togglePlayPause() },
+@@ -582,7 +582,7 @@ private fun PlaybackState.toPlayPauseAction(
+ 
+ // The action outlives the playback state it was built for, so decide at click time.
+ private fun MediaController.togglePlayPause() {
+-    if (playbackState?.let { MediaDataUtils.isPlayingState(it.state) } == true) {
++    if (playbackState?.let { NotificationMediaManager.isPlayingState(it.state) } == true) {
+         transportControls.pause()
+     } else {
+         transportControls.play()
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/ui/compose/CosMediaCard.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/ui/compose/CosMediaCard.kt
+index 09cc09227571b1f7f6a6e40f7a17d21056a29d2b..6cc79be9123d9ee7f27aeed225ec17c6bc6710aa 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/ui/compose/CosMediaCard.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/ui/compose/CosMediaCard.kt
+@@ -73,11 +73,14 @@ import com.android.systemui.media.controls.shared.MediaSeekBarStyle
+ import com.android.systemui.media.controls.shared.model.MediaAction
+ import com.android.systemui.media.controls.ui.composable.StyledMediaSeekBar
+ import com.android.systemui.statusbar.quickactions.dynamicisland.media.shared.model.MediaControlChipModel
++import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
+ import com.android.systemui.statusbar.quickactions.popups.ui.compose.CosVoicePrint
+ import com.android.systemui.statusbar.quickactions.popups.ui.compose.LocalIslandCardPadding
+ import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupSurface
+ import com.android.systemui.statusbar.quickactions.popups.ui.compose.islandGlassCards
++import com.android.systemui.statusbar.quickactions.popups.ui.compose.musicBackdrop
+ import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberCosArtTint
++import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberMusicColors
+ import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberVoicePrintTint
+ import kotlinx.coroutines.launch
+ 
+@@ -104,11 +107,27 @@ fun CosMediaCard(
+     seekBarStyle: MediaSeekBarStyle = MediaSeekBarStyle.DEFAULT,
+ ) {
+     val artwork = remember(model.artworkIcon) { (model.artworkIcon as? UiIcon.Loaded)?.drawable }
+-    val tint = rememberCosArtTint(artwork)
++    val musicColors = rememberMusicColors()
++    val glow =
++        if (musicColors == DynamicIslandFeatureSettings.MUSIC_COLORS_OFF || artwork == null) {
++            Modifier.background(lowerHalf(rememberCosArtTint(artwork)))
++        } else {
++            Modifier.musicBackdrop(musicColors, artwork, model.isPlaying)
++        }
+     val shape = RoundedCornerShape(CosMediaCard.Corner)
+     if (islandGlassCards()) {
+-        PopupSurface(shape = shape, modifier = modifier.widthIn(min = 320.dp, max = 400.dp)) {
+-            CosMediaCardContent(model, artwork, Modifier.background(lowerHalf(tint)), seekBarStyle)
++        PopupSurface(
++            shape = shape,
++            modifier = modifier.widthIn(min = 320.dp, max = 400.dp),
++            // Padded inside the glow, which reaches the edges of the card.
++            applyCardPadding = false,
++        ) {
++            CosMediaCardContent(
++                model,
++                artwork,
++                glow.padding(LocalIslandCardPadding.current),
++                seekBarStyle,
++            )
+         }
+         return
+     }
+@@ -119,7 +138,7 @@ fun CosMediaCard(
+             .widthIn(min = 320.dp, max = 400.dp)
+             .clip(shape)
+             .background(Color.Black)
+-            .background(lowerHalf(tint))
++            .then(glow)
+             .padding(LocalIslandCardPadding.current),
+         seekBarStyle,
+     )
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/ui/compose/MediaControlPopup.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/ui/compose/MediaControlPopup.kt
+index 6ae56c967c4c8c74a71b75607e4a2aba4472f966..edbcd514a8fc66eae63a765b32d46ff370249662 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/ui/compose/MediaControlPopup.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/ui/compose/MediaControlPopup.kt
+@@ -76,7 +76,11 @@ import com.android.systemui.media.controls.shared.model.MediaAction
+ import com.android.systemui.media.controls.ui.view.WaveformSeekBar
+ import com.android.systemui.statusbar.quickactions.dynamicisland.media.shared.model.MediaControlChipModel
+ import com.android.systemui.statusbar.quickactions.popups.ui.compose.MediaArtFlip
++import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
++import com.android.systemui.statusbar.quickactions.popups.ui.compose.LocalIslandCardPadding
+ import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupSurface
++import com.android.systemui.statusbar.quickactions.popups.ui.compose.musicBackdrop
++import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberMusicColors
+ import com.android.systemui.statusbar.quickactions.popups.ui.compose.pressScale
+ import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberAlbumArtAccent
+ import com.android.systemui.res.R as PenguinR
+@@ -101,13 +105,23 @@ fun MediaControlPopup(
+     val artworkDrawable =
+         remember(model.artworkIcon) { (model.artworkIcon as? UiIcon.Loaded)?.drawable }
+     val accent = rememberAlbumArtAccent(artworkDrawable, fallback = MaterialTheme.colorScheme.primary)
++    val musicColors = rememberMusicColors()
++    val colored =
++        musicColors != DynamicIslandFeatureSettings.MUSIC_COLORS_OFF && artworkDrawable != null
+     val onAccent = if (accent.luminance() > 0.5f) Color.Black else Color.White
+     PopupSurface(
+         shape = PopupShape,
+         modifier = modifier.widthIn(min = 320.dp, max = 400.dp),
++        applyCardPadding = false,
++        // The song's colors are dark in both themes, so the text on them is white.
++        forceDark = colored,
+     ) {
+         Column(
+-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
++            modifier =
++                Modifier.fillMaxWidth()
++                    .musicBackdrop(musicColors, artworkDrawable, model.isPlaying)
++                    .padding(LocalIslandCardPadding.current)
++                    .padding(horizontal = 20.dp, vertical = 16.dp),
+             verticalArrangement = Arrangement.spacedBy(14.dp),
+         ) {
+             Row(
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/ui/compose/RedesignedMediaPopup.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/ui/compose/RedesignedMediaPopup.kt
+index 0453efcc8812e19b2173c161a4c460c9c0426ba7..ff21397d2b04ea6dd2a646e5f8d274198ce022e8 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/ui/compose/RedesignedMediaPopup.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/ui/compose/RedesignedMediaPopup.kt
+@@ -50,6 +50,8 @@ import com.android.systemui.statusbar.quickactions.dynamicisland.media.shared.mo
+ import com.android.systemui.statusbar.quickactions.dynamicisland.media.ui.view.RedesignedMediaView
+ import com.android.systemui.statusbar.quickactions.popups.ui.compose.LocalIslandCardPadding
+ import com.android.systemui.statusbar.quickactions.popups.ui.compose.PopupSurface
++import com.android.systemui.statusbar.quickactions.popups.ui.compose.musicBackdrop
++import com.android.systemui.statusbar.quickactions.popups.ui.compose.rememberMusicColors
+ 
+ @Composable
+ fun RedesignedMediaPopup(
+@@ -160,7 +162,10 @@ fun RedesignedMediaPopup(
+             view.bind(state, reveal)
+         },
+         modifier =
+-            Modifier.widthIn(max = maxWidth).fillMaxWidth().clickable(
++            Modifier.widthIn(max = maxWidth)
++                .fillMaxWidth()
++                .musicBackdrop(rememberMusicColors(), artwork, model.isPlaying)
++                .clickable(
+                 interactionSource = remember { MutableInteractionSource() },
+                 indication = null,
+                 enabled = model.openApp != null,
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/liveactivity/ui/viewmodel/LiveActivityPopupChipsViewModel.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/liveactivity/ui/viewmodel/LiveActivityPopupChipsViewModel.kt
+index a8cdd5ef529833db1626cbc9fd80cfaf979d4dc5..328e7fda8fde0722d6914a29878d05306d00edc7 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/liveactivity/ui/viewmodel/LiveActivityPopupChipsViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/liveactivity/ui/viewmodel/LiveActivityPopupChipsViewModel.kt
+@@ -5,7 +5,6 @@
+ 
+ package com.android.systemui.statusbar.quickactions.liveactivity.ui.viewmodel
+ 
+-import com.android.systemui.penguin.shortCriticalText
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.rounded.Add
+ import androidx.compose.material.icons.rounded.Flag
+@@ -15,7 +14,7 @@ import androidx.compose.material.icons.rounded.Replay
+ import androidx.compose.material.icons.rounded.Snooze
+ import androidx.compose.material.icons.rounded.Stop
+ import androidx.compose.ui.graphics.vector.ImageVector
+-import com.android.systemui.notifications.shared.Metric
++import com.android.systemui.statusbar.notification.shared.Metric
+ import java.util.Locale
+ import android.app.Notification
+ import android.content.Context
+@@ -35,7 +34,7 @@ import com.android.systemui.statusbar.NotificationLockscreenUserManager
+ import com.android.systemui.statusbar.chips.notification.domain.interactor.StatusBarNotificationChipsInteractor
+ import com.android.systemui.statusbar.chips.notification.domain.model.NotificationChipModel
+ import com.android.systemui.statusbar.notification.collection.notifcollection.CommonNotifCollection
+-import com.android.systemui.notifications.content.shared.model.PromotedNotificationContentModel
++import com.android.systemui.statusbar.notification.promoted.shared.model.PromotedNotificationContentModel
+ import com.android.systemui.statusbar.policy.KeyguardStateController
+ import com.android.systemui.statusbar.quickactions.liveactivity.shared.model.LiveActivityPopupModel
+ import com.android.systemui.statusbar.quickactions.liveactivity.shared.model.LiveActivityTime
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/livescore/ui/viewmodel/LiveScorePopupChipViewModel.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/livescore/ui/viewmodel/LiveScorePopupChipViewModel.kt
+index 51449b3ccc6966e1c5cd5b246963c2e859c4b18e..ed91d6e19c329378c496fb09fde5c31da26842a6 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/livescore/ui/viewmodel/LiveScorePopupChipViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/livescore/ui/viewmodel/LiveScorePopupChipViewModel.kt
+@@ -16,7 +16,6 @@
+ 
+ package com.android.systemui.statusbar.quickactions.livescore.ui.viewmodel
+ 
+-import com.android.systemui.penguin.shortCriticalText
+ import android.content.Context
+ import androidx.compose.runtime.getValue
+ import com.android.systemui.ActivityIntentHelper
+@@ -38,7 +37,7 @@ import com.android.systemui.statusbar.quickactions.popups.ui.model.PopupChipMode
+ import com.android.systemui.statusbar.quickactions.popups.ui.model.PopupContentModel
+ import com.android.systemui.statusbar.quickactions.popups.ui.viewmodel.DynamicIslandChipViewModel
+ import com.android.systemui.statusbar.notification.domain.interactor.ActiveNotificationsInteractor
+-import com.android.systemui.notifications.data.model.ActiveNotificationModel
++import com.android.systemui.statusbar.notification.shared.ActiveNotificationModel
+ import com.android.systemui.statusbar.policy.KeyguardStateController
+ import dagger.assisted.AssistedFactory
+ import dagger.assisted.AssistedInject
+@@ -127,7 +126,7 @@ constructor(
+ 
+ private fun ActiveNotificationModel.isLiveScoreCandidate(): Boolean {
+     val content = promotedContent?.privateVersion ?: return false
+-    if (callType != com.android.systemui.notifications.data.model.CallType.None) {
++    if (callType != com.android.systemui.statusbar.notification.shared.CallType.None) {
+         return false
+     }
+     if (content.shortCriticalText.isNullOrBlank()) {
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/shared/DynamicIslandFeatureSettings.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/shared/DynamicIslandFeatureSettings.kt
+index c12eab3cad622b24049c4d051c13afa1deb3e7ce..725915e6c7ca156e16a10f216c24347002beb6b4 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/shared/DynamicIslandFeatureSettings.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/shared/DynamicIslandFeatureSettings.kt
+@@ -71,6 +71,10 @@ object DynamicIslandFeatureSettings {
+     const val COVERED_ICONS_DOT = "status_bar_dynamic_island_covered_icons_dot"
+     /** Show a separate round bubble beside the pill when two or more activities run (1, default). */
+     const val COMPANION_BUBBLE = "status_bar_dynamic_island_companion_bubble"
++    /** Open several live cards as a pile that spreads into a list (0, default). */
++    const val STACK_CARDS = "status_bar_dynamic_island_stack_cards"
++    /** Swipe an open card sideways to take it off the island (0, default). */
++    const val SWIPE_DISMISS = "status_bar_dynamic_island_swipe_dismiss"
+     /** Subtle crisp haptic feedback on press, expand, and swipe (1, default). */
+     const val HAPTICS = "status_bar_dynamic_island_haptics"
+ 
+@@ -94,6 +98,20 @@ object DynamicIslandFeatureSettings {
+     const val CARD_STYLE_COS = 0
+     const val CARD_STYLE_IOS = 1
+ 
++    /** Whether Answer comes before Decline; set in the phone app. */
++    const val CALL_ANSWER_FIRST = "call_answer_first"
++
++    /** What the song's artwork paints behind the player card. */
++    const val MUSIC_COLORS = "status_bar_dynamic_island_music_colors"
++    const val MUSIC_COLORS_OFF = 0
++    const val MUSIC_COLORS_GLOW = 1
++    const val MUSIC_COLORS_FLOW = 2
++    const val MUSIC_COLORS_COVER = 3
++    /** Soft moving blobs with a fine grain, in the song's colors. */
++    const val MUSIC_COLORS_BLOBS = 4
++    /** The same in blue, violet and coral, whatever is playing. */
++    const val MUSIC_COLORS_BLOBS_BLUE = 5
++
+     /** How wide the capsule is drawn, in percent of its default (70-140). */
+     const val PENGUIN_WIDTH_SCALE = "status_bar_dynamic_island_penguin_width_scale"
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/binder/DynamicIsland.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/binder/DynamicIsland.kt
+index 5ac04b8093ceee72ebd1a2545af60f167e4ddb47..8cf75a4b8021ce83144a5c4af8c673eb72a62d5e 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/binder/DynamicIsland.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/binder/DynamicIsland.kt
+@@ -20,6 +20,7 @@ import android.view.ViewGroup
+ import android.view.ViewTreeObserver
+ import android.widget.LinearLayout
+ import android.widget.TextView
++import androidx.core.animation.doOnEnd
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.runtime.Composable
+@@ -40,8 +41,8 @@ import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFe
+ import com.android.systemui.statusbar.quickactions.popups.ui.compose.StatusBarDynamicIslandContainer
+ import com.android.systemui.statusbar.quickactions.popups.ui.compose.dynamicIslandAvoidsAppHandles
+ import com.android.systemui.statusbar.quickactions.popups.ui.viewmodel.DynamicIslandChipsViewModelStore
+-import com.android.wm.shell.windowdecor.WindowDecorations
+-import com.android.wm.shell.windowdecor.caption.apphandle.AppHandlePositionCallback
++import com.android.wm.shell.windowdecor.viewholder.AppHandles
++import com.android.wm.shell.windowdecor.viewholder.AppHandlePositionCallback
+ import java.util.Optional
+ import java.util.concurrent.Executor
+ import javax.inject.Inject
+@@ -51,7 +52,7 @@ class DynamicIsland
+ constructor(
+     private val chipsViewModelStore: DynamicIslandChipsViewModelStore,
+     private val keyguardViewBinder: KeyguardDynamicIslandViewBinder,
+-    private val windowDecorations: Optional<WindowDecorations>,
++    private val appHandles: Optional<AppHandles>,
+     @Main private val mainExecutor: Executor,
+ ) : StatusBarIsland {
+ 
+@@ -118,15 +119,15 @@ constructor(
+                             }
+                         val appHandleBounds by
+                             produceState(emptyList<Rect>(), context.displayId) {
+-                                val handles = windowDecorations.orElse(null) ?: return@produceState
++                                val handles = appHandles.orElse(null) ?: return@produceState
+                                 val listener = AppHandlePositionCallback { all ->
+                                     value =
+                                         all.values
+                                             .filter { it.displayId == context.displayId }
+                                             .map { it.rect }
+                                 }
+-                                handles.addAppHandlePositionListener(mainExecutor, listener)
+-                                awaitDispose { handles.removeAppHandlePositionListener(listener) }
++                                handles.addListener(mainExecutor, listener)
++                                awaitDispose { handles.removeListener(listener) }
+                             }
+                         val island = @Composable {
+                             StatusBarDynamicIslandContainer(
+@@ -187,24 +188,33 @@ constructor(
+                 statusBar.findViewById(R.id.status_bar_start_side_content),
+                 statusBar.findViewById(R.id.status_bar_end_side_content),
+             )
+-        private var covered = false
+-        private var animator: ValueAnimator? = null
+-
+-        fun setCovered(cover: Boolean) {
+-            if (cover == covered) return
+-            covered = cover
+-            val from = sides.firstOrNull()?.transitionAlpha ?: return
+-            animator?.cancel()
+-            animator =
+-                ValueAnimator.ofFloat(from, if (cover) 0f else 1f).apply {
+-                    duration = if (cover) 150L else 250L
+-                    addUpdateListener { a ->
+-                        val value = a.animatedValue as Float
+-                        sides.forEach { it.transitionAlpha = value }
+-                    }
++        private val fader = ViewFader(outMillis = 150L, inMillis = 250L)
++
++        fun setCovered(cover: Boolean) = sides.forEach { fader.setShown(it, !cover) }
++    }
++
++    /** Fades views with their transition alpha, which nothing else on the status bar animates. */
++    private class ViewFader(private val outMillis: Long, private val inMillis: Long) {
++        /** Views that are faded out or on their way there. */
++        private val faded = mutableSetOf<View>()
++        private val running = mutableMapOf<View, ValueAnimator>()
++
++        fun setShown(view: View, shown: Boolean) {
++            val changed = if (shown) faded.remove(view) else faded.add(view)
++            if (!changed) return
++            running.remove(view)?.cancel()
++            running[view] =
++                ValueAnimator.ofFloat(view.transitionAlpha, if (shown) 1f else 0f).apply {
++                    duration = if (shown) inMillis else outMillis
++                    addUpdateListener { view.transitionAlpha = it.animatedValue as Float }
++                    doOnEnd { if (running[view] === this) running.remove(view) }
+                     start()
+                 }
+         }
++
++        /** Shows every view again but [covered], and forgets the ones that left the status bar. */
++        fun showAllBut(covered: Set<View>) =
++            faded.filter { it !in covered }.forEach { setShown(it, true) }
+     }
+ 
+     private class StatusIconOverlap(statusBar: View) {
+@@ -215,9 +225,9 @@ constructor(
+         private val startSide: View? = statusBar.findViewById(R.id.status_bar_start_side_content)
+         private var startSidePadding = -1
+         private var dot: View? = null
+-        /** Views this hid because the island covers them; only these are shown again. */
+-        private val hidden = mutableSetOf<View>()
+-        private var pendingCheck: Runnable? = null
++        private val fader = ViewFader(outMillis = 90L, inMillis = 200L)
++        private val margin = (ICON_MARGIN_DP * statusBar.resources.displayMetrics.density).toInt()
++        private var pendingLayout: Runnable? = null
+         private var lastBounds = Rect()
+         var enabled = false
+ 
+@@ -244,10 +254,13 @@ constructor(
+             val parent = dotParent ?: return
+             if (!enabled) return
+             lastBounds = islandBounds
+-            pendingCheck?.let { icons.removeCallbacks(it) }
++            // Icons get out of the way as the island grows. What needs a layout waits for it to
++            // settle, so the status bar is not laid out on every frame of the island's motion.
++            coverIcons(icons, parent, islandBounds)
++            pendingLayout?.let { icons.removeCallbacks(it) }
+             val runnable = Runnable { apply(icons, parent, islandBounds) }
+-            pendingCheck = runnable
+-            icons.postDelayed(runnable, 300L)
++            pendingLayout = runnable
++            icons.postDelayed(runnable, SETTLE_MILLIS)
+         }
+ 
+         /** Everything at the end of the status bar the island can reach. */
+@@ -272,30 +285,39 @@ constructor(
+                 }
+             }
+ 
+-        private fun apply(icons: StatusIconContainer, parent: ViewGroup, islandBounds: Rect) {
+-            if (!enabled) return
+-            val childRect = Rect()
++        /** Fades out the icons the island reaches; returns whether there are any. */
++        private fun coverIcons(
++            icons: StatusIconContainer,
++            parent: ViewGroup,
++            islandBounds: Rect,
++        ): Boolean {
++            val reach = Rect(islandBounds)
++            if (!reach.isEmpty) reach.inset(-margin, 0)
+             val loc = IntArray(2)
+-            clearStartSide(islandBounds, loc)
+-            var anyOverlap = false
+-
+-            for (child in candidates(icons, parent)) {
+-                // Gone views take no room; a view hidden here keeps its size.
+-                if (child.width == 0 || child.visibility == View.GONE) continue
+-                if (child.visibility == View.INVISIBLE && child !in hidden) continue
+-                child.getLocationInWindow(loc)
+-                childRect.set(loc[0], loc[1], loc[0] + child.width, loc[1] + child.height)
+-                val overlaps = !islandBounds.isEmpty && Rect.intersects(childRect, islandBounds)
+-                if (overlaps) {
+-                    if (child.visibility == View.VISIBLE) {
+-                        child.visibility = View.INVISIBLE
+-                        hidden += child
++            val covered =
++                candidates(icons, parent)
++                    .filter { child ->
++                        if (child.width == 0 || child.visibility != View.VISIBLE) {
++                            return@filter false
++                        }
++                        child.getLocationInWindow(loc)
++                        reach.intersects(
++                            loc[0],
++                            loc[1],
++                            loc[0] + child.width,
++                            loc[1] + child.height,
++                        )
+                     }
+-                    anyOverlap = true
+-                } else if (hidden.remove(child)) {
+-                    child.visibility = View.VISIBLE
+-                }
+-            }
++                    .toSet()
++            covered.forEach { fader.setShown(it, false) }
++            fader.showAllBut(covered)
++            return covered.isNotEmpty()
++        }
++
++        private fun apply(icons: StatusIconContainer, parent: ViewGroup, islandBounds: Rect) {
++            if (!enabled) return
++            clearStartSide(islandBounds, IntArray(2))
++            val anyOverlap = coverIcons(icons, parent, islandBounds)
+ 
+             // Added as a sibling of StatusIconContainer, not a child of it -- StatusIconContainer
+             // expects its children to be status-icon views and can crash if a plain View is added.
+@@ -375,8 +397,8 @@ constructor(
+ 
+         fun reset() {
+             startSide?.let { if (startSidePadding >= 0) setStartSideEnd(it, startSidePadding) }
+-            hidden.forEach { if (it.visibility == View.INVISIBLE) it.visibility = View.VISIBLE }
+-            hidden.clear()
++            pendingLayout?.let { statusIcons?.removeCallbacks(it) }
++            fader.showAllBut(emptySet())
+             dot?.visibility = View.GONE
+             dot?.translationX = 0f
+         }
+@@ -385,6 +407,12 @@ constructor(
+     private companion object {
+         const val ISLAND_BOUNDS_SETTING = "penguin_island_bounds"
+ 
++        /** Room kept free between the island and the icons beside it. */
++        const val ICON_MARGIN_DP = 4
++
++        /** The island stands still once its bounds have not moved for this long. */
++        const val SETTLE_MILLIS = 60L
++
+         val boundsHandler = Handler(Looper.getMainLooper())
+         var publishedBounds: String? = null
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/CallIslandCard.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/CallIslandCard.kt
+index 81c95f1702b95f54f926d8bcade9972f0ac05e8a..fd2dea498fc981b03a394d5c8cd4247bb4cd3e12 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/CallIslandCard.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/CallIslandCard.kt
+@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import com.android.systemui.common.ui.compose.Icon as StatusBarIcon
++import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
+ import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.POPUP_COLOR_MODE_DEFAULT
+ import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.POPUP_COLOR_MODE_SOLID_BLACK
+ import com.android.systemui.statusbar.quickactions.popups.ui.model.CallPopupModel
+@@ -131,25 +132,38 @@ fun CallIslandCard(
+                     )
+                 }
+                 if (call.incoming) {
+-                    call.onDecline?.let {
+-                        RingingCallButton(
+-                            Icons.Filled.CallEnd,
+-                            stringResource(PenguinR.string.dynamic_island_call_decline),
+-                            CallEndRed,
+-                            48.dp,
+-                            it,
+-                            ringing = Ringing.Decline,
+-                        )
++                    // Chosen in the settings of the phone app, whose call screen has the same order.
++                    val answerFirst by rememberIslandInt(DynamicIslandFeatureSettings.CALL_ANSWER_FIRST, 1)
++                    val answer: @Composable () -> Unit = {
++                        call.onAnswer?.let {
++                            RingingCallButton(
++                                Icons.Filled.Call,
++                                stringResource(PenguinR.string.dynamic_island_call_answer),
++                                CallAnswerGreen,
++                                48.dp,
++                                it,
++                                ringing = Ringing.Answer,
++                            )
++                        }
+                     }
+-                    call.onAnswer?.let {
+-                        RingingCallButton(
+-                            Icons.Filled.Call,
+-                            stringResource(PenguinR.string.dynamic_island_call_answer),
+-                            CallAnswerGreen,
+-                            48.dp,
+-                            it,
+-                            ringing = Ringing.Answer,
+-                        )
++                    val decline: @Composable () -> Unit = {
++                        call.onDecline?.let {
++                            RingingCallButton(
++                                Icons.Filled.CallEnd,
++                                stringResource(PenguinR.string.dynamic_island_call_decline),
++                                CallEndRed,
++                                48.dp,
++                                it,
++                                ringing = Ringing.Decline,
++                            )
++                        }
++                    }
++                    if (answerFirst != 0) {
++                        answer()
++                        decline()
++                    } else {
++                        decline()
++                        answer()
+                     }
+                 } else {
+                     val moreLabel = stringResource(PenguinR.string.dynamic_island_call_more)
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/CosIsland.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/CosIsland.kt
+index 9eadb986f64328f45fea13118edec472e803613e..7f6989a37d6e74aba4f1047cbb1dda67ec2a310b 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/CosIsland.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/CosIsland.kt
+@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import kotlin.math.roundToInt
+ import kotlinx.coroutines.coroutineScope
+-import kotlinx.coroutines.delay
+ import kotlinx.coroutines.flow.collectLatest
+ import kotlinx.coroutines.flow.first
+ import kotlinx.coroutines.launch
+@@ -59,8 +58,7 @@ internal object CosIsland {
+     val MinHeight = 30.dp
+     val MaxWidth = 202.dp
+     val MinWidth = 100.dp
+-    val Padding = 4.dp
+-    val IconSize = 20.dp
++    private val IconSize = 20.dp
+     val TextSize = 12.sp
+     val TextColor = Color(0xE6FFFFFF)
+ 
+@@ -88,6 +86,13 @@ internal object CosIsland {
+     fun height(hole: Dp, tall: Boolean = false): Dp =
+         maxOf(MinHeight, hole + 4.dp, iosHeight ?: 0.dp) + if (tall) CallExtraHeight else 0.dp
+ 
++    /** Icons grow with a taller island, so they keep their share of it. */
++    fun iconSize(hole: Dp): Dp = maxOf(IconSize, height(hole) * 0.6f)
++
++    /** As much room beside an icon as above it, so its corners follow the capsule's round end. */
++    fun iconPadding(hole: Dp, tall: Boolean = false): Dp =
++        (height(hole, tall) - iconSize(hole)) / 2
++
+     /** iPhone: a 37.33pt island on a 393pt wide screen, so it keeps that share of the width. */
+     fun iosHeightFor(smallestWidth: Dp, statusBarHeight: Dp): Dp =
+         (smallestWidth * (37.33f / 393f))
+@@ -118,9 +123,11 @@ internal fun CosIslandShell(
+     tall: Boolean = false,
+     /**
+      * Fluid motion: the card grows out of this capsule and shrinks back into it, so the capsule
+-     * steps aside at once instead of folding into the camera, and comes back at full size.
++     * is dropped while the card covers it instead of folding into the camera.
+      */
+-    morph: Boolean = false,
++    covered: Boolean = false,
++    /** The shape the card lands on, which is the capsule's own from when the card opened. */
++    landingSize: Size? = null,
+     content: @Composable () -> Unit,
+ ) {
+     val density = LocalDensity.current
+@@ -153,7 +160,8 @@ internal fun CosIslandShell(
+     val currentKey by rememberUpdatedState(key)
+     val currentVisible by rememberUpdatedState(visible)
+     val currentOnGone by rememberUpdatedState(onGone)
+-    val currentMorph by rememberUpdatedState(morph)
++    val currentCovered by rememberUpdatedState(covered)
++    val currentLandingSize by rememberUpdatedState(landingSize)
+     var handedToCard by remember { mutableStateOf(false) }
+ 
+     suspend fun nextNatural(): IntSize {
+@@ -187,9 +195,8 @@ internal fun CosIslandShell(
+         scale.snapTo(0f)
+     }
+ 
+-    // The card covers the capsule as it opens; drop it once the card is drawn over it.
++    // The card is drawn over the capsule by now, so this is never seen.
+     suspend fun handToCard() {
+-        delay(MorphHandOverMillis)
+         width.snapTo(0f)
+         height.snapTo(0f)
+         alpha.snapTo(0f)
+@@ -197,17 +204,15 @@ internal fun CosIslandShell(
+         handedToCard = true
+     }
+ 
+-    // The card shrinks back into the capsule's shape and the capsule takes over at full size. It
+-    // lands still moving inwards, so it squeezes a little and springs back, and its content
+-    // sharpens in a beat later, like the iPhone.
++    // The card has shrunk to the capsule's shape and still covers it. The capsule takes over at the
++    // card's size, moving inwards as the card was, so it squeezes a little and springs back while
++    // its content sharpens.
+     suspend fun takeFromCard() = coroutineScope {
+-        // The card is still shrinking over the capsule; land when it gets here.
+-        delay(MorphTakeOverMillis)
+-        handedToCard = false
+         val target = nextNatural().width.toFloat()
+-        width.snapTo(target)
+-        height.snapTo(heightPx)
++        width.snapTo(currentLandingSize?.width ?: target)
++        height.snapTo(currentLandingSize?.height ?: heightPx)
+         scale.snapTo(1f)
++        handedToCard = false
+         launch {
+             width.animateTo(
+                 target,
+@@ -222,11 +227,7 @@ internal fun CosIslandShell(
+                 initialVelocity = -heightPx * IslandMotion.MorphLandingSqueeze,
+             )
+         }
+-        launch {
+-            delay(MorphContentDelayMillis.toLong())
+-            alpha.animateTo(1f, IslandMotion.ContentFade)
+-        }
+-        delay(MorphContentDelayMillis.toLong())
++        launch { alpha.animateTo(1f, IslandMotion.ContentFade) }
+         blur.animateTo(0f, IslandMotion.ContentFade)
+     }
+ 
+@@ -247,19 +248,26 @@ internal fun CosIslandShell(
+     }
+ 
+     LaunchedEffect(Unit) {
+-        snapshotFlow { currentVisible to currentKey }
+-            .collectLatest { (shown, newKey) ->
++        snapshotFlow { Triple(currentVisible, currentCovered, currentKey) }
++            .collectLatest { (shown, underCard, newKey) ->
+                 busy = true
+                 when {
+                     !shown -> {
+-                        if (currentMorph && alpha.value > 0.5f) handToCard() else disappear()
++                        if (!handedToCard) disappear()
+                         currentOnGone()
+                     }
++                    underCard -> {
++                        shownKey = newKey
++                        handToCard()
++                    }
++                    handedToCard -> {
++                        shownKey = newKey
++                        takeFromCard()
++                    }
+                     newKey != shownKey && alpha.value > 0.5f -> switchTo(newKey)
+                     else -> {
+                         shownKey = newKey
+-                        if (handedToCard && currentMorph) takeFromCard()
+-                        else if (alpha.value < 1f || width.value < 1f) appear()
++                        if (alpha.value < 1f || width.value < 1f) appear()
+                     }
+                 }
+                 busy = false
+@@ -276,7 +284,7 @@ internal fun CosIslandShell(
+     LaunchedEffect(Unit) {
+         snapshotFlow { natural.width to busy }
+             .collectLatest { (w, isBusy) ->
+-                if (!isBusy && w > 0 && currentVisible) {
++                if (!isBusy && w > 0 && currentVisible && !handedToCard) {
+                     width.animateTo(w.toFloat(), IslandMotion.Resize)
+                 }
+             }
+@@ -348,7 +356,3 @@ internal fun CosIslandShell(
+         }
+     }
+ }
+-
+-private const val MorphHandOverMillis = 60L
+-private const val MorphContentDelayMillis = 40
+-private const val MorphTakeOverMillis = FluidCardCloseMillis - 180L
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/CosIslandMedia.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/CosIslandMedia.kt
+index be88cf1f49c06c530cea379a8946a87ee5041c50..73cd266f008c2760645314076e1bc6f9c84fae4d 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/CosIslandMedia.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/CosIslandMedia.kt
+@@ -6,6 +6,10 @@
+ package com.android.systemui.statusbar.quickactions.popups.ui.compose
+ 
+ import android.graphics.drawable.Drawable
++import kotlin.math.roundToInt
++import androidx.compose.ui.platform.LocalDensity
++import android.graphics.drawable.BitmapDrawable
++import android.graphics.Bitmap
+ import androidx.compose.animation.animateColorAsState
+ import androidx.compose.animation.core.Animatable
+ import androidx.compose.animation.core.spring
+@@ -34,6 +38,7 @@ import androidx.compose.ui.layout.ContentScale
+ import androidx.compose.ui.unit.Dp
+ import androidx.core.graphics.drawable.toBitmap
+ import androidx.palette.graphics.Palette
++import kotlinx.coroutines.delay
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.withContext
+ import kotlin.math.abs
+@@ -54,7 +59,8 @@ internal fun Modifier.cosAlbumShake(track: Any?): Modifier {
+ 
+ @Composable
+ internal fun CosCapsuleArtwork(artwork: Drawable, track: Any?, size: Dp) {
+-    val bitmap = remember(artwork) { artwork.toBitmap(96, 96).asImageBitmap() }
++    val sizePx = with(LocalDensity.current) { size.roundToPx() }
++    val bitmap = remember(artwork, sizePx) { artwork.toSharpBitmap(sizePx).asImageBitmap() }
+     Image(
+         bitmap = bitmap,
+         contentDescription = null,
+@@ -63,6 +69,16 @@ internal fun CosCapsuleArtwork(artwork: Drawable, track: Any?, size: Dp) {
+     )
+ }
+ 
++/** The artwork in its own proportions, small enough to draw at [sizePx] without jagged edges. */
++private fun Drawable.toSharpBitmap(sizePx: Int): Bitmap {
++    (this as? BitmapDrawable)?.setMipMap(true)
++    val shortSide = minOf(intrinsicWidth, intrinsicHeight)
++    val scale = if (shortSide > 0) sizePx * 2f / shortSide else 0f
++    val width = if (scale > 0f) (intrinsicWidth * scale).roundToInt() else sizePx * 2
++    val height = if (scale > 0f) (intrinsicHeight * scale).roundToInt() else sizePx * 2
++    return toBitmap(width, height).apply { setHasMipMap(true) }
++}
++
+ @Composable
+ internal fun rememberCosArtTint(artwork: Drawable?): Color {
+     var tint by remember { mutableStateOf(Color.Transparent) }
+@@ -145,6 +161,8 @@ internal fun rememberVoicePrintTint(artwork: Drawable?): Pair<Color, Color> {
+     return start to end
+ }
+ 
++private const val BARS_FRAME_GAP_MILLIS = 20L
++
+ @Composable
+ internal fun CosVoicePrint(
+     playing: Boolean,
+@@ -160,6 +178,9 @@ internal fun CosVoicePrint(
+         val bias = floatArrayOf(2.2f, 1.2f, 0.7f, 0.7f, 1.2f, 2.2f)
+         var previousFrame = withFrameNanos { it }
+         while (true) {
++            // The bars play for hours. At every frame they would keep redrawing the status bar and
++            // hold up the shade while it is pulled down.
++            delay(BARS_FRAME_GAP_MILLIS)
+             val frame = withFrameNanos { it }
+             val elapsed = ((frame - previousFrame) / 1_000_000_000f).coerceIn(0f, 0.05f)
+             previousFrame = frame
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandCardPile.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandCardPile.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..7ff56315e3c791861d19d20cf06603527e86e365
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandCardPile.kt
+@@ -0,0 +1,546 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.statusbar.quickactions.popups.ui.compose
++
++import android.view.HapticFeedbackConstants
++import androidx.compose.animation.core.Animatable
++import androidx.compose.animation.core.spring
++import androidx.compose.foundation.background
++import androidx.compose.foundation.gestures.Orientation
++import androidx.compose.foundation.gestures.detectTapGestures
++import androidx.compose.foundation.gestures.draggable
++import androidx.compose.foundation.gestures.rememberDraggableState
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.defaultMinSize
++import androidx.compose.foundation.layout.heightIn
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.foundation.verticalScroll
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.Stable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.key
++import androidx.compose.runtime.mutableFloatStateOf
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateListOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.rememberUpdatedState
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.geometry.CornerRadius
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.RoundRect
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.graphics.PathOperation
++import androidx.compose.ui.graphics.TransformOrigin
++import androidx.compose.ui.graphics.drawscope.DrawScope
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
++import androidx.compose.ui.input.nestedscroll.NestedScrollSource
++import androidx.compose.ui.input.nestedscroll.nestedScroll
++import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.layout.Layout
++import androidx.compose.ui.layout.onSizeChanged
++import androidx.compose.ui.platform.LocalConfiguration
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.platform.LocalView
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.semantics.CustomAccessibilityAction
++import androidx.compose.ui.semantics.Role
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.customActions
++import androidx.compose.ui.semantics.isTraversalGroup
++import androidx.compose.ui.semantics.onClick
++import androidx.compose.ui.semantics.role
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.unit.Constraints
++import androidx.compose.ui.unit.Velocity
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.max
++import androidx.compose.ui.unit.min
++import androidx.compose.ui.util.lerp
++import com.android.systemui.res.R
++import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
++import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.POPUP_COLOR_MODE_SOLID_BLACK
++import com.android.systemui.statusbar.quickactions.popups.ui.model.PopupChipId
++import com.android.systemui.statusbar.quickactions.popups.ui.model.PopupChipModel
++import com.android.systemui.statusbar.quickactions.popups.ui.model.PopupContentModel
++import kotlin.math.abs
++import kotlin.math.roundToInt
++import kotlin.math.sign
++import kotlinx.coroutines.coroutineScope
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.launch
++
++/** Everything live that has a card: calls first, then the most recent. */
++internal fun islandCardPile(chips: List<PopupChipModel.Shown>): List<PopupChipModel.Shown> =
++    chips
++        .filter { it.popupContent != PopupContentModel.None }
++        .sortedWith(
++            compareByDescending<PopupChipModel.Shown> { it.isCallChip() }
++                .thenByDescending { it.arrival }
++        )
++
++/** How far a card has been swiped sideways. */
++@Stable
++internal class IslandSwipeState {
++    val offset = Animatable(0f)
++    var width by mutableIntStateOf(0)
++
++    val fraction: Float
++        get() = if (width == 0) 0f else (abs(offset.value) / width).coerceIn(0f, 1f)
++}
++
++/**
++ * A card that a sideways swipe takes away, unless it is a call. Buttons and seek bars inside it see
++ * the drag first and keep it.
++ */
++@Composable
++internal fun IslandSwipeCard(
++    chip: PopupChipModel.Shown,
++    swipeable: Boolean,
++    onSwiped: () -> Unit,
++    modifier: Modifier = Modifier,
++    state: IslandSwipeState = remember { IslandSwipeState() },
++    actions: List<CustomAccessibilityAction> = emptyList(),
++    content: @Composable () -> Unit,
++) {
++    val enabled = swipeable && !chip.isCallChip()
++    val haptic = rememberIslandHaptic()
++    val scope = rememberCoroutineScope()
++    val flingPx = with(LocalDensity.current) { SwipeFlingVelocity.toPx() }
++    val currentOnSwiped by rememberUpdatedState(onSwiped)
++    val dismissLabel = stringResource(R.string.dynamic_island_card_dismiss)
++
++    suspend fun swipeAway(direction: Float, velocity: Float) {
++        haptic()
++        state.offset.animateTo(direction * state.width, SwipeAwaySpring, velocity)
++        currentOnSwiped()
++    }
++
++    val parentGlassAlpha = LocalIslandGlassAlpha.current
++    Box(
++        modifier =
++            modifier
++                .onSizeChanged { state.width = it.width }
++                .draggable(
++                    state =
++                        rememberDraggableState { delta ->
++                            scope.launch { state.offset.snapTo(state.offset.value + delta) }
++                        },
++                    orientation = Orientation.Horizontal,
++                    enabled = enabled,
++                    onDragStopped = { velocity ->
++                        val direction = sign(state.offset.value)
++                        val along = velocity * direction
++                        if (along > flingPx || (state.fraction > SwipeAwayFraction && along >= 0f)) {
++                            swipeAway(direction, velocity)
++                        } else {
++                            state.offset.animateTo(0f, IslandMotion.Switch, velocity)
++                        }
++                    },
++                )
++                .graphicsLayer {
++                    translationX = state.offset.value
++                    alpha = 1f - state.fraction
++                }
++                .semantics {
++                    isTraversalGroup = true
++                    chip.contentDescription?.let { contentDescription = it }
++                    customActions =
++                        if (enabled) {
++                            actions +
++                                CustomAccessibilityAction(dismissLabel) {
++                                    scope.launch { swipeAway(1f, 0f) }
++                                    true
++                                }
++                        } else actions
++                },
++        propagateMinConstraints = true,
++    ) {
++        CompositionLocalProvider(
++            LocalIslandGlassAlpha provides { parentGlassAlpha() * (1f - state.fraction) },
++            content = content,
++        )
++    }
++}
++
++@Stable
++private class PileSlot(var chip: PopupChipModel.Shown, entering: Boolean) {
++    /** 0 = takes no room, 1 = in place. */
++    val presence = Animatable(if (entering) 0f else 1f)
++    val swipe = IslandSwipeState()
++    var alpha by mutableFloatStateOf(0f)
++}
++
++/**
++ * The live cards as a pile: the first in full, the edges of the next ones under it. A tap or a pull
++ * down spreads the pile into a list; a push up at the list's end or the button below it folds it
++ * again. Without [foldable] the cards are always spread.
++ */
++@Composable
++internal fun IslandCardPile(
++    chips: List<PopupChipModel.Shown>,
++    isVisible: Boolean,
++    foldable: Boolean,
++    swipeable: Boolean,
++    onTopCardHeight: (Float) -> Unit,
++    /** The card was swiped away; the second one is the card that takes its place, if any. */
++    onSwiped: (PopupChipModel.Shown, PopupChipModel.Shown?) -> Unit,
++) {
++    val config = LocalConfiguration.current
++    val pileWidth = min(config.screenWidthDp.dp - StackSideMargin * 2, StackMaxWidth)
++    val maxHeight = max(config.screenHeightDp.dp - StackVerticalClearance, StackMinHeight)
++
++    val liveIds = chips.map { it.chipId }
++    val slots = remember { HashMap<PopupChipId, PileSlot>() }
++    val firstPass = slots.isEmpty()
++    chips.forEach { chip ->
++        slots.getOrPut(chip.chipId) { PileSlot(chip, entering = !firstPass) }.chip = chip
++    }
++    // Cards that just ended keep their place until they are gone.
++    val rendered = remember { mutableStateListOf<PopupChipId>().apply { addAll(liveIds) } }
++    LaunchedEffect(liveIds) {
++        val merged = liveIds.toMutableList()
++        rendered.forEachIndexed { index, id ->
++            if (id !in merged && id in slots) merged.add(index.coerceAtMost(merged.size), id)
++        }
++        if (merged != rendered.toList()) {
++            rendered.clear()
++            rendered.addAll(merged)
++        }
++    }
++    val currentChips by rememberUpdatedState(chips)
++
++    val scroll = rememberScrollState()
++    val spread = remember { Animatable(0f) }
++    // The edges slide out from under the first card once it is open, and back before it closes.
++    val edges = remember { Animatable(0f) }
++    var isSpread by remember { mutableStateOf(!foldable) }
++    // The window takes its full size once and gives it back once, not on every frame between.
++    var hasSpreadHeight by remember { mutableStateOf(!foldable) }
++    LaunchedEffect(isVisible, isSpread) {
++        // The first card comes out of the island alone; the others follow once it has its shape.
++        if (isVisible && edges.value == 0f) delay(OthersDelayMs)
++        coroutineScope {
++            launch {
++                if (isVisible) edges.animateTo(1f, IslandMotion.Expand)
++                else edges.animateTo(0f, IslandMotion.Collapse)
++            }
++            if (isVisible && isSpread) {
++                hasSpreadHeight = true
++                spread.animateTo(1f, IslandMotion.Expand)
++            } else {
++                launch { scroll.animateScrollTo(0, IslandMotion.Collapse) }
++                spread.animateTo(0f, IslandMotion.Collapse)
++                if (isVisible) hasSpreadHeight = false
++            }
++        }
++    }
++
++    val haptic = rememberIslandHaptic()
++    val canFold = foldable && chips.size > 1
++    val setSpread by
++        rememberUpdatedState { open: Boolean ->
++            if (canFold && open != isSpread) {
++                isSpread = open
++                haptic()
++                // Someone is using it now, so it no longer closes by itself.
++                currentChips.firstOrNull { it.isPopupShown && it.autoShown }?.showPopup?.invoke()
++            }
++        }
++    val foldDistancePx = with(LocalDensity.current) { FoldDragDistance.toPx() }
++    val foldByDrag =
++        remember(foldDistancePx) {
++            FoldByDrag(foldDistancePx, isSpread = { isSpread }) { setSpread(it) }
++        }
++
++    val foldLabel = stringResource(R.string.dynamic_island_cards_fold)
++    val spreadLabel = stringResource(R.string.dynamic_island_cards_spread)
++    val foldActions =
++        if (canFold) {
++            listOf(
++                CustomAccessibilityAction(if (isSpread) foldLabel else spreadLabel) {
++                    setSpread(!isSpread)
++                    true
++                }
++            )
++        } else emptyList()
++
++    val dark = islandGlassCards() || rememberPopupColorMode() == POPUP_COLOR_MODE_SOLID_BLACK
++    val edgeColor =
++        if (dark) DarkEdge else MaterialTheme.colorScheme.surfaceContainerHighest
++    val farEdgeColor = if (dark) DarkFarEdge else MaterialTheme.colorScheme.surfaceContainer
++    val foldTextColor = if (dark) Color.White else MaterialTheme.colorScheme.onSurface
++
++    var frontHeight by remember { mutableFloatStateOf(0f) }
++    var cardCount by remember { mutableFloatStateOf(0f) }
++    val drawEdges = remember { PileEdges() }
++    val order = rendered.mapNotNull { id -> slots[id]?.let { id to it } }
++
++    Box(
++        Modifier.width(pileWidth)
++            .heightIn(max = maxHeight)
++            .then(if (islandGlassCards()) Modifier else Modifier.fadeScrolledEdge(scroll))
++            .nestedScroll(foldByDrag)
++            .verticalScroll(scroll)
++    ) {
++        Layout(
++            modifier =
++                Modifier.pointerInput(Unit) {
++                        detectTapGestures(onTap = { if (!isSpread) setSpread(true) })
++                    }
++                    .drawBehind {
++                        if (!foldable) return@drawBehind
++                        val shown =
++                            edges.value * (1f - spread.value * EdgeFadeSpeed).coerceIn(0f, 1f)
++                        with(drawEdges) {
++                            draw(frontHeight, cardCount - 1f, shown, edgeColor, farEdgeColor)
++                        }
++                    },
++            content = {
++                order.forEachIndexed { index, (id, slot) ->
++                    key(id) {
++                        val present = id in liveIds
++                        LaunchedEffect(present) {
++                            if (present) {
++                                slot.swipe.offset.snapTo(0f)
++                                slot.presence.animateTo(1f, IslandMotion.Expand)
++                            } else {
++                                slot.presence.animateTo(0f, IslandMotion.Collapse)
++                                rendered.remove(id)
++                                slots.remove(id)
++                            }
++                        }
++                        val parentGlassAlpha = LocalIslandGlassAlpha.current
++                        CompositionLocalProvider(
++                            LocalIslandGlassAlpha provides { parentGlassAlpha() * slot.alpha }
++                        ) {
++                            IslandSwipeCard(
++                                chip = slot.chip,
++                                swipeable = swipeable && present,
++                                onSwiped = {
++                                    onSwiped(
++                                        slot.chip,
++                                        currentChips.firstOrNull { it.chipId != id },
++                                    )
++                                },
++                                state = slot.swipe,
++                                actions = if (isSpread || index == 0) foldActions else emptyList(),
++                            ) {
++                                IslandPopupContent(slot.chip, fillWidth = true)
++                            }
++                        }
++                    }
++                }
++                if (canFold) {
++                    Box(
++                        Modifier.semantics(mergeDescendants = true) {
++                                role = Role.Button
++                                onClick {
++                                    setSpread(false)
++                                    true
++                                }
++                            }
++                            .pressScale(pressedScale = 0.95f) { setSpread(false) }
++                            .defaultMinSize(minHeight = FoldButtonHeight)
++                            .background(edgeColor, CircleShape)
++                            .padding(horizontal = 24.dp, vertical = 8.dp),
++                        contentAlignment = Alignment.Center,
++                    ) {
++                        Text(
++                            foldLabel,
++                            style = MaterialTheme.typography.labelLarge,
++                            color = foldTextColor,
++                        )
++                    }
++                }
++            },
++        ) { measurables, constraints ->
++            val width = constraints.maxWidth
++            val gap = StackGap.roundToPx()
++            val peek = EdgePeek.toPx()
++            // Bounded, so a card's own scrolling content works and the folded pile always fits.
++            val cardConstraints =
++                Constraints(
++                    minWidth = width,
++                    maxWidth = width,
++                    maxHeight = (maxHeight - FoldedRoom).roundToPx().coerceAtLeast(0),
++                )
++            val cards = measurables.take(order.size).map { it.measure(cardConstraints) }
++            val button = measurables.getOrNull(order.size)?.measure(Constraints(maxWidth = width))
++
++            var foldedHeight = 0
++            for ((index, card) in cards.withIndex()) {
++                val slot = order[index].second
++                if (slot.presence.value <= 0f) continue
++                foldedHeight = maxOf(foldedHeight, card.height)
++                if (slot.presence.value >= 1f && slot.swipe.fraction == 0f) break
++            }
++            if (cards.size > 1) foldedHeight += FoldedRoom.roundToPx()
++            val spreadHeight =
++                cards.indices.sumOf {
++                    if (order[it].second.presence.value > 0f) cards[it].height + gap else 0
++                } + (button?.height ?: 0)
++
++            layout(width, if (hasSpreadHeight) maxOf(foldedHeight, spreadHeight) else foldedHeight) {
++                val open = spread.value.coerceAtLeast(0f)
++                var y = 0f
++                // How many cards lie over this one; one being swiped away already counts for less.
++                var depth = 0f
++                var front = 0f
++                cards.forEachIndexed { index, card ->
++                    val slot = order[index].second
++                    val presence = slot.presence.value.coerceIn(0f, 1f)
++                    val uncovered = (1f - depth).coerceAtLeast(0f)
++                    val alpha = lerp(uncovered, 1f, open.coerceAtMost(1f)) * presence
++                    slot.alpha = alpha
++                    if (alpha > MinShownAlpha) {
++                        val under = depth.coerceAtMost(MaxEdges.toFloat())
++                        val foldedY = if (foldable) peek * under * edges.value else 0f
++                        val scale =
++                            lerp(1f - EdgeInset * 2f * under, 1f, open) *
++                                lerp(EnterScale, 1f, presence)
++                        card.placeWithLayer(
++                            x = 0,
++                            y = lerp(foldedY, y, open).roundToInt(),
++                            zIndex = -index.toFloat(),
++                        ) {
++                            this.alpha = alpha
++                            scaleX = scale
++                            scaleY = scale
++                            transformOrigin = TransformOrigin(0.5f, 0f)
++                        }
++                    }
++                    val weight = presence * (1f - slot.swipe.fraction)
++                    front += card.height * weight * uncovered
++                    y += (card.height + gap) * presence
++                    depth += weight
++                }
++                frontHeight = front
++                cardCount = depth
++                onTopCardHeight(front)
++                if (button != null && open > 0.5f) {
++                    button.placeWithLayer((width - button.width) / 2, y.roundToInt()) {
++                        alpha = (open * 2f - 1f).coerceIn(0f, 1f)
++                    }
++                }
++            }
++        }
++    }
++}
++
++/** Spreads the pile on a pull down, folds it when a push up at the end of the list is let go. */
++private class FoldByDrag(
++    private val distancePx: Float,
++    private val isSpread: () -> Boolean,
++    private val setSpread: (Boolean) -> Unit,
++) : NestedScrollConnection {
++    private var pulled = 0f
++    private var scrolled = false
++
++    override fun onPostScroll(
++        consumed: Offset,
++        available: Offset,
++        source: NestedScrollSource,
++    ): Offset {
++        if (source == NestedScrollSource.UserInput) {
++            if (consumed.y != 0f) scrolled = true
++            pulled += available.y
++            if (!scrolled && !isSpread() && pulled > distancePx) {
++                setSpread(true)
++                pulled = 0f
++            }
++        }
++        return Offset.Zero
++    }
++
++    override suspend fun onPreFling(available: Velocity): Velocity {
++        val fold = !scrolled && isSpread() && pulled < -distancePx
++        pulled = 0f
++        scrolled = false
++        if (!fold) return Velocity.Zero
++        setSpread(false)
++        return available
++    }
++}
++
++/** The bottom edges of the cards under the first one, cut out around it so glass stays clear. */
++private class PileEdges {
++    private val card = Path()
++    private val edge = Path()
++
++    fun DrawScope.draw(
++        frontHeight: Float,
++        cardsUnder: Float,
++        shown: Float,
++        color: Color,
++        farColor: Color,
++    ) {
++        if (shown <= 0f || cardsUnder <= 0f || frontHeight <= 0f) return
++        val corner = EdgeCorner.toPx()
++        // Each step cuts out the card above it, starting with the first card itself.
++        card.rewind()
++        card.addRoundRect(RoundRect(0f, 0f, size.width, frontHeight, CornerRadius(corner)))
++        for (step in 1..MaxEdges) {
++            val out = (cardsUnder - (step - 1)).coerceIn(0f, 1f) * shown
++            if (out <= 0f) return
++            val inset = size.width * EdgeInset * step
++            val bottom = frontHeight + EdgePeek.toPx() * (step - 1 + out)
++            edge.rewind()
++            edge.addRoundRect(
++                RoundRect(
++                    inset,
++                    (bottom - corner * 2f).coerceAtLeast(0f),
++                    size.width - inset,
++                    bottom,
++                    CornerRadius(corner),
++                )
++            )
++            edge.op(edge, card, PathOperation.Difference)
++            drawPath(edge, if (step == 1) color else farColor, alpha = out.coerceIn(0f, 1f))
++            card.op(card, edge, PathOperation.Union)
++        }
++    }
++}
++
++/** The island's own tick, behind its haptics switch. */
++@Composable
++private fun rememberIslandHaptic(): () -> Unit {
++    val view = LocalView.current
++    val enabled by rememberIslandInt(DynamicIslandFeatureSettings.HAPTICS, 1)
++    return { if (enabled == 1) view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK) }
++}
++
++private const val MaxEdges = 2
++private const val OthersDelayMs = 120L
++private const val MinShownAlpha = 0.01f
++private const val EnterScale = 0.92f
++private const val EdgeInset = 0.035f
++private const val EdgeFadeSpeed = 2.5f
++private const val SwipeAwayFraction = 0.3f
++private val EdgePeek = 8.dp
++private val EdgeCorner = 32.dp
++/** Under the first card: both edges and some more to tap. */
++private val FoldedRoom = 28.dp
++private val FoldButtonHeight = 48.dp
++private val FoldDragDistance = 24.dp
++private val SwipeFlingVelocity = 800.dp
++private val DarkEdge = Color(0xFF3A3A3C)
++private val DarkFarEdge = Color(0xFF2C2C2E)
++private val SwipeAwaySpring =
++    spring(dampingRatio = 1f, stiffness = 400f, visibilityThreshold = 1f)
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandCardStack.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandCardStack.kt
+index 7fd3f9400db676b24070397655446d002e0679a9..9347702bc1b6930c07783ba07a4fc204c406e333 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandCardStack.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandCardStack.kt
+@@ -85,6 +85,8 @@ internal fun IslandCardStack(
+     chips: List<PopupChipModel.Shown>,
+     isVisible: Boolean,
+     onTopCardHeight: (Float) -> Unit,
++    /** The swiped card was the only one left. */
++    onLastDismissed: () -> Unit,
+ ) {
+     val config = LocalConfiguration.current
+     val cardWidth = min(config.screenWidthDp.dp - StackSideMargin * 2, StackMaxWidth)
+@@ -134,9 +136,9 @@ internal fun IslandCardStack(
+                         onDismiss = {
+                             // Hiding the chip that holds the popup open would close the stack, so
+                             // hand the popup to a card that stays first.
+-                            if (chip.isPopupShown) {
+-                                currentChips.firstOrNull { it.chipId != id }?.showPopup?.invoke()
+-                            }
++                            val next = currentChips.firstOrNull { it.chipId != id }
++                            if (next == null) onLastDismissed()
++                            else if (chip.isPopupShown) next.showPopup()
+                             chip.hide()
+                         },
+                     )
+@@ -227,7 +229,10 @@ private fun StackedCard(
+                                 val width = size.width.toFloat()
+                                 val offset = swipe.value
+                                 scope.launch {
+-                                    if (abs(offset) > width * StackDismissFraction) {
++                                    if (
++                                        abs(offset) > width * StackDismissFraction &&
++                                            !chip.isCallChip()
++                                    ) {
+                                         swipe.animateTo(
+                                             sign(offset) * width,
+                                             IslandMotion.Collapse,
+@@ -269,7 +274,7 @@ private fun StackedCard(
+ }
+ 
+ /** Fades the bottom edge out while more cards are below it, except for glass cards. */
+-private fun Modifier.fadeScrolledEdge(scroll: ScrollState): Modifier =
++internal fun Modifier.fadeScrolledEdge(scroll: ScrollState): Modifier =
+     graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+         .drawWithContent {
+             drawContent()
+@@ -289,11 +294,11 @@ private fun Modifier.fadeScrolledEdge(scroll: ScrollState): Modifier =
+         }
+ 
+ private val StackFadeEdge = 48.dp
+-private val StackSideMargin = 16.dp
+-private val StackMaxWidth = 420.dp
+-private val StackGap = 8.dp
+-private val StackVerticalClearance = 96.dp
+-private val StackMinHeight = 160.dp
++internal val StackSideMargin = 16.dp
++internal val StackMaxWidth = 420.dp
++internal val StackGap = 8.dp
++internal val StackVerticalClearance = 96.dp
++internal val StackMinHeight = 160.dp
+ private const val StackTuckedScale = 0.9f
+ private const val StackDismissFraction = 0.3f
+ private const val StackStaggerBaseMs = 90L
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandDroplet.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandDroplet.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..01a91e5a72a1e2b931444a675c119673298fa09d
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandDroplet.kt
+@@ -0,0 +1,53 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.statusbar.quickactions.popups.ui.compose
++
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.graphics.drawscope.DrawScope
++
++/**
++ * The bubble as a drop of the capsule. It starts inside the capsule's end and moves out to its own
++ * place; on the way a neck joins the two, thins, and lets go. [out] is 0 inside the capsule and 1 in
++ * place, and everything here follows it, so an interrupted drop simply turns around.
++ */
++internal object IslandDroplet {
++    /** Share of the final gap at which the neck lets go. */
++    private const val RELEASE = 0.55f
++
++    /** Half the neck's height where it leaves each circle, as a share of the radius. */
++    private const val ROOT = 0.8f
++
++    /** How far the bubble still has to travel, along the direction it leaves the capsule in. */
++    fun travelLeft(out: Float, diameter: Float, gap: Float): Float =
++        (1f - out) * (diameter + gap)
++
++    /**
++     * Draws the neck in the bubble's own box, whose size is the bubble's diameter. The capsule ends
++     * [gap] away from the box and its end has the same radius. [direction] is 1 when the bubble sits
++     * right of the capsule and -1 when it sits left of it.
++     */
++    fun DrawScope.drawNeck(out: Float, gap: Float, direction: Int, path: Path) {
++        val radius = size.height / 2f
++        val apart = (out * (2f * radius + gap) - 2f * radius) / (gap * RELEASE)
++        if (out <= 0f || apart >= 1f) return
++        val thinning = ((apart + 1f) / 2f).coerceIn(0f, 1f)
++        val root = radius * ROOT
++        // At -root the two curves meet in the middle, which is where a drop breaks.
++        val waist = root * (1f - 2f * thinning)
++        val bubble = Offset(center.x - direction * travelLeft(out, size.height, gap), center.y)
++        val capsule = center.x - direction * (2f * radius + gap)
++        val middle = (bubble.x + capsule) / 2f
++        path.rewind()
++        path.moveTo(capsule, center.y - root)
++        path.quadraticTo(middle, center.y - waist, bubble.x, center.y - root)
++        path.lineTo(bubble.x, center.y + root)
++        path.quadraticTo(middle, center.y + waist, capsule, center.y + root)
++        path.close()
++        drawPath(path, Color.Black)
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandHandOver.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandHandOver.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..1a1f766e9436a59e6b7b54c2a5cb331548f21a66
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandHandOver.kt
+@@ -0,0 +1,41 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.statusbar.quickactions.popups.ui.compose
++
++import androidx.compose.runtime.Stable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++
++/**
++ * Who draws the island while a card opens or closes.
++ *
++ * The capsule and the card live in different windows, so neither can know when the other reaches
++ * the screen. The card reports here what it really covers, and the capsule and the bubble leave and
++ * return on that alone. A slow first frame then only delays the hand-over, and never leaves the
++ * camera bare.
++ */
++@Stable
++class IslandHandOver {
++    /** The card is on screen over the shape it grew out of: the capsule, or the bubble. */
++    var coversOrigin by mutableStateOf(false)
++
++    /** The card is on screen over the capsule. The same as [coversOrigin] unless it left a bubble. */
++    var coversCapsule by mutableStateOf(false)
++
++    fun reset() {
++        coversOrigin = false
++        coversCapsule = false
++    }
++
++    companion object {
++        /** Below this much of the morph the card is the shape it lands on, give or take a pixel. */
++        const val LANDED = 0.06f
++
++        /** From here a card out of the bubble hides the capsule beside it. */
++        const val OVER_CAPSULE = 0.6f
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/MusicBackdrop.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/MusicBackdrop.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b15ff2a243899fa0c7fd11dfae80c3e3cd23dc9
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/MusicBackdrop.kt
+@@ -0,0 +1,267 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.statusbar.quickactions.popups.ui.compose
++
++import android.animation.ValueAnimator
++import android.graphics.Bitmap
++import android.graphics.Color as AndroidColor
++import android.graphics.drawable.Drawable
++import androidx.compose.animation.animateColorAsState
++import androidx.compose.animation.core.Animatable
++import androidx.compose.animation.core.animateFloatAsState
++import androidx.compose.animation.core.tween
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.FloatState
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableFloatStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.runtime.withFrameNanos
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.ImageBitmap
++import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.graphics.drawscope.DrawScope
++import androidx.compose.ui.graphics.luminance
++import androidx.compose.ui.unit.IntOffset
++import androidx.compose.ui.unit.IntSize
++import androidx.core.graphics.drawable.toBitmap
++import androidx.palette.graphics.Palette
++import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings as Settings
++import kotlin.math.PI
++import kotlin.math.cos
++import kotlin.math.max
++import kotlin.math.roundToInt
++import kotlin.math.sin
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.withContext
++
++/** The chosen look behind the player: one of [Settings]' MUSIC_COLORS values, off by default. */
++@Composable
++internal fun rememberMusicColors(): Int {
++    val style by rememberIslandInt(Settings.MUSIC_COLORS, Settings.MUSIC_COLORS_OFF)
++    return style
++}
++
++/**
++ * Paints the song's artwork colors behind the player card. The top stays black, where the card
++ * leaves the island and covers the camera, and all of it is dark enough for white text.
++ */
++@Composable
++internal fun Modifier.musicBackdrop(style: Int, artwork: Drawable?, playing: Boolean): Modifier {
++    if (style == Settings.MUSIC_COLORS_OFF || artwork == null) return this
++    val strength by
++        animateFloatAsState(if (playing) 1f else PAUSED_STRENGTH, tween(600), label = "music_colors")
++    if (style == Settings.MUSIC_COLORS_COVER) {
++        val covers = rememberBlurredCovers(artwork)
++        return drawBehind {
++            drawRect(Color.Black)
++            covers.previous?.let { drawCover(it, COVER_ALPHA * strength) }
++            covers.current?.let { drawCover(it, COVER_ALPHA * strength * covers.fade.value) }
++            drawTopBlack()
++        }
++    }
++    val colors = rememberMusicPalette(artwork)
++    val blobs = style == Settings.MUSIC_COLORS_BLOBS || style == Settings.MUSIC_COLORS_BLOBS_BLUE
++    val drift =
++        rememberDrift(
++            running = playing && (blobs || style == Settings.MUSIC_COLORS_FLOW),
++            loopSeconds = if (blobs) BLOBS_LOOP_SECONDS else LOOP_SECONDS,
++        )
++    if (blobs) {
++        val painter = remember { MusicBlobs() }
++        val shown = if (style == Settings.MUSIC_COLORS_BLOBS) colors else MusicBlobs.Blue
++        return drawBehind { with(painter) { draw(shown, drift.floatValue, strength) } }
++    }
++    return drawBehind {
++        drawRect(Color.Black)
++        drawGlow(colors, drift.floatValue, strength)
++        drawTopBlack()
++    }
++}
++
++/** Three wide lights, each on a slow loop of its own around the lower part of the card. */
++private fun DrawScope.drawGlow(colors: List<Color>, drift: Float, strength: Float) {
++    val radius = max(size.width * 0.62f, size.height * 0.75f)
++    colors.forEachIndexed { index, color ->
++        // Whole turns per loop, so the start and the end of the loop meet.
++        val angle = 2f * PI.toFloat() * (drift * (index + 1) + index / 3f)
++        val center =
++            Offset(
++                size.width * (0.12f + 0.38f * index + 0.14f * sin(angle)),
++                size.height * (0.88f + 0.16f * cos(angle)),
++            )
++        drawRect(
++            Brush.radialGradient(
++                0f to color.copy(alpha = strength),
++                0.5f to color.copy(alpha = strength * 0.45f),
++                1f to color.copy(alpha = 0f),
++                center = center,
++                radius = radius,
++            )
++        )
++    }
++}
++
++private fun DrawScope.drawCover(cover: ImageBitmap, alpha: Float) {
++    val scale = max(size.width / cover.width, size.height / cover.height)
++    val width = (cover.width * scale).roundToInt()
++    val height = (cover.height * scale).roundToInt()
++    drawImage(
++        cover,
++        dstOffset =
++            IntOffset(
++                ((size.width - width) / 2f).roundToInt(),
++                ((size.height - height) / 2f).roundToInt(),
++            ),
++        dstSize = IntSize(width, height),
++        alpha = alpha,
++    )
++}
++
++private fun DrawScope.drawTopBlack() {
++    drawRect(Brush.verticalGradient(0f to Color.Black, 0.12f to Color.Black, 0.7f to Color.Transparent))
++}
++
++/** Runs from 0 to 1 and over again while [running], and holds its place in between. */
++@Composable
++private fun rememberDrift(running: Boolean, loopSeconds: Float): FloatState {
++    val drift = remember { mutableFloatStateOf(0f) }
++    LaunchedEffect(running, loopSeconds) {
++        if (!running || !ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
++        var last = withFrameNanos { it }
++        while (true) {
++            // Movement this slow looks the same at a quarter of the panel's rate.
++            delay(FRAME_GAP_MILLIS)
++            val now = withFrameNanos { it }
++            val step = ((now - last) / 1_000_000_000f).coerceAtMost(0.1f) / loopSeconds
++            drift.floatValue = (drift.floatValue + step) % 1f
++            last = now
++        }
++    }
++    return drift
++}
++
++@Composable
++private fun rememberMusicPalette(artwork: Drawable): List<Color> {
++    var target by remember { mutableStateOf(List(3) { Color.Black }) }
++    LaunchedEffect(artwork) {
++        target =
++            withContext(Dispatchers.Default) {
++                runCatching { musicPalette(artwork.toBitmap(64, 64)) }.getOrNull()
++            } ?: return@LaunchedEffect
++    }
++    return target.mapIndexed { index, color ->
++        animateColorAsState(color, tween(700), label = "music_color_$index").value
++    }
++}
++
++private fun musicPalette(artwork: Bitmap): List<Color> {
++    val palette = Palette.from(artwork).generate()
++    val found =
++        listOfNotNull(
++                palette.vibrantSwatch,
++                palette.dominantSwatch,
++                palette.lightVibrantSwatch,
++                palette.darkVibrantSwatch,
++                palette.mutedSwatch,
++            )
++            .map { it.rgb }
++            .distinct()
++            .take(3)
++    val first = found.firstOrNull() ?: AndroidColor.DKGRAY
++    // A cover of one color gets its neighbors; a grey one stays grey, having no hue to turn.
++    return List(3) { readable(found.getOrElse(it) { _ -> turned(first, 28f * it) }) }
++}
++
++private fun turned(rgb: Int, degrees: Float): Int {
++    val hsv = FloatArray(3)
++    AndroidColor.colorToHSV(rgb, hsv)
++    hsv[0] = (hsv[0] + degrees) % 360f
++    return AndroidColor.HSVToColor(hsv)
++}
++
++/** Darkens a color until white text on it can be read. */
++private fun readable(rgb: Int): Color {
++    val hsv = FloatArray(3)
++    AndroidColor.colorToHSV(rgb, hsv)
++    var color = Color(rgb)
++    while (color.luminance() > MAX_LUMINANCE) {
++        hsv[2] *= 0.92f
++        color = Color(AndroidColor.HSVToColor(hsv))
++    }
++    return color
++}
++
++private class Covers {
++    var previous by mutableStateOf<ImageBitmap?>(null)
++    var current by mutableStateOf<ImageBitmap?>(null)
++    val fade = Animatable(0f)
++}
++
++@Composable
++private fun rememberBlurredCovers(artwork: Drawable): Covers {
++    val covers = remember { Covers() }
++    LaunchedEffect(artwork) {
++        val next =
++            withContext(Dispatchers.Default) {
++                runCatching { blurredCover(artwork).asImageBitmap() }.getOrNull()
++            } ?: return@LaunchedEffect
++        covers.fade.snapTo(0f)
++        covers.previous = covers.current
++        covers.current = next
++        covers.fade.animateTo(1f, tween(700))
++        covers.previous = null
++    }
++    return covers
++}
++
++/** Blurred once at thumbnail size: stretched over the card it is smooth, and costs nothing. */
++private fun blurredCover(artwork: Drawable): Bitmap {
++    val side = COVER_SIDE
++    var from = IntArray(side * side)
++    artwork.toBitmap(side, side, Bitmap.Config.ARGB_8888).getPixels(from, 0, side, 0, 0, side, side)
++    var to = IntArray(side * side)
++    // Three box blurs each way come close to a Gaussian one.
++    repeat(3) {
++        for (step in intArrayOf(1, side)) {
++            val line = if (step == 1) side else 1
++            for (row in 0 until side) for (column in 0 until side) {
++                var red = 0
++                var green = 0
++                var blue = 0
++                for (offset in -COVER_RADIUS..COVER_RADIUS) {
++                    val pixel = from[row * line + (column + offset).coerceIn(0, side - 1) * step]
++                    red += AndroidColor.red(pixel)
++                    green += AndroidColor.green(pixel)
++                    blue += AndroidColor.blue(pixel)
++                }
++                val count = 2 * COVER_RADIUS + 1
++                to[row * line + column * step] =
++                    AndroidColor.rgb(red / count, green / count, blue / count)
++            }
++            from = to.also { to = from }
++        }
++    }
++    return Bitmap.createBitmap(from, side, side, Bitmap.Config.ARGB_8888)
++}
++
++/** White on this is 6:1. */
++private const val MAX_LUMINANCE = 0.125f
++/** Keeps even a white cover dark enough for white text. */
++private const val COVER_ALPHA = 0.42f
++private const val PAUSED_STRENGTH = 0.55f
++private const val LOOP_SECONDS = 36f
++private const val BLOBS_LOOP_SECONDS = 22f
++private const val FRAME_GAP_MILLIS = 24L
++private const val COVER_SIDE = 48
++private const val COVER_RADIUS = 4
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/MusicBlobs.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/MusicBlobs.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..4e8fdd66cfc779008e6cb5300cc305b9e29087d9
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/MusicBlobs.kt
+@@ -0,0 +1,85 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.statusbar.quickactions.popups.ui.compose
++
++import android.graphics.RuntimeShader
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.ShaderBrush
++import androidx.compose.ui.graphics.drawscope.DrawScope
++
++/** Soft blobs that drift, melt into each other and carry a fine grain, on black. */
++internal class MusicBlobs {
++    private val shader = RuntimeShader(SOURCE)
++    private val brush = ShaderBrush(shader)
++
++    /** [loop] goes from 0 to 1 and over again; its ends meet. */
++    fun DrawScope.draw(colors: List<Color>, loop: Float, strength: Float) {
++        shader.setFloatUniform("uSize", size.width, size.height)
++        shader.setFloatUniform("uDensity", density)
++        shader.setFloatUniform("uLoop", loop)
++        shader.setFloatUniform("uStrength", strength)
++        colors.forEachIndexed { index, color ->
++            shader.setFloatUniform("uColor$index", color.red, color.green, color.blue)
++        }
++        drawRect(brush)
++    }
++
++    companion object {
++        /** Dark enough for white text wherever they mix. */
++        val Blue = listOf(Color(0xFF2B62D9), Color(0xFF7A4FC0), Color(0xFFB2465A))
++
++        // The colors are averaged, never added up, so no spot is lighter than the lightest one.
++        private const val SOURCE =
++            """
++uniform float2 uSize;
++uniform float uDensity;
++uniform float uLoop;
++uniform float uStrength;
++uniform float3 uColor0;
++uniform float3 uColor1;
++uniform float3 uColor2;
++
++float hash(float2 p) {
++    float3 q = fract(float3(p.x, p.y, p.x) * 0.1031);
++    q += dot(q, q.yzx + 33.33);
++    return fract((q.x + q.y) * q.z);
++}
++
++float noise(float2 p) {
++    float2 i = floor(p);
++    float2 f = fract(p);
++    float2 u = f * f * (3.0 - 2.0 * f);
++    return mix(mix(hash(i), hash(i + float2(1.0, 0.0)), u.x),
++               mix(hash(i + float2(0.0, 1.0)), hash(i + float2(1.0, 1.0)), u.x), u.y);
++}
++
++float blob(float2 p, float2 center, float radius) {
++    float2 d = (p - center) / radius;
++    return exp(-dot(d, d));
++}
++
++half4 main(float2 position) {
++    float turn = 6.2831853 * uLoop;
++    float aspect = uSize.x / uSize.y;
++    float2 p = float2(position.x / uSize.y, position.y / uSize.y);
++    float2 around = float2(cos(turn), sin(turn));
++    float2 q = p * 1.5;
++    p += 0.42 * (float2(noise(q + around * 1.3), noise(q + 7.7 - around.yx * 1.3)) - 0.5);
++
++    float a = blob(p, float2(aspect * (0.18 + 0.12 * sin(turn)), 0.92 + 0.14 * cos(turn * 2.0)), 0.80);
++    float b = blob(p, float2(aspect * (0.52 + 0.16 * sin(turn * 2.0 + 2.1)), 1.02 + 0.16 * cos(turn + 1.0)), 0.78);
++    float c = blob(p, float2(aspect * (0.84 + 0.11 * cos(turn + 4.2)), 0.86 + 0.15 * sin(turn * 2.0)), 0.74);
++
++    float sum = a + b + c;
++    float3 color = (uColor0 * a + uColor1 * b + uColor2 * c) / max(sum, 0.0001);
++    float light = (1.0 - exp(-1.9 * sum)) * smoothstep(0.10, 0.72, position.y / uSize.y);
++    float grain = hash(floor(position / max(uDensity * 0.6, 1.0)));
++    color *= light * uStrength * (0.86 + 0.14 * grain);
++    return half4(half3(color), 1.0);
++}
++"""
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandChip.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandChip.kt
+index 8922ca749725460afbe4f12540259d3b1585bf1b..0416efc728f212c9abe951c5a74a1dc09d8e3eb3 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandChip.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandChip.kt
+@@ -16,17 +16,14 @@
+ 
+ package com.android.systemui.statusbar.quickactions.popups.ui.compose
+ 
++import android.animation.ValueAnimator
++import android.os.SystemClock
+ import android.view.DisplayCutout
+ import android.view.HapticFeedbackConstants
+ import android.view.View
+ import androidx.compose.animation.core.Animatable
+ import androidx.compose.animation.core.FastOutSlowInEasing
+-import androidx.compose.animation.core.LinearEasing
+-import androidx.compose.animation.core.RepeatMode
+-import androidx.compose.animation.core.animateFloat
+ import androidx.compose.animation.core.animateFloatAsState
+-import androidx.compose.animation.core.infiniteRepeatable
+-import androidx.compose.animation.core.rememberInfiniteTransition
+ import androidx.compose.animation.core.spring
+ import androidx.compose.animation.core.tween
+ import androidx.compose.foundation.background
+@@ -35,6 +32,7 @@ import androidx.compose.foundation.combinedClickable
+ import androidx.compose.foundation.ExperimentalFoundationApi
+ import androidx.compose.foundation.layout.height
+ import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.mutableFloatStateOf
+ import androidx.compose.runtime.mutableIntStateOf
+ import androidx.compose.ui.text.font.FontWeight
+ import com.android.systemui.qs.composefragment.cosStatusGlow
+@@ -56,6 +54,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.FloatState
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+@@ -92,6 +91,7 @@ import androidx.compose.runtime.collectAsState
+ import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
+ import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.observeDynamicIslandScale
+ import kotlin.math.roundToInt
++import kotlinx.coroutines.delay
+ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
+ import com.android.systemui.common.shared.model.Icon as IconModel
+@@ -196,6 +196,8 @@ fun StatusBarDynamicIslandChip(
+             label = "chipPressScale",
+         )
+ 
++    val cosIconSize = CosIsland.iconSize(cutoutSpec.holeSize)
++
+     // COS chips sit centred on the camera; keep their icon and text on either side of it.
+     val cosCameraGap =
+         cutoutSpec.embeddedGapWidth.takeIf {
+@@ -241,7 +243,10 @@ fun StatusBarDynamicIslandChip(
+                 )
+                 .then(
+                     if (cos) {
+-                        Modifier.padding(horizontal = CosIsland.Padding)
++                        Modifier.padding(
++                            horizontal =
++                                CosIsland.iconPadding(cutoutSpec.holeSize, viewModel.isCallChip())
++                        )
+                     } else {
+                         Modifier.padding(
+                                 start = 8.dp,
+@@ -269,7 +274,7 @@ fun StatusBarDynamicIslandChip(
+             val cosArtwork =
+                 (cosMedia?.artworkIcon as? IconModel.Loaded)?.drawable?.takeIf { isArtworkLike }
+             if (cosArtwork != null) {
+-                CosCapsuleArtwork(cosArtwork, cosMedia.artworkIcon, CosIsland.IconSize)
++                CosCapsuleArtwork(cosArtwork, cosMedia.artworkIcon, cosIconSize)
+                 return@forEachIndexed
+             }
+             val media = viewModel.popupContent as? PopupContentModel.Media
+@@ -288,8 +293,8 @@ fun StatusBarDynamicIslandChip(
+                 modifier = Modifier
+                     .size(
+                         when {
+-                            cos && isArtworkLike -> CosIsland.IconSize
+-                            cos -> CosIsland.IconSize * 0.8f
++                            cos && isArtworkLike -> cosIconSize
++                            cos -> cosIconSize * 0.8f
+                             isArtworkLike -> 18.dp
+                             else -> 16.dp
+                         }
+@@ -347,7 +352,7 @@ fun StatusBarDynamicIslandChip(
+                 if (cos) {
+                     CosVoicePrint(
+                         playing = popupContent.model.isPlaying,
+-                        size = CosIsland.IconSize,
++                        size = cosIconSize,
+                         colors = rememberVoicePrintTint(artworkDrawable),
+                     )
+                 } else if (popupContent.model.isPlaying) {
+@@ -594,22 +599,11 @@ private fun PopupChipModel.Shown.statusGlowKey(): Any =
+ 
+ @Composable
+ private fun ChargingChipGlyph(pulse: Boolean, modifier: Modifier = Modifier) {
+-    val alpha = if (pulse) {
+-        val transition = rememberInfiniteTransition(label = "charging_chip")
+-        val animatedAlpha by transition.animateFloat(
+-            initialValue = 0.4f,
+-            targetValue = 1f,
+-            animationSpec = infiniteRepeatable(
+-                tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse,
+-            ),
+-            label = "charging_bolt_alpha",
+-        )
+-        animatedAlpha
+-    } else 1f
++    val alpha = if (pulse) rememberSlowPulse(0.4f, 1f, 800) else null
+     Icon(
+         icon = IconModel.Resource(PenguinR.drawable.dynamic_island_charging, null),
+         tint = IslandAccents.Battery,
+-        modifier = modifier.graphicsLayer { this.alpha = alpha },
++        modifier = modifier.graphicsLayer { this.alpha = alpha?.floatValue ?: 1f },
+     )
+ }
+ 
+@@ -961,60 +955,58 @@ private fun CollapsedGlyphBadge(
+ 
+ @Composable
+ private fun Modifier.recordingPulse(): Modifier {
+-    val transition = rememberInfiniteTransition(label = "collapsed_glyph_rec")
+-    val scale by
+-        transition.animateFloat(
+-            initialValue = 0.9f,
+-            targetValue = 1.12f,
+-            animationSpec =
+-                infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+-            label = "rec_scale",
+-        )
+-    val alpha by
+-        transition.animateFloat(
+-            initialValue = 0.45f,
+-            targetValue = 1f,
+-            animationSpec =
+-                infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+-            label = "rec_alpha",
+-        )
++    val pulse = rememberSlowPulse(0f, 1f, 800)
+     return graphicsLayer {
++        val scale = 0.9f + 0.22f * pulse.floatValue
+         scaleX = scale
+         scaleY = scale
+-        this.alpha = alpha
++        alpha = 0.45f + 0.55f * pulse.floatValue
+     }
+ }
+ 
+ @Composable
+ private fun Modifier.stopwatchSpin(): Modifier {
+-    val transition = rememberInfiniteTransition(label = "collapsed_glyph_spin")
+-    val spin by
+-        transition.animateFloat(
+-            initialValue = 0f,
+-            targetValue = 360f,
+-            animationSpec = infiniteRepeatable(tween(4000, easing = LinearEasing), RepeatMode.Restart),
+-            label = "spin",
+-        )
+-    return graphicsLayer { rotationZ = spin }
++    val spin = rememberSlowLoop { millis -> millis % 4000 / 4000f * 360f }
++    return graphicsLayer { rotationZ = spin.floatValue }
+ }
+ 
+ @Composable
+ private fun Modifier.alarmBreathe(): Modifier {
+-    val transition = rememberInfiniteTransition(label = "collapsed_glyph_breathe")
+-    val breathe by
+-        transition.animateFloat(
+-            initialValue = 0.92f,
+-            targetValue = 1.08f,
+-            animationSpec =
+-                infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+-            label = "breathe",
+-        )
++    val breathe = rememberSlowPulse(0.92f, 1.08f, 1000)
+     return graphicsLayer {
+-        scaleX = breathe
+-        scaleY = breathe
++        scaleX = breathe.floatValue
++        scaleY = breathe.floatValue
+     }
+ }
+ 
++/** Goes from [from] to [to] and back again, taking [halfMillis] each way. */
++@Composable
++private fun rememberSlowPulse(from: Float, to: Float, halfMillis: Int): FloatState =
++    rememberSlowLoop { millis ->
++        val phase = millis % (2 * halfMillis) / halfMillis.toFloat()
++        from + (to - from) * FastOutSlowInEasing.transform(if (phase > 1f) 2f - phase else phase)
++    }
++
++/**
++ * An animation that never ends, for as long as the pill is shown. Following every frame would
++ * redraw the status bar 120 times a second and hold up the shade while it is pulled down.
++ */
++@Composable
++private fun rememberSlowLoop(value: (millis: Long) -> Float): FloatState {
++    val state = remember { mutableFloatStateOf(value(0)) }
++    LaunchedEffect(Unit) {
++        if (!ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
++        val start = SystemClock.uptimeMillis()
++        while (true) {
++            delay(SLOW_LOOP_MILLIS)
++            state.floatValue = value(SystemClock.uptimeMillis() - start)
++        }
++    }
++    return state
++}
++
++private const val SLOW_LOOP_MILLIS = 33L
++
+ /**
+  * Small icon-only "peek" chip shown beside the main island when several tasks are active, ported
+  * from SmartIsland's secondary bubble. It shows album art for media or the feature's accent-tinted
+@@ -1029,6 +1021,8 @@ internal fun CompanionChip(
+     onTap: () -> Unit,
+     modifier: Modifier = Modifier,
+     onBoundsChanged: (Rect) -> Unit = {},
++    /** The caller moves it in and out of the island, so it does not grow or fold by itself. */
++    droplet: Boolean = false,
+ ) {
+     val colors = viewModel.colors
+     val chipContentColor =
+@@ -1042,9 +1036,9 @@ internal fun CompanionChip(
+             animationSpec = IslandMotion.PressUp,
+             label = "companionPressScale",
+         )
+-    val appear = remember { Animatable(0.3f) }
++    val appear = remember { Animatable(if (droplet) 1f else 0.3f) }
+     LaunchedEffect(Unit) { appear.animateTo(1f, IslandMotion.Expand) }
+-    val popupOpen = viewModel.isPopupShown
++    val popupOpen = viewModel.isPopupShown && !droplet
+     val collapse by
+         animateFloatAsState(
+             targetValue = if (popupOpen) 0f else 1f,
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandContainer.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandContainer.kt
+index 4b00a70e688bff2cfda5fece2e38da455212f3d1..e404996f31c4d50b04761fbdfec635f7544056a9 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandContainer.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandContainer.kt
+@@ -19,7 +19,6 @@ package com.android.systemui.statusbar.quickactions.popups.ui.compose
+ import androidx.compose.ui.res.dimensionResource
+ import com.android.systemui.res.R
+ import androidx.compose.animation.AnimatedContent
+-import androidx.compose.animation.AnimatedVisibility
+ import androidx.compose.animation.core.Animatable
+ import androidx.compose.animation.core.FastOutSlowInEasing
+ import androidx.compose.animation.core.Spring
+@@ -28,8 +27,6 @@ import androidx.compose.animation.core.spring
+ import androidx.compose.animation.core.tween
+ import androidx.compose.animation.fadeIn
+ import androidx.compose.animation.fadeOut
+-import androidx.compose.animation.scaleIn
+-import androidx.compose.animation.scaleOut
+ import androidx.compose.animation.slideInHorizontally
+ import androidx.compose.animation.slideOutHorizontally
+ import androidx.compose.animation.togetherWith
+@@ -44,6 +41,13 @@ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.width
+ import androidx.compose.runtime.Composable
++import kotlinx.coroutines.flow.first
++import kotlinx.coroutines.withTimeoutOrNull
++import androidx.compose.ui.zIndex
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.runtime.derivedStateOf
++import androidx.compose.runtime.snapshotFlow
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.SideEffect
+ import androidx.compose.runtime.getValue
+@@ -129,6 +133,7 @@ fun StatusBarDynamicIslandContainer(
+     var selectedChipId by remember { mutableStateOf<PopupChipId?>(null) }
+     var popupAnchorChip by remember { mutableStateOf<PopupChipModel.Shown?>(null) }
+     var popupVisible by remember { mutableStateOf(false) }
++    val handOver = remember { IslandHandOver() }
+     var knownChipIds by remember { mutableStateOf<List<PopupChipId>>(emptyList()) }
+     var mainChipBounds by remember { mutableStateOf<Rect?>(null) }
+     var companionChipBounds by remember { mutableStateOf<Rect?>(null) }
+@@ -165,13 +170,20 @@ fun StatusBarDynamicIslandContainer(
+                 else -> pagedChipIds.firstOrNull()
+             }
+         knownChipIds = currentChipIds
++        // The next island starts from its own place, not from where the last one ended.
++        if (chips.isEmpty()) mainChipBounds = null
+     }
+ 
+     val selectedIndex = pagedChips.indexOfFirst { it.chipId == selectedChipId }.coerceAtLeast(0)
+     val selectedChip = pagedChips.getOrNull(selectedIndex)
+     val shownChip = chips.firstOrNull { it.isPopupShown }
+ 
+-    val stackChips = remember(chips) { islandCardStack(chips) }
++    val stackCards = rememberIslandInt(DynamicIslandFeatureSettings.STACK_CARDS, 0).value == 1
++    val swipeCards = rememberIslandInt(DynamicIslandFeatureSettings.SWIPE_DISMISS, 0).value == 1
++    val stackChips =
++        remember(chips, stackCards) {
++            if (stackCards) islandCardPile(chips) else islandCardStack(chips)
++        }
+     // Chosen when the popup opens and kept until it closes, so dismissing cards never swaps
+     // the stack for the single-card pager while it is open.
+     var stacked by remember { mutableStateOf(false) }
+@@ -179,6 +191,10 @@ fun StatusBarDynamicIslandContainer(
+     LaunchedEffect(shownChip) {
+         if (shownChip != null) {
+             if (popupAnchorChip == null) {
++                // A pop-up can bring its own island along; the card grows out of that one.
++                withTimeoutOrNull(ISLAND_PLACED_TIMEOUT_MS) {
++                    snapshotFlow { mainChipBounds }.first { it != null }
++                }
+                 val fromPeek = shownChip.chipId != selectedChipId
+                 openedFromBubble = fromPeek && companionChipBounds != null
+                 islandBoundsAtOpen = mainChipBounds
+@@ -191,13 +207,9 @@ fun StatusBarDynamicIslandContainer(
+             popupVisible = true
+         } else if (popupAnchorChip != null) {
+             popupVisible = false
+-            delay(
+-                when {
+-                    fluid -> FluidCardCloseMillis + 20L
+-                    cos -> CosCardCloseMillis + 20L
+-                    else -> 220L
+-                }
+-            )
++            // The fluid card says itself when it is back in the island, see onClosed below.
++            if (fluid) return@LaunchedEffect
++            delay(if (cos) CosCardCloseMillis + 20L else 220L)
+             popupAnchorChip = null
+             stacked = false
+         }
+@@ -205,7 +217,8 @@ fun StatusBarDynamicIslandContainer(
+ 
+     // The open card covers the status bar: its icons step out of the way while it shows and come
+     // back as it starts to close.
+-    LaunchedEffect(popupVisible) { onCardShownChanged(popupVisible) }
++    val cardOverIcons = popupVisible && (!fluid || handOver.coversOrigin)
++    LaunchedEffect(cardOverIcons) { onCardShownChanged(cardOverIcons) }
+ 
+     LaunchedEffect(chips) {
+         onMediaControlPopupVisibilityChanged(
+@@ -282,6 +295,8 @@ fun StatusBarDynamicIslandContainer(
+                     }
+                 )
+                 .onGloballyPositioned { coordinates ->
++                    // The capsule is only gone because a card covers it; it still owns its place.
++                    if (handOver.coversCapsule && chips.isNotEmpty()) return@onGloballyPositioned
+                     val b = coordinates.boundsInWindow()
+                     onIslandBoundsChanged(
+                         if (chips.isEmpty()) {
+@@ -312,13 +327,22 @@ fun StatusBarDynamicIslandContainer(
+                 val bubble = companionChip.takeIf { showCompanion }
+                 val bubbleDiameter = CosIsland.height(cutoutSpec.holeSize)
+                 val bubbleSlot = bubbleDiameter + DynamicIslandCompanionGap
+-                val bubbleShown = bubble != null && selectedChip != null && popupAnchorChip == null
++                val bubbleShown =
++                    selectedChip != null &&
++                        (if (fluid) !handOver.coversOrigin else popupAnchorChip == null)
++                val bubbleUnderCard = fluid && openedFromBubble && popupAnchorChip != null
+                 Row(verticalAlignment = Alignment.CenterVertically) {
+                     if (bubble != null) {
+                         if (companionOnRight) {
+                             Spacer(Modifier.width(bubbleSlot))
+                         } else {
+-                            CosIslandBubble(bubble, bubbleShown, bubbleDiameter) {
++                            CosIslandBubble(
++                                bubble,
++                                bubbleShown,
++                                bubbleUnderCard,
++                                bubbleDiameter,
++                                atEnd = false,
++                            ) {
+                                 companionChipBounds = it
+                             }
+                             Spacer(Modifier.width(DynamicIslandCompanionGap))
+@@ -326,16 +350,18 @@ fun StatusBarDynamicIslandContainer(
+                     }
+                     CosIslandShell(
+                         key = chip.chipId,
+-                        visible = selectedChip != null && !popupVisible,
++                        visible = selectedChip != null && (fluid || !popupVisible),
+                         hole = cutoutSpec.holeSize,
+                         tall = chip.isCallChip(),
+-                        morph = fluid,
++                        covered = fluid && handOver.coversCapsule,
++                        landingSize = islandBoundsAtOpen?.size,
+                         onGone = {
+                             present = false
+                             leaving[0] = null
+                         },
+                         modifier =
+-                            Modifier.pointerInput(pagedChips.size, chip.chipId) {
++                            // The bubble leaves from under the capsule, not from over its content.
++                            Modifier.zIndex(1f).pointerInput(pagedChips.size, chip.chipId) {
+                                 detectHorizontalDragGestures(
+                                     onDragStart = { dragged = 0f },
+                                     onDragEnd = {
+@@ -358,7 +384,10 @@ fun StatusBarDynamicIslandContainer(
+                             viewModel = chip,
+                             pageCount = 1,
+                             cutoutSpec = cutoutSpec,
+-                            onChipBoundsChanged = { bounds -> mainChipBounds = bounds },
++                            onChipBoundsChanged = { bounds ->
++                                // Empty while a card stands in for the capsule.
++                                if (!bounds.isEmpty) mainChipBounds = bounds
++                            },
+                             onTap = { if (chip.isPopupShown) chip.hidePopup() else chip.showPopup() },
+                             cos = true,
+                         )
+@@ -366,7 +395,13 @@ fun StatusBarDynamicIslandContainer(
+                     if (bubble != null) {
+                         if (companionOnRight) {
+                             Spacer(Modifier.width(DynamicIslandCompanionGap))
+-                            CosIslandBubble(bubble, bubbleShown, bubbleDiameter) {
++                            CosIslandBubble(
++                                bubble,
++                                bubbleShown,
++                                bubbleUnderCard,
++                                bubbleDiameter,
++                                atEnd = true,
++                            ) {
+                                 companionChipBounds = it
+                             }
+                         } else {
+@@ -530,35 +565,73 @@ fun StatusBarDynamicIslandContainer(
+                 onPage = { direction -> selectRelative(direction) },
+                 cos = cos,
+                 stackedChips = if (stacked) stackChips else null,
++                stackCards = stackCards,
++                swipeCards = swipeCards,
++                nextChip =
++                    if (swipeCards) {
++                        islandCardPile(chips).firstOrNull { it.chipId != shownChip?.chipId }
++                    } else null,
+                 islandCenterX = islandBoundsAtOpen?.center?.x,
++                handOver = handOver,
++                fromBubble = openedFromBubble,
++                onClosed = {
++                    popupAnchorChip = null
++                    stacked = false
++                },
+             )
+         }
+     }
+ }
+ 
+-/** The round bubble beside the COS island: the player artwork or the next task, as on iOS. */
++/** How long a card waits for the island it grows out of to be placed. */
++private const val ISLAND_PLACED_TIMEOUT_MS = 250L
++
++/**
++ * The round bubble beside the COS island: the player artwork or the next task, as on iOS. It drops
++ * out of the capsule and is drawn back into it.
++ */
+ @Composable
+ private fun CosIslandBubble(
+     chip: PopupChipModel.Shown,
+     visible: Boolean,
++    /** A card grew out of the bubble, so it leaves and returns in place, unseen. */
++    underCard: Boolean,
+     diameter: Dp,
++    /** Whether the bubble follows the capsule in the layout direction. */
++    atEnd: Boolean,
+     onBoundsChanged: (Rect) -> Unit,
+ ) {
+-    Box(Modifier.size(diameter), contentAlignment = Alignment.Center) {
+-        AnimatedVisibility(
+-            visible = visible,
+-            enter =
+-                scaleIn(IslandMotion.Expand, initialScale = 0.5f) +
+-                    fadeIn(IslandMotion.ContentFade),
+-            exit =
+-                scaleOut(IslandMotion.Collapse, targetScale = 0.5f) +
+-                    fadeOut(IslandMotion.ContentFade),
+-        ) {
++    val out = remember { Animatable(0f) }
++    val inPlace by rememberUpdatedState(underCard)
++    LaunchedEffect(visible) {
++        val target = if (visible) 1f else 0f
++        if (inPlace) out.snapTo(target)
++        else out.animateTo(target, if (visible) IslandMotion.Expand else IslandMotion.Collapse)
++    }
++    val onScreen by remember { derivedStateOf { out.value > 0f } }
++    val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
++    val direction = if (atEnd == isLtr) 1 else -1
++    val neck = remember { Path() }
++    Box(
++        Modifier.size(diameter).drawBehind {
++            with(IslandDroplet) {
++                drawNeck(out.value, DynamicIslandCompanionGap.toPx(), direction, neck)
++            }
++        }
++    ) {
++        if (onScreen) {
+             CompanionChip(
+                 viewModel = chip,
+                 diameter = diameter,
+                 onTap = { chip.showPopup() },
+                 onBoundsChanged = onBoundsChanged,
++                modifier =
++                    Modifier.graphicsLayer {
++                        val gap = DynamicIslandCompanionGap.toPx()
++                        translationX =
++                            -direction * IslandDroplet.travelLeft(out.value, size.height, gap)
++                    },
++                droplet = true,
+             )
+         }
+     }
+@@ -628,7 +701,7 @@ private val RestoreAreaWidth = 120.dp
+ private val RestoreAreaHeight = 32.dp
+ 
+ /** Hides the island on a swipe up; a pull down is left to the shade. */
+-private fun Modifier.swipeUpToHide(key: Any, slopPx: Float, onHide: () -> Unit): Modifier =
++internal fun Modifier.swipeUpToHide(key: Any, slopPx: Float, onHide: () -> Unit): Modifier =
+     pointerInput(key) {
+         awaitEachGesture {
+             val down = awaitFirstDown(requireUnconsumed = false)
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarPopup.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarPopup.kt
+index d53fb40d0ad99d1470918c64903ccd53dcc76591..a56deb2c2ca8f7488ffde8309e791d57115c3fff 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarPopup.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarPopup.kt
+@@ -41,6 +41,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.wrapContentSize
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.SideEffect
++import kotlinx.coroutines.flow.first
++import androidx.compose.runtime.withFrameNanos
++import androidx.compose.runtime.snapshotFlow
+ import androidx.compose.runtime.CompositionLocalProvider
+ import androidx.compose.runtime.DisposableEffect
+ import androidx.compose.runtime.LaunchedEffect
+@@ -115,8 +119,18 @@ fun StatusBarPopup(
+     onPage: (Int) -> Unit = {},
+     cos: Boolean = false,
+     stackedChips: List<PopupChipModel.Shown>? = null,
++    /** [stackedChips] open as a pile that spreads into a list. */
++    stackCards: Boolean = false,
++    /** A sideways swipe takes the card away; [nextChip] then opens in its place. */
++    swipeCards: Boolean = false,
++    nextChip: PopupChipModel.Shown? = null,
+     /** The island's centre: cards sit under it, even when opened from the round bubble. */
+     islandCenterX: Float? = null,
++    handOver: IslandHandOver,
++    /** The card grew out of the bubble beside the island. */
++    fromBubble: Boolean = false,
++    /** Fluid motion only: the card is back in the island. */
++    onClosed: () -> Unit = {},
+ ) {
+     val stacked = stackedChips != null
+     val density = Density(LocalContext.current)
+@@ -182,13 +196,18 @@ fun StatusBarPopup(
+                     )
+             }
+         }
++    // A card that opened by itself leaves the keyboard and touches to the app underneath. Once the
++    // popup has taken focus it keeps it, whatever it shows next.
++    var focusable by remember { mutableStateOf(!viewModel.autoShown) }
++    if (!viewModel.autoShown) SideEffect { focusable = true }
++    val currentViewModel by rememberUpdatedState(viewModel)
+     Popup(
+         popupPositionProvider = positionProvider,
+         properties =
+             PopupProperties(
+-                focusable = true,
++                focusable = focusable,
+                 dismissOnBackPress = true,
+-                dismissOnClickOutside = true,
++                dismissOnClickOutside = focusable,
+             ),
+         onDismissRequest = { viewModel.hidePopup() },
+     ) {
+@@ -253,15 +272,32 @@ fun StatusBarPopup(
+         val fluidBlurPx = with(density) { FluidBlur.toPx() }
+         val fluidCornerPx = with(density) { FluidCardCorner.toPx() }
+         var stackTopCardHeight by remember { mutableFloatStateOf(0f) }
++        // The last card was swiped away: nothing is left to go back into the island.
++        var swipedAway by remember { mutableStateOf(false) }
+         // The window blur ignores the veil and the layer alpha, so it fades with them. The morph
+         // stays at 1 outside fluid motion.
+         val glassAlpha = remember {
+-            { alpha.value * (1f - veil.value) * fluidContentAlpha(morph.value) }
++            {
++                if (swipedAway) 0f
++                else alpha.value * (1f - veil.value) * fluidContentAlpha(morph.value)
++            }
+         }
+         val fluid = rememberFluidIslandMotion()
+         val colorMode = rememberPopupColorMode()
+         val skipMotionOnDismiss = colorMode == POPUP_COLOR_MODE_BLUR
+ 
++        LaunchedEffect(isVisible) { if (isVisible) swipedAway = false }
++        val onCardSwiped = { card: PopupChipModel.Shown, next: PopupChipModel.Shown? ->
++            if (next == null) swipedAway = true
++            // Dismissing the card that holds the popup open would close it for the others too.
++            else if (card.isPopupShown) next.showPopup()
++            card.dismissCard()
++        }
++
++        val open by rememberUpdatedState(isVisible)
++        val currentOnClosed by rememberUpdatedState(onClosed)
++        DisposableEffect(handOver) { onDispose { handOver.reset() } }
++
+         LaunchedEffect(isVisible, popupBoundsInScreen != null) {
+             if (cos && !fluid) {
+                 val chip = chipBoundsInScreen
+@@ -317,9 +353,32 @@ fun StatusBarPopup(
+                     blur.snapTo(0f)
+                     alpha.snapTo(1f)
+                     if (morph.value >= 1f) morph.snapTo(0f)
++                    launch {
++                        // The island may only go once this window has a frame with the card in it.
++                        withFrameNanos {}
++                        popupView.viewTreeObserver.registerFrameCommitCallback {
++                            if (open) {
++                                handOver.coversOrigin = true
++                                if (!fromBubble) handOver.coversCapsule = true
++                            }
++                        }
++                        if (fromBubble) {
++                            snapshotFlow { morph.value }.first { it >= IslandHandOver.OVER_CAPSULE }
++                            handOver.coversCapsule = true
++                        }
++                    }
+                     morph.animateTo(1f, FluidOpenSpring)
+                 } else if (!isVisible) {
++                    launch {
++                        val clear =
++                            if (fromBubble) IslandHandOver.OVER_CAPSULE else IslandHandOver.LANDED
++                        snapshotFlow { morph.value }.first { it <= clear }
++                        handOver.coversCapsule = false
++                        snapshotFlow { morph.value }.first { it <= IslandHandOver.LANDED }
++                        handOver.coversOrigin = false
++                    }
+                     morph.animateTo(0f, FluidCloseSpring)
++                    currentOnClosed()
+                 }
+                 return@LaunchedEffect
+             }
+@@ -379,7 +438,7 @@ fun StatusBarPopup(
+         DisposableEffect(popupView) {
+             val listener = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+                 if (!hasFocus) {
+-                    viewModel.hidePopup()
++                    currentViewModel.hidePopup()
+                 }
+             }
+             popupView.viewTreeObserver.addOnWindowFocusChangeListener(listener)
+@@ -389,11 +448,11 @@ fun StatusBarPopup(
+         }
+ 
+         AnimatedVisibility(
+-            visible = isVisible,
++            // Under fluid motion the card stays until it is back in the island and removed whole.
++            visible = isVisible || fluid,
+             enter = if (cos || fluid) EnterTransition.None else fadeIn(animationSpec = tween(60)),
+             exit =
+                 if (cos && !fluid) fadeOut(tween(50, delayMillis = CosCardCloseMillis - 50))
+-                else if (fluid) fadeOut(tween(50, delayMillis = FluidCardCloseMillis - 50))
+                 else fadeOut(animationSpec = tween(160)),
+         ) {
+             val pagerScope = rememberCoroutineScope()
+@@ -412,13 +471,20 @@ fun StatusBarPopup(
+                             bottom = PopupEdgePadding,
+                         )
+                         .wrapContentSize()
++                        .then(
++                            if (focusable) Modifier
++                            else
++                                Modifier.swipeUpToHide(Unit, with(density) { 24.dp.toPx() }) {
++                                    currentViewModel.hidePopup()
++                                }
++                        )
+                         .onGloballyPositioned { coordinates ->
+                             popupBoundsInScreen = coordinates.boundsInScreen(popupView)
+                         }
+                         .graphicsLayer {
+                             this.scaleX = scaleX.value
+                             this.scaleY = scaleY.value
+-                            this.alpha = alpha.value
++                            this.alpha = if (swipedAway) 0f else alpha.value
+                             this.translationY = translationY.value
+                             val radius = blur.value
+                             renderEffect =
+@@ -450,6 +516,10 @@ fun StatusBarPopup(
+                                 val swell = 1f + (f - 1f).coerceAtLeast(0f) * 0.6f
+                                 this.scaleX = swell
+                                 this.scaleY = swell
++                                // Landed: the capsule is back underneath and shows through.
++                                if (!isVisible) {
++                                    this.alpha *= (f / IslandHandOver.LANDED).coerceIn(0f, 1f)
++                                }
+                                 this.renderEffect = null
+                                 val chip = chipBoundsInScreen
+                                 val popup = popupBoundsInScreen
+@@ -524,7 +594,8 @@ fun StatusBarPopup(
+                 Box(
+                     modifier =
+                         Modifier.then(
+-                                if (canPage) {
++                                // A swipe on a call still turns to the next card: calls stay.
++                                if (canPage && (!swipeCards || viewModel.isCallChip())) {
+                                     Modifier.pointerInput(canPage) {
+                                         detectHorizontalDragGestures(
+                                             onDragEnd = {
+@@ -606,11 +677,23 @@ fun StatusBarPopup(
+                             LocalIslandGlassAlpha provides glassAlpha,
+                             LocalIslandCardPadding provides cardLayout.padding,
+                         ) {
+-                            IslandCardStack(
+-                                chips = stackedChips,
+-                                isVisible = isVisible,
+-                                onTopCardHeight = { stackTopCardHeight = it },
+-                            )
++                            if (stackCards || swipeCards) {
++                                IslandCardPile(
++                                    chips = stackedChips,
++                                    isVisible = isVisible,
++                                    foldable = stackCards,
++                                    swipeable = swipeCards,
++                                    onTopCardHeight = { stackTopCardHeight = it },
++                                    onSwiped = onCardSwiped,
++                                )
++                            } else {
++                                IslandCardStack(
++                                    chips = stackedChips,
++                                    isVisible = isVisible,
++                                    onTopCardHeight = { stackTopCardHeight = it },
++                                    onLastDismissed = { swipedAway = true },
++                                )
++                            }
+                         }
+                         return@Box
+                     }
+@@ -634,7 +717,17 @@ fun StatusBarPopup(
+                             LocalIslandGlassAlpha provides glassAlpha,
+                             LocalIslandCardPadding provides cardLayout.padding,
+                         ) {
+-                            IslandPopupContent(chip)
++                            if (swipeCards) {
++                                IslandSwipeCard(
++                                    chip = chip,
++                                    swipeable = true,
++                                    onSwiped = { onCardSwiped(chip, nextChip) },
++                                ) {
++                                    IslandPopupContent(chip)
++                                }
++                            } else {
++                                IslandPopupContent(chip)
++                            }
+                         }
+                     }
+                 }
+@@ -704,7 +797,6 @@ internal const val CosCardCloseMillis = 400
+ 
+ private val FluidBlur = 18.dp
+ private val FluidCardCorner = 32.dp
+-internal const val FluidCardCloseMillis = 460
+ 
+ /** Smooth & crisp iOS-like open spring: light soft bounce, calm ~0.48s settle. */
+ private val FluidOpenSpring = IslandMotion.Expand
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/model/PopupChipModel.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/model/PopupChipModel.kt
+index 61c8c20a43ad37fa2b4609f4209250f9814235dd..eb3e45c0a0e93209ea26e097d0be1f36cac7ddaa 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/model/PopupChipModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/model/PopupChipModel.kt
+@@ -166,10 +166,16 @@ sealed class PopupChipModel {
+         /** Determines the colors used for the chip. Defaults to system themed colors. */
+         val colors: ColorsModel = ColorsModel.SystemTheme,
+         val isPopupShown: Boolean = false,
++        /** The card opened by itself, so it must not take the keyboard or the next touch. */
++        val autoShown: Boolean = false,
+         val showPopup: () -> Unit = {},
+         val hidePopup: () -> Unit = {},
+         /** Swipes the chip away until it shows something new. */
+         val hide: () -> Unit = {},
++        /** Takes the card away until a new session starts. Calls stay. */
++        val dismissCard: () -> Unit = {},
++        /** Grows with every chip that shows up, so the most recent one has the highest. */
++        val arrival: Int = 0,
+         val hoverBehavior: HoverBehavior = HoverBehavior.None,
+         val contentDescription: String? = null,
+         val popupContent: PopupContentModel = PopupContentModel.None,
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/viewmodel/AutoPopupQueue.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/viewmodel/AutoPopupQueue.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..beddd764c3f7066e911e919ccdfd4ba58f0d7727
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/viewmodel/AutoPopupQueue.kt
+@@ -0,0 +1,74 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.statusbar.quickactions.popups.ui.viewmodel
++
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++
++/**
++ * The cards the island opens by itself, one at a time. A card that opens while another is up waits
++ * for it, a call goes before everything else, and once the last one is done the island returns to
++ * the card the user had open.
++ */
++internal class AutoPopupQueue<T : Any> {
++    /** The card that opened by itself and is up now. */
++    var current: T? by mutableStateOf(null)
++        private set
++
++    private var currentUrgent = false
++    private var returnTo: T? = null
++    private val urgent = ArrayDeque<T>()
++    private val waiting = ArrayDeque<T>()
++
++    fun add(id: T, isUrgent: Boolean) {
++        remove(id)
++        (if (isUrgent) urgent else waiting).addLast(id)
++    }
++
++    /** Whether the first card waiting may open now, over [current] if there is one. */
++    val isNextDue: Boolean
++        get() =
++            if (current == null) urgent.isNotEmpty() || waiting.isNotEmpty()
++            else urgent.isNotEmpty() && !currentUrgent
++
++    /** Takes the next card. [open] is what the island shows now, to come back to later. */
++    fun next(open: T?): T? {
++        val isUrgent = urgent.isNotEmpty()
++        val id = urgent.removeFirstOrNull() ?: waiting.removeFirstOrNull() ?: return null
++        if (current == null) returnTo = open.takeIf { it != id }
++        current = id
++        currentUrgent = isUrgent
++        return id
++    }
++
++    /** The last card is done; returns the one to go back to. */
++    fun finish(): T? = returnTo.also { clearShown() }
++
++    /** Drops cards whose event is over. */
++    fun retain(ids: Set<T>) {
++        urgent.retainAll(ids)
++        waiting.retainAll(ids)
++    }
++
++    /** The user opened or closed a card, or the island went away: nothing is owed anymore. */
++    fun clear() {
++        clearShown()
++        urgent.clear()
++        waiting.clear()
++    }
++
++    private fun clearShown() {
++        current = null
++        currentUrgent = false
++        returnTo = null
++    }
++
++    private fun remove(id: T) {
++        urgent.remove(id)
++        waiting.remove(id)
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/viewmodel/DynamicIslandChipsViewModel.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/viewmodel/DynamicIslandChipsViewModel.kt
+index 3e332c7ae8df696aa2b18b59e109191104af498b..76ffa2bc4a1537bb47bedd80803548835465ad8c 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/viewmodel/DynamicIslandChipsViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/viewmodel/DynamicIslandChipsViewModel.kt
+@@ -53,6 +53,7 @@ import com.android.systemui.shared.system.TaskStackChangeListener
+ import com.android.systemui.shared.system.TaskStackChangeListeners
+ import dagger.assisted.AssistedFactory
+ import dagger.assisted.AssistedInject
++import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Job
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.awaitCancellation
+@@ -106,7 +107,7 @@ constructor(
+                 isLockscreenEnabled =
+                     context.contentResolver.readDynamicIslandFeatureEnabled(
+                         LOCKSCREEN,
+-                        defaultValue = false,
++                        defaultValue = true,
+                     )
+                 if (!isDynamicIslandEnabled || (isOnLockscreen && !isLockscreenEnabled)) {
+                     showPopup(null)
+@@ -139,6 +140,7 @@ constructor(
+             isDynamicIslandEnabled &&
+                 !isShadeVisible &&
+                 (isReadyForAutoPopup || (isOnLockscreen && isLockscreenEnabled))
++    private val autoPopups = AutoPopupQueue<PopupChipId>()
+     private var autoPopupJob: Job? = null
+ 
+     private var foregroundPackage by mutableStateOf<String?>(null)
+@@ -157,6 +159,7 @@ constructor(
+         }
+     }
+ 
++    /** Opens or closes a card for the user, or closes it because the island can't show it. */
+     private fun showPopup(id: PopupChipId?) {
+         if (
+             id != null &&
+@@ -165,6 +168,37 @@ constructor(
+         ) {
+             return
+         }
++        autoPopups.clear()
++        setShownPopup(id)
++    }
++
++    /** Opens the next card that asked to open by itself, or goes back to the user's card. */
++    private fun CoroutineScope.showNextAutoPopup() {
++        val id = autoPopups.next(open = currentShownPopupChipId)
++        val chip = visiblePopupChips.firstOrNull { it.chipId == id }
++        when {
++            id == null -> {
++                val previous = autoPopups.finish()
++                setShownPopup(previous.takeIf { visiblePopupChips.any { it.chipId == previous } })
++            }
++            chip == null -> showNextAutoPopup()
++            else -> {
++                setShownPopup(id)
++                chip.onAutoPopupShown()
++                val duration =
++                    if (chip.autoPopupRequest == null) CALL_AUTO_EXPAND_MS
++                    else chip.autoPopupDurationMs
++                if (duration > 0L) {
++                    autoPopupJob = launch {
++                        delay(duration)
++                        this@showNextAutoPopup.showNextAutoPopup()
++                    }
++                }
++            }
++        }
++    }
++
++    private fun setShownPopup(id: PopupChipId?) {
+         autoPopupJob?.cancel()
+         autoPopupJob = null
+         if (currentShownPopupChipId != id) {
+@@ -175,15 +209,44 @@ constructor(
+     }
+ 
+     /** Chips swiped away, with what they showed then; they return once that changes. */
+-    private val hiddenChips = mutableStateMapOf<PopupChipId, Any?>()
++    private val hiddenChips = mutableStateMapOf<PopupChipId, HiddenChip>()
++
++    private data class HiddenChip(val untilNewSession: Boolean, val key: Any?)
++
++    private fun PopupChipModel.Shown.hiddenAs(untilNewSession: Boolean) =
++        HiddenChip(untilNewSession, if (untilNewSession) sessionKey() else hideKey())
++
++    /** What a dismissed card has to change to come back. The next song is not a new session. */
++    private fun PopupChipModel.Shown.sessionKey(): Any? =
++        when (val content = popupContent) {
++            is PopupContentModel.Media -> content.model.packageName
++            is PopupContentModel.Alarm -> content.alarmKey()
++            is PopupContentModel.LiveScore -> content.model.key
++            is PopupContentModel.SystemEvent -> autoPopupRequest ?: content.timerOriginalDurationMs
++            else -> hideKey()
++        }
++
++    private data class Arrival(val order: Int, val request: Long?)
+ 
+-    /** What a hidden chip has to change to come back: a new event, or a new song. */
++    /** When each chip showed up, or last asked for attention, in order. */
++    private var arrivals by mutableStateOf(emptyMap<PopupChipId, Arrival>())
++
++    /** What a hidden chip has to change to come back: a new event, a new song, or a ringing alarm. */
+     private fun PopupChipModel.Shown.hideKey(): Any? =
+         autoPopupRequest
+-            ?: (popupContent as? PopupContentModel.Media)?.model?.let {
+-                listOf(it.packageName, it.songName?.toString(), it.artistName?.toString())
++            ?: when (val content = popupContent) {
++                is PopupContentModel.Media ->
++                    content.model.let {
++                        listOf(it.packageName, it.songName?.toString(), it.artistName?.toString())
++                    }
++                is PopupContentModel.Alarm -> content.alarmKey()
++                else -> null
+             }
+ 
++    /** The next alarm shows all day; it returns when it changes or starts to ring. */
++    private fun PopupContentModel.Alarm.alarmKey(): Any =
++        model.triggerTimeMs to model.actions.isNotEmpty()
++
+     private fun presentChips(): List<PopupChipModel.Shown> {
+         val bundle = incomingPopupChipBundle
+         return systemEventChips.chips +
+@@ -236,10 +299,12 @@ constructor(
+         )
+     }
+ 
+-    private fun hideChip(id: PopupChipId) {
++    private fun hideChip(id: PopupChipId, untilNewSession: Boolean = false) {
+         val chip = presentChips().firstOrNull { it.chipId == id } ?: return
++        // The stock call chip stays out of the island's way, so nothing else would show the call.
++        if (chip.isCall()) return
+         if (currentShownPopupChipId == id) showPopup(null)
+-        hiddenChips[id] = chip.hideKey()
++        hiddenChips[id] = chip.hiddenAs(untilNewSession)
+     }
+ 
+     /** The ID of the current chip that is showing its popup, or `null` if no chip is shown. */
+@@ -297,7 +362,7 @@ constructor(
+     }
+ 
+     private fun PopupChipModel.Shown.isHidden(): Boolean =
+-        chipId in hiddenChips && hiddenChips[chipId] == hideKey()
++        hiddenChips[chipId]?.let { it == hiddenAs(it.untilNewSession) } == true
+ 
+     /** Whether a swipe on the empty island spot has anything to bring back. */
+     val hasHiddenChips: Boolean
+@@ -314,11 +379,14 @@ constructor(
+             .map { chip ->
+             chip.copy(
+                 isPopupShown = chip.chipId == currentShownPopupChipId,
++                autoShown = chip.chipId == autoPopups.current,
+                 showPopup = { showPopup(chip.chipId) },
+                 hidePopup = {
+                     if (currentShownPopupChipId == chip.chipId) showPopup(null)
+                 },
+                 hide = { hideChip(chip.chipId) },
++                dismissCard = { hideChip(chip.chipId, untilNewSession = true) },
++                arrival = arrivals[chip.chipId]?.order ?: Int.MAX_VALUE,
+             )
+         }
+     }
+@@ -372,7 +440,6 @@ constructor(
+             }
+             launch {
+                 val consumedRequests = mutableMapOf<PopupChipId, Long>()
+-                var heldPopupId: PopupChipId? = null
+                 // Calls that already opened their card once they showed in the island.
+                 val expandedCalls = mutableSetOf<PopupChipId>()
+                 snapshotFlow {
+@@ -387,64 +454,70 @@ constructor(
+                     val ids = chips.map { it.chipId }.toSet()
+                     consumedRequests.keys.retainAll(ids)
+                     expandedCalls.retainAll(ids)
++                    autoPopups.retain(ids)
+                     if (!enabled || !canAutoPopup) {
+                         showPopup(null)
+                         return@collect
+                     }
+-                    if (currentShownPopupChipId is PopupChipId.SystemEvent &&
+-                        currentShownPopupChipId !in ids) {
+-                        showPopup(null)
+-                    }
+-                    val held = chips.firstOrNull { it.chipId == heldPopupId }
+-                    if (heldPopupId != null && (held == null || held.autoPopupRequest == null)) {
+-                        if (currentShownPopupChipId == heldPopupId) showPopup(null)
+-                        heldPopupId = null
+-                    }
+-                    val requests = chips.filter { chip ->
+-                        chip.autoPopupRequest != null &&
+-                            consumedRequests[chip.chipId] != chip.autoPopupRequest
+-                    }
+-                    requests.forEach { consumedRequests[it.chipId] = it.autoPopupRequest!! }
+-                    val request = requests.firstOrNull()
+-                    request?.let { chip ->
+-                        showPopup(chip.chipId)
+-                        chip.onAutoPopupShown()
+-                        if (chip.isCall() && chip.chipId in visibleIds) expandedCalls += chip.chipId
+-                        if (chip.autoPopupDurationMs == 0L) heldPopupId = chip.chipId
+-                        if (chip.autoPopupDurationMs > 0L) autoPopupJob = launch {
+-                            delay(chip.autoPopupDurationMs)
+-                            if (currentShownPopupChipId == chip.chipId) {
+-                                showPopup(null)
+-                            }
++                    for (chip in chips) {
++                        val request = chip.autoPopupRequest
++                        if (request != null && consumedRequests[chip.chipId] != request) {
++                            consumedRequests[chip.chipId] = request
++                            if (chip.isCall()) expandedCalls += chip.chipId
++                            autoPopups.add(chip.chipId, isUrgent = chip.isCall())
++                        } else if (
++                            // Any other call, such as one placed from the dialer, opens its card for
++                            // a moment the first time it shows in the island.
++                            request == null &&
++                                chip.isCall() &&
++                                chip.chipId in visibleIds &&
++                                expandedCalls.add(chip.chipId)
++                        ) {
++                            autoPopups.add(chip.chipId, isUrgent = false)
+                         }
+                     }
+-                    // Any other call, such as one placed from the dialer, opens its card for a
+-                    // moment the first time it shows in the island, even beside other activities.
+-                    if (request == null && heldPopupId == null) {
+-                        chips.firstOrNull {
+-                            it.isCall() && it.chipId in visibleIds && it.chipId !in expandedCalls
+-                        }?.let { call ->
+-                            expandedCalls += call.chipId
+-                            showPopup(call.chipId)
+-                            autoPopupJob = launch {
+-                                delay(CALL_AUTO_EXPAND_MS)
+-                                if (currentShownPopupChipId == call.chipId) showPopup(null)
++                    val shown = currentShownPopupChipId
++                    val auto = autoPopups.current
++                    val isOver =
++                        if (auto != null) {
++                            // A ringing call holds its card open; answering it ends the request.
++                            chips.firstOrNull { it.chipId == auto }.let {
++                                it == null || (autoPopupJob == null && it.autoPopupRequest == null)
+                             }
++                        } else {
++                            shown is PopupChipId.SystemEvent && shown !in ids
+                         }
+-                    }
++                    if (isOver || autoPopups.isNextDue) this@coroutineScope.showNextAutoPopup()
+                 }
+             }
+             launch {
+                 // A swiped-away chip comes back once it ends or shows something new.
+-                snapshotFlow { presentChips().associate { it.chipId to it.hideKey() } }
++                snapshotFlow {
++                        presentChips().associate {
++                            it.chipId to
++                                listOf(
++                                    it.hiddenAs(untilNewSession = false),
++                                    it.hiddenAs(untilNewSession = true),
++                                )
++                        }
++                    }
+                     .collect { present ->
+-                        hiddenChips.keys.toList().forEach { id ->
+-                            if (id !in present || present[id] != hiddenChips[id]) {
+-                                hiddenChips.remove(id)
+-                            }
++                        hiddenChips.toMap().forEach { (id, hidden) ->
++                            if (present[id]?.contains(hidden) != true) hiddenChips.remove(id)
+                         }
+                     }
+             }
++            launch {
++                snapshotFlow { presentChips().associate { it.chipId to it.autoPopupRequest } }
++                    .collect { present ->
++                        var last = arrivals.values.maxOfOrNull { it.order } ?: 0
++                        arrivals =
++                            present.mapValues { (id, request) ->
++                                arrivals[id]?.takeIf { it.request == request }
++                                    ?: Arrival(++last, request)
++                            }
++                    }
++            }
+             launch { systemEventChips.activate() }
+             launch { mediaControlChip.activate() }
+             launch { screenRecordChip.activate() }

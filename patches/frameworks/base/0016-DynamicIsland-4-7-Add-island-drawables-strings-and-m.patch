@@ -1,0 +1,418 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ghosuto <clash.raja10@gmail.com>
+Date: Sun, 20 Dec 2026 12:47:04 +0000
+Subject: [PATCH 016/140] DynamicIsland [4/7]: Add island drawables, strings,
+ and minimal glass helpers
+
+Port 16 vector drawables and 2 string files from
+Project-PenguinOS/penguin_packages_apps_PenguinSystemUI (celerity). Add minimal
+local LiquidGlassHelpers and no-op glow modifiers to avoid pulling ax_blur and
+the full ColorOS shade module.
+
+Change-Id: Ie8109176bbb4eb437bcf4f3548e4ad60948b31de
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: grepfox <grepfox@tutamail.com>
+Co-authored-by: TwistedVision518 <pranavpraveen0@gmail.com>
+Co-authored-by: Saikiran <bjsaikiran@gmail.com>
+
+Source: https://github.com/Project-PenguinOS/penguin_packages_apps_PenguinSystemUI/tree/celerity
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: grepfox <grepfox@tutamail.com>
+Co-authored-by: TwistedVision518 <pranavpraveen0@gmail.com>
+Co-authored-by: Saikiran <bjsaikiran@gmail.com>
+
+---
+ .../res/drawable/dynamic_island_bluetooth.xml |  6 +++
+ .../res/drawable/dynamic_island_charging.xml  |  3 ++
+ .../res/drawable/dynamic_island_clipboard.xml |  3 ++
+ .../res/drawable/dynamic_island_earbud.xml    | 11 ++++
+ .../drawable/dynamic_island_earbuds_case.xml  | 14 +++++
+ .../drawable/dynamic_island_headphones.xml    |  3 ++
+ .../res/drawable/dynamic_island_hotspot.xml   |  4 ++
+ .../drawable/dynamic_island_notification.xml  |  4 ++
+ .../drawable/dynamic_island_recent_apps.xml   |  4 ++
+ .../res/drawable/dynamic_island_ringer.xml    |  4 ++
+ .../res/drawable/dynamic_island_silent.xml    |  4 ++
+ .../res/drawable/dynamic_island_unlock.xml    |  4 ++
+ .../res/drawable/dynamic_island_vibrate.xml   |  4 ++
+ .../res/drawable/ic_dynamic_island_alarm.xml  | 10 ++++
+ .../drawable/ic_dynamic_island_flashlight.xml | 10 ++++
+ .../drawable/ic_dynamic_island_stopwatch.xml  | 10 ++++
+ .../res/values/island_custom_strings.xml      | 52 +++++++++++++++++++
+ .../SystemUI/res/values/island_strings.xml    | 20 +++++++
+ .../qs/composefragment/IslandGlowStubs.kt     | 24 +++++++++
+ .../qs/shared/style/IslandGlassHelpers.kt     | 34 ++++++++++++
+ 20 files changed, 228 insertions(+)
+ create mode 100644 packages/SystemUI/res/drawable/dynamic_island_bluetooth.xml
+ create mode 100644 packages/SystemUI/res/drawable/dynamic_island_charging.xml
+ create mode 100644 packages/SystemUI/res/drawable/dynamic_island_clipboard.xml
+ create mode 100644 packages/SystemUI/res/drawable/dynamic_island_earbud.xml
+ create mode 100644 packages/SystemUI/res/drawable/dynamic_island_earbuds_case.xml
+ create mode 100644 packages/SystemUI/res/drawable/dynamic_island_headphones.xml
+ create mode 100644 packages/SystemUI/res/drawable/dynamic_island_hotspot.xml
+ create mode 100644 packages/SystemUI/res/drawable/dynamic_island_notification.xml
+ create mode 100644 packages/SystemUI/res/drawable/dynamic_island_recent_apps.xml
+ create mode 100644 packages/SystemUI/res/drawable/dynamic_island_ringer.xml
+ create mode 100644 packages/SystemUI/res/drawable/dynamic_island_silent.xml
+ create mode 100644 packages/SystemUI/res/drawable/dynamic_island_unlock.xml
+ create mode 100644 packages/SystemUI/res/drawable/dynamic_island_vibrate.xml
+ create mode 100644 packages/SystemUI/res/drawable/ic_dynamic_island_alarm.xml
+ create mode 100644 packages/SystemUI/res/drawable/ic_dynamic_island_flashlight.xml
+ create mode 100644 packages/SystemUI/res/drawable/ic_dynamic_island_stopwatch.xml
+ create mode 100644 packages/SystemUI/res/values/island_custom_strings.xml
+ create mode 100644 packages/SystemUI/res/values/island_strings.xml
+ create mode 100644 packages/SystemUI/src/com/android/systemui/qs/composefragment/IslandGlowStubs.kt
+ create mode 100644 packages/SystemUI/src/com/android/systemui/qs/shared/style/IslandGlassHelpers.kt
+
+diff --git a/packages/SystemUI/res/drawable/dynamic_island_bluetooth.xml b/packages/SystemUI/res/drawable/dynamic_island_bluetooth.xml
+new file mode 100644
+index 000000000000..7b38e56ae086
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/dynamic_island_bluetooth.xml
+@@ -0,0 +1,6 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp" android:height="24dp"
++    android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#FFFFFFFF"
++        android:pathData="M17.71,7.71L12,2h-1v7.59L6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 11,14.41V22h1l5.71,-5.71L13.41,12zM13,5.83L14.88,7.71 13,9.59zM14.88,16.29L13,18.17v-3.76z" />
++</vector>
+diff --git a/packages/SystemUI/res/drawable/dynamic_island_charging.xml b/packages/SystemUI/res/drawable/dynamic_island_charging.xml
+new file mode 100644
+index 000000000000..6d655d6e0fbd
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/dynamic_island_charging.xml
+@@ -0,0 +1,3 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#FFFFFFFF" android:pathData="M13,2L4,14h7l-1,8 10,-12h-7z" />
++</vector>
+diff --git a/packages/SystemUI/res/drawable/dynamic_island_clipboard.xml b/packages/SystemUI/res/drawable/dynamic_island_clipboard.xml
+new file mode 100644
+index 000000000000..81255354be91
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/dynamic_island_clipboard.xml
+@@ -0,0 +1,3 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#FFFFFFFF" android:pathData="M19,3h-4.18C14.4,1.84 13.3,1 12,1s-2.4,0.84 -2.82,2H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2z M12,3c0.55,0 1,0.45 1,1s-0.45,1 -1,1 -1,-0.45 -1,-1 0.45,-1 1,-1z M19,19H5V5h2v3h10V5h2z" />
++</vector>
+diff --git a/packages/SystemUI/res/drawable/dynamic_island_earbud.xml b/packages/SystemUI/res/drawable/dynamic_island_earbud.xml
+new file mode 100644
+index 000000000000..5d00ce195a26
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/dynamic_island_earbud.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#FFFFFFFF"
++        android:fillType="evenOdd"
++        android:pathData="M12.5,2C8.9,2 6,4.8 6,8.2C6,11 7.9,13.3 10.5,14L10.5,19.5C10.5,20.9 11.6,22 13,22C14.4,22 15.5,20.9 15.5,19.5L15.5,13C17.3,11.9 18.5,10.1 18.5,8C18.5,4.7 15.8,2 12.5,2ZM9,6.5C8.2,6.5 7.5,7.2 7.5,8.2C7.5,9.2 8.2,9.9 9,9.9C9.8,9.9 10.5,9.2 10.5,8.2C10.5,7.2 9.8,6.5 9,6.5ZM12.25,17.75L13.75,17.75L13.75,20L12.25,20Z" />
++</vector>
+diff --git a/packages/SystemUI/res/drawable/dynamic_island_earbuds_case.xml b/packages/SystemUI/res/drawable/dynamic_island_earbuds_case.xml
+new file mode 100644
+index 000000000000..bf0f785f53b4
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/dynamic_island_earbuds_case.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#FFFFFFFF"
++        android:pathData="M6,5C3.8,5 2,6.8 2,9L2,10L22,10L22,9C22,6.8 20.2,5 18,5Z" />
++    <path
++        android:fillColor="#FFFFFFFF"
++        android:fillType="evenOdd"
++        android:pathData="M2,11.5L2,14C2,16.8 4.2,19 7,19L17,19C19.8,19 22,16.8 22,14L22,11.5ZM11,14C11,13.45 11.45,13 12,13C12.55,13 13,13.45 13,14C13,14.55 12.55,15 12,15C11.45,15 11,14.55 11,14Z" />
++</vector>
+diff --git a/packages/SystemUI/res/drawable/dynamic_island_headphones.xml b/packages/SystemUI/res/drawable/dynamic_island_headphones.xml
+new file mode 100644
+index 000000000000..facfdd38e65f
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/dynamic_island_headphones.xml
+@@ -0,0 +1,3 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#FFFFFFFF" android:pathData="M12,3a9,9 0,0 0,-9,9v7a2,2 0,0 0,2,2h3v-9H5a7,7 0,0 1,14,0h-3v9h3a2,2 0,0 0,2,-2v-7a9,9 0,0 0,-9,-9z" />
++</vector>
+diff --git a/packages/SystemUI/res/drawable/dynamic_island_hotspot.xml b/packages/SystemUI/res/drawable/dynamic_island_hotspot.xml
+new file mode 100644
+index 000000000000..8d866c756d9d
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/dynamic_island_hotspot.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M12,11a2,2 0,1 0,0 4a2,2 0,0 0,0 -4 M12,7a6,6 0,0 0,-4.24 10.24l1.42,-1.42a4,4 0,1 1,5.64 0l1.42,1.42A6,6 0,0 0,12 7 M12,3a10,10 0,0 0,-7.07 17.07l1.42,-1.42a8,8 0,1 1,11.3 0l1.42,1.42A10,10 0,0 0,12 3" />
++</vector>
+diff --git a/packages/SystemUI/res/drawable/dynamic_island_notification.xml b/packages/SystemUI/res/drawable/dynamic_island_notification.xml
+new file mode 100644
+index 000000000000..869b9cce5031
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/dynamic_island_notification.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.9,2 2,2z M18,16v-5c0,-3.1 -1.6,-5.6 -4.5,-6.3V4c0,-0.8 -0.7,-1.5 -1.5,-1.5S10.5,3.2 10.5,4v0.7C7.6,5.4 6,7.9 6,11v5l-2,2v1h16v-1z" />
++</vector>
+diff --git a/packages/SystemUI/res/drawable/dynamic_island_recent_apps.xml b/packages/SystemUI/res/drawable/dynamic_island_recent_apps.xml
+new file mode 100644
+index 000000000000..a694e098f46e
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/dynamic_island_recent_apps.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M3,3h7v7H3z M14,3h7v7h-7z M3,14h7v7H3z M14,14h7v7h-7z" />
++</vector>
+diff --git a/packages/SystemUI/res/drawable/dynamic_island_ringer.xml b/packages/SystemUI/res/drawable/dynamic_island_ringer.xml
+new file mode 100644
+index 000000000000..4ba32cbaf61f
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/dynamic_island_ringer.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M3,9v6h4l5,5V4L7,9z M16,12c0,-1.77 -1.02,-3.29 -2.5,-4.03v8.05C14.98,15.29 16,13.77 16,12z M14,3.23v2.06c2.89,0.86 5,3.54 5,6.71s-2.11,5.85 -5,6.71v2.06c4.01,-0.91 7,-4.49 7,-8.77s-2.99,-7.86 -7,-8.77z" />
++</vector>
+diff --git a/packages/SystemUI/res/drawable/dynamic_island_silent.xml b/packages/SystemUI/res/drawable/dynamic_island_silent.xml
+new file mode 100644
+index 000000000000..d171ac363838
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/dynamic_island_silent.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M3,9v6h4l5,5V4L7,9z M16.4,8l2.6,2.6L21.6,8 23,9.4 20.4,12 23,14.6 21.6,16 19,13.4 16.4,16 15,14.6 17.6,12 15,9.4z" />
++</vector>
+diff --git a/packages/SystemUI/res/drawable/dynamic_island_unlock.xml b/packages/SystemUI/res/drawable/dynamic_island_unlock.xml
+new file mode 100644
+index 000000000000..dc05c1d3a9f6
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/dynamic_island_unlock.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M18,8h-8V6c0,-1.7 1.3,-3 3,-3s3,1.3 3,3h2c0,-2.8 -2.2,-5 -5,-5S8,3.2 8,6v2H6c-1.1,0 -2,0.9 -2,2v10c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2V10c0,-1.1 -0.9,-2 -2,-2z M12,17c-1.1,0 -2,-0.9 -2,-2s0.9,-2 2,-2 2,0.9 2,2 -0.9,2 -2,2z" />
++</vector>
+diff --git a/packages/SystemUI/res/drawable/dynamic_island_vibrate.xml b/packages/SystemUI/res/drawable/dynamic_island_vibrate.xml
+new file mode 100644
+index 000000000000..4a45f82baad1
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/dynamic_island_vibrate.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M7,2h10v20H7z M9,4v16h6V4z M3,6h2v12H3z M0,9h2v6H0z M19,6h2v12h-2z M22,9h2v6h-2z" />
++</vector>
+diff --git a/packages/SystemUI/res/drawable/ic_dynamic_island_alarm.xml b/packages/SystemUI/res/drawable/ic_dynamic_island_alarm.xml
+new file mode 100644
+index 000000000000..89711183180d
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/ic_dynamic_island_alarm.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="@android:color/white"
++        android:pathData="M12,5a7,7 0,1 0,7 7a7.01,7.01 0,0 0,-7 -7zM12,17.5a5.5,5.5 0,1 1,5.5 -5.5A5.51,5.51 0,0 1,12 17.5zM12.75,8.5h-1.5v4.04l3.16,1.9l0.77,-1.27l-2.43,-1.46zM7.15,2.73L8.2,3.78L5.85,6.12L4.8,5.07zM19.2,5.07l-1.05,1.05l-2.35,-2.34l1.05,-1.05z" />
++</vector>
+diff --git a/packages/SystemUI/res/drawable/ic_dynamic_island_flashlight.xml b/packages/SystemUI/res/drawable/ic_dynamic_island_flashlight.xml
+new file mode 100644
+index 000000000000..c237251c7bb7
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/ic_dynamic_island_flashlight.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="@android:color/white"
++        android:pathData="M9,22c-0.55,0 -1,-0.45 -1,-1v-8.5l-1.5,-2.6C6.18,9.35 6,8.71 6,8V5c0,-0.55 0.45,-1 1,-1h10c0.55,0 1,0.45 1,1v3c0,0.71 -0.18,1.35 -0.5,1.9L16,12.5V21c0,0.55 -0.45,1 -1,1H9z M12,15c0.83,0 1.5,-0.67 1.5,-1.5S12.83,12 12,12s-1.5,0.67 -1.5,1.5S11.17,15 12,15z M9,2h6v1.5h-6V2z"/>
++</vector>
+diff --git a/packages/SystemUI/res/drawable/ic_dynamic_island_stopwatch.xml b/packages/SystemUI/res/drawable/ic_dynamic_island_stopwatch.xml
+new file mode 100644
+index 000000000000..392c79e5ad7f
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/ic_dynamic_island_stopwatch.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="@android:color/white"
++        android:pathData="M9,1h6v2h-2v1.09A8.01,8.01 0,1 1,11 4.09V3H9zM12,6a6,6 0,1 0,6 6a6.01,6.01 0,0 0,-6 -6zM12.75,8h-1.5v4.2l3.2,1.92l0.77,-1.28l-2.47,-1.48z" />
++</vector>
+diff --git a/packages/SystemUI/res/values/island_custom_strings.xml b/packages/SystemUI/res/values/island_custom_strings.xml
+new file mode 100644
+index 000000000000..9aa9db225be2
+--- /dev/null
++++ b/packages/SystemUI/res/values/island_custom_strings.xml
+@@ -0,0 +1,52 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The PenguinOS Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
++    <!-- Dynamic island -->
++    <string name="dynamic_island_event_open">Open</string>
++    <string name="dynamic_island_event_charging">Charging</string>
++    <string name="dynamic_island_event_wireless_charging">Wireless charging</string>
++    <string name="dynamic_island_event_battery_saver">Battery saver</string>
++    <string name="dynamic_island_event_unlocked">Unlocked</string>
++    <string name="dynamic_island_event_disconnect">Disconnect</string>
++    <string name="dynamic_island_event_hotspot">Hotspot</string>
++    <string name="dynamic_island_event_connected_devices">Connected devices: %1$d</string>
++    <string name="dynamic_island_event_vpn">VPN</string>
++    <string name="dynamic_island_event_connected">Connected</string>
++    <string name="dynamic_island_event_connecting">Connecting</string>
++    <string name="dynamic_island_event_sound">Sound mode</string>
++    <string name="dynamic_island_event_ring">Ring</string>
++    <string name="dynamic_island_event_vibrate">Vibrate</string>
++    <string name="dynamic_island_event_silent">Silent</string>
++    <string name="dynamic_island_event_clipboard">Clipboard</string>
++    <string name="dynamic_island_event_call">Call</string>
++    <!-- In-call island buttons and status. -->
++    <string name="dynamic_island_call_answer">Answer</string>
++    <string name="dynamic_island_call_decline">Decline</string>
++    <string name="dynamic_island_call_end">End call</string>
++    <string name="dynamic_island_call_speaker">Speaker</string>
++    <string name="dynamic_island_call_mute">Mute</string>
++    <string name="dynamic_island_call_more">Open call</string>
++    <string name="dynamic_island_call_incoming">Incoming call</string>
++    <string name="dynamic_island_call_calling">Calling…</string>
++    <string name="dynamic_island_event_timer">Timer</string>
++    <string name="dynamic_island_event_recording">Audio recording</string>
++    <string name="dynamic_island_event_recent_apps">Recent apps</string>
++    <string name="dynamic_island_event_paused">Paused</string>
++    <string name="dynamic_island_event_saved">Saved</string>
++    <!-- Dynamic island system events -->
++    <string name="ax_dynamic_bar_timer">Timer</string>
++    <string name="ax_dynamic_bar_alarm">Alarm</string>
++    <string name="ax_dynamic_bar_silent">Silent</string>
++    <string name="ax_dynamic_bar_vibrate">Vibrate</string>
++    <string name="ax_dynamic_bar_ring">Ring</string>
++    <string name="dynamic_island_bluetooth_left_earbud">Left earbud</string>
++    <string name="dynamic_island_bluetooth_right_earbud">Right earbud</string>
++    <string name="dynamic_island_bluetooth_case">Case</string>
++    <string name="dynamic_island_charging_current">Current</string>
++    <string name="dynamic_island_charging_power">Power</string>
++    <string name="dynamic_island_charging_voltage">Voltage</string>
++    <string name="dynamic_island_charging_temperature">Temperature</string>
++</resources>
+diff --git a/packages/SystemUI/res/values/island_strings.xml b/packages/SystemUI/res/values/island_strings.xml
+new file mode 100644
+index 000000000000..eb65a2c13b60
+--- /dev/null
++++ b/packages/SystemUI/res/values/island_strings.xml
+@@ -0,0 +1,20 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The PenguinOS Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
++    <string name="dynamic_island_action_lap">Lap</string>
++    <string name="dynamic_island_action_resume">Resume</string>
++    <string name="dynamic_island_action_snooze">Snooze</string>
++    <string name="dynamic_island_action_stop">Stop</string>
++    <string name="dynamic_island_alarm_active_title">Alarm</string>
++    <string name="dynamic_island_alarm_title">Next alarm</string>
++    <string name="dynamic_island_flashlight_enabled">Enabled</string>
++    <string name="dynamic_island_flashlight_short">ON</string>
++    <string name="dynamic_island_open_clock_action">Open clock</string>
++    <string name="dynamic_island_screen_record_active">Recording is active</string>
++    <string name="dynamic_island_screen_record_countdown">Starts in %1$ss</string>
++    <string name="dynamic_island_screen_record_short">REC</string>
++    <string name="dynamic_island_stopwatch_title">Stopwatch</string>
++</resources>
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/IslandGlowStubs.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/IslandGlowStubs.kt
+new file mode 100644
+index 000000000000..72b83de3ded3
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/IslandGlowStubs.kt
+@@ -0,0 +1,24 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.qs.composefragment
++
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.unit.Dp
++
++/** Minimal no-op glow modifiers for Dynamic Island without importing the full COS shade module. */
++fun Modifier.cosSeekGlow(
++    active: Boolean = false,
++    progress: Float = 0f,
++    color: Color = Color.Unspecified,
++    cornerRadius: Dp = Dp.Unspecified,
++): Modifier = this
++
++fun Modifier.cosStatusGlow(
++    key: Any? = null,
++    cornerRadius: Dp = Dp.Unspecified,
++    capsule: Boolean = false,
++): Modifier = this
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/shared/style/IslandGlassHelpers.kt b/packages/SystemUI/src/com/android/systemui/qs/shared/style/IslandGlassHelpers.kt
+new file mode 100644
+index 000000000000..58e130c0a491
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/qs/shared/style/IslandGlassHelpers.kt
+@@ -0,0 +1,34 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.qs.shared.style
++
++import androidx.compose.foundation.border
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.unit.dp
++
++/** Minimal glass styling helpers for Dynamic Island (replaces upstream AxBlur / LiquidGlass). */
++val LiquidGlassBlue = Color(0xFF0A84FF)
++
++object LiquidGlassTune {
++    fun color(key: String, default: Color): Color = default
++
++    fun f(key: String, default: Float): Float = default
++}
++
++@Composable
++fun Modifier.liquidGlassRim(shape: Shape): Modifier =
++    border(
++        width = 0.75.dp,
++        brush =
++            Brush.verticalGradient(
++                listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.08f))
++            ),
++        shape = shape,
++    )

@@ -1,0 +1,389 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <130100626+fuzailmansuri@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 12:55:44 +0000
+Subject: [PATCH 020/140] DynamicIsland: Polish continuous corners, rubber-band
+ drag, and rolling digits
+
+Add IslandShapes (continuous curvature capsule/rounded rect, concentricInnerRadius, Apple-style rubberBand and directional stretch) and RollingNumericText (vertical digit roll with tabular figures and smooth text crossfade). Apply to CosIsland, StatusBarDynamicIslandChip, StatusBarDynamicIslandContainer, and move IslandCardStack off legacy CosCardGrow/CosCardEase tweens onto IslandMotion.
+
+Change-Id: I2c615bd42639c38af04247557124657d29cd2f2b
+
+---
+ .../popups/ui/compose/CosIsland.kt            |   8 +-
+ .../popups/ui/compose/IslandCardStack.kt      |  24 ++--
+ .../popups/ui/compose/IslandShapes.kt         | 108 ++++++++++++++++++
+ .../popups/ui/compose/RollingNumericText.kt   |  97 ++++++++++++++++
+ .../ui/compose/StatusBarDynamicIslandChip.kt  |   8 +-
+ .../StatusBarDynamicIslandContainer.kt        |  12 +-
+ 6 files changed, 238 insertions(+), 19 deletions(-)
+ create mode 100644 packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandShapes.kt
+ create mode 100644 packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/RollingNumericText.kt
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/CosIsland.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/CosIsland.kt
+index ec168717c309..9eadb986f643 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/CosIsland.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/CosIsland.kt
+@@ -59,7 +59,7 @@ internal object CosIsland {
+     val MinHeight = 30.dp
+     val MaxWidth = 202.dp
+     val MinWidth = 100.dp
+-    val Padding = 5.dp
++    val Padding = 4.dp
+     val IconSize = 20.dp
+     val TextSize = 12.sp
+     val TextColor = Color(0xE6FFFFFF)
+@@ -283,12 +283,14 @@ internal fun CosIslandShell(
+     }
+ 
+     val scope = rememberCoroutineScope()
+-    val shape = RoundedCornerShape(50)
++    val shape = ContinuousCapsuleShape
+     Box(
+         modifier =
+             modifier
+                 .graphicsLayer {
+-                    scaleX = press.value
++                    // Subtle rubbery press feel: softens downward and widens slightly on hold.
++                    val pressedDelta = 1f - press.value
++                    scaleX = 1f + pressedDelta * 0.35f
+                     scaleY = press.value
+                 }
+                 .pointerInput(Unit) {
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandCardStack.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandCardStack.kt
+index 925f92b4d256..7fd3f9400db6 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandCardStack.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandCardStack.kt
+@@ -168,9 +168,9 @@ private fun StackedCard(
+     LaunchedEffect(stackVisible) {
+         if (stackVisible) {
+             delay(StackStaggerBaseMs + index * StackStaggerMs)
+-            open.animateTo(1f, tween(StackCardInMs, easing = CosCardGrow))
++            open.animateTo(1f, IslandMotion.Expand)
+         } else if (index > 0) {
+-            open.animateTo(0f, tween(StackCardOutMs, easing = CosCardEase))
++            open.animateTo(0f, IslandMotion.Collapse)
+         }
+     }
+ 
+@@ -192,13 +192,19 @@ private fun StackedCard(
+         modifier =
+             Modifier.zIndex(-index.toFloat()).onPlaced { topInStack = it.positionInParent().y },
+         enter =
+-            expandVertically(spring(dampingRatio = 0.9f, stiffness = 380f), Alignment.Top) +
+-                fadeIn(tween(220, delayMillis = 80)) +
+-                scaleIn(tween(320, easing = CosCardGrow), initialScale = 0.92f),
++            expandVertically(
++                spring(dampingRatio = 0.84f, stiffness = 260f),
++                Alignment.Top,
++            ) +
++                fadeIn(IslandMotion.ContentFade) +
++                scaleIn(IslandMotion.Expand, initialScale = 0.92f),
+         exit =
+-            shrinkVertically(tween(320, easing = CosCardEase), Alignment.Top) +
+-                fadeOut(tween(160)) +
+-                scaleOut(tween(260, easing = CosCardEase), targetScale = 0.92f),
++            shrinkVertically(
++                spring(dampingRatio = 0.94f, stiffness = 260f),
++                Alignment.Top,
++            ) +
++                fadeOut(IslandMotion.ContentFade) +
++                scaleOut(IslandMotion.Collapse, targetScale = 0.92f),
+     ) {
+         Box(
+             modifier =
+@@ -224,7 +230,7 @@ private fun StackedCard(
+                                     if (abs(offset) > width * StackDismissFraction) {
+                                         swipe.animateTo(
+                                             sign(offset) * width,
+-                                            tween(180, easing = CosCardEase),
++                                            IslandMotion.Collapse,
+                                         )
+                                         currentOnDismiss()
+                                     } else {
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandShapes.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandShapes.kt
+new file mode 100644
+index 000000000000..fb680a2070e3
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandShapes.kt
+@@ -0,0 +1,108 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.statusbar.quickactions.popups.ui.compose
++
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Outline
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.unit.Density
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.LayoutDirection
++import androidx.compose.ui.unit.dp
++import kotlin.math.abs
++import kotlin.math.min
++import kotlin.math.sign
++
++/**
++ * Continuous-curvature rounded rectangle (squircle-style corners) matching iOS's
++ * `RoundedRectangle(cornerRadius:, style: .continuous)`.
++ *
++ * Uses extended cubic Bezier shoulders so curvature eases smoothly into straight edges rather than
++ * jumping abruptly like a circular arc.
++ */
++internal class ContinuousRoundedShape(private val radius: Dp) : Shape {
++    override fun createOutline(
++        size: Size,
++        layoutDirection: LayoutDirection,
++        density: Density,
++    ): Outline {
++        val r = with(density) { radius.toPx() }
++        return Outline.Generic(buildContinuousRoundRectPath(size.width, size.height, r))
++    }
++}
++
++/** Continuous-curvature capsule shape whose corner radius tracks half the shorter side. */
++internal object ContinuousCapsuleShape : Shape {
++    override fun createOutline(
++        size: Size,
++        layoutDirection: LayoutDirection,
++        density: Density,
++    ): Outline {
++        val r = min(size.width, size.height) / 2f
++        return Outline.Generic(buildContinuousRoundRectPath(size.width, size.height, r))
++    }
++}
++
++/**
++ * Concentric corner radius helper (equivalent to SwiftUI's `ContainerRelativeShape`):
++ * inner elements subtract their inset padding from the outer radius so edges curve in parallel.
++ */
++internal fun concentricInnerRadius(outerRadius: Dp, padding: Dp): Dp =
++    (outerRadius - padding).coerceAtLeast(0.dp)
++
++/**
++ * Apple-style rubber-band damping for pulling past a boundary.
++ * Approaches [dimension] asymptotically without ever hitting a hard wall.
++ */
++internal fun rubberBand(offset: Float, dimension: Float, resistance: Float = 0.55f): Float {
++    if (dimension <= 0f || offset == 0f) return 0f
++    val x = abs(offset)
++    val damped = (1f - 1f / ((x * resistance / dimension) + 1f)) * dimension
++    return damped * sign(offset)
++}
++
++/**
++ * Subtle directional squash-and-stretch factor while dragging the island horizontally.
++ * Returns `(scaleX, scaleY)` given normalized drag ratio in `[-1f, 1f]`.
++ */
++internal fun rubberBandStretch(dragRatio: Float): Pair<Float, Float> {
++    val t = abs(dragRatio).coerceIn(0f, 1f)
++    return (1f + 0.08f * t) to (1f - 0.04f * t)
++}
++
++private fun buildContinuousRoundRectPath(w: Float, h: Float, requestedRadius: Float): Path {
++    val path = Path()
++    if (w <= 0f || h <= 0f) return path
++
++    val maxR = min(w, h) / 2f
++    val r = requestedRadius.coerceIn(0f, maxR)
++    // Smooth shoulder extension factor (clamped to available straight segment length).
++    val p = min(r * 1.28f, maxR)
++    // Bezier handle length. It puts the middle of each corner where a circular arc of radius r
++    // has it (r * (1 - 1/sqrt 2) from the corner), so a capsule (p == r) is an exact circle and a
++    // continuous corner (p > r) keeps the same visual radius while easing into the edges.
++    val a = (4f * p - 8f * APEX_INSET * r) / 3f
++
++    path.moveTo(p, 0f)
++    path.lineTo(w - p, 0f)
++    // Top-right corner
++    path.cubicTo(w - p + a, 0f, w, p - a, w, p)
++    path.lineTo(w, h - p)
++    // Bottom-right corner
++    path.cubicTo(w, h - p + a, w - p + a, h, w - p, h)
++    path.lineTo(p, h)
++    // Bottom-left corner
++    path.cubicTo(p - a, h, 0f, h - p + a, 0f, h - p)
++    path.lineTo(0f, p)
++    // Top-left corner
++    path.cubicTo(0f, p - a, p - a, 0f, p, 0f)
++    path.close()
++    return path
++}
++
++/** How far the middle of a circular corner sits in from the corner: 1 - 1/sqrt(2). */
++private const val APEX_INSET = 0.29289322f
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/RollingNumericText.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/RollingNumericText.kt
+new file mode 100644
+index 000000000000..1d9ae7f07b6f
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/RollingNumericText.kt
+@@ -0,0 +1,97 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.statusbar.quickactions.popups.ui.compose
++
++import androidx.compose.animation.AnimatedContent
++import androidx.compose.animation.fadeIn
++import androidx.compose.animation.fadeOut
++import androidx.compose.animation.slideInVertically
++import androidx.compose.animation.slideOutVertically
++import androidx.compose.animation.togetherWith
++import androidx.compose.foundation.layout.Row
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.style.TextAlign
++import androidx.compose.ui.text.style.TextOverflow
++
++/**
++ * Displays chip text with iOS-style rolling numeric transitions (`.contentTransition(.numericText())`).
++ *
++ * Strings containing digits animate each changing digit vertically with a soft fade; non-numeric
++ * labels use a smooth crossfade with no per-character layout overhead.
++ */
++@Composable
++internal fun RollingNumericText(
++    text: String,
++    style: TextStyle,
++    color: Color,
++    modifier: Modifier = Modifier,
++    maxLines: Int = 1,
++    softWrap: Boolean = true,
++    overflow: TextOverflow = TextOverflow.Ellipsis,
++    textAlign: TextAlign? = null,
++) {
++    val hasDigits = text.any { it.isDigit() }
++    if (!hasDigits) {
++        AnimatedContent(
++            targetState = text,
++            transitionSpec = {
++                fadeIn(IslandMotion.ContentFade) togetherWith fadeOut(IslandMotion.ContentFade)
++            },
++            modifier = modifier,
++            label = "island_text_fade",
++        ) { value ->
++            Text(
++                text = value,
++                style = style,
++                color = color,
++                maxLines = maxLines,
++                softWrap = softWrap,
++                overflow = overflow,
++                textAlign = textAlign,
++            )
++        }
++        return
++    }
++
++    Row(
++        modifier = modifier,
++        verticalAlignment = Alignment.CenterVertically,
++    ) {
++        text.forEachIndexed { index, ch ->
++            AnimatedContent(
++                targetState = ch,
++                transitionSpec = {
++                    val direction =
++                        if (targetState.isDigit() && initialState.isDigit() && targetState < initialState) {
++                            -1
++                        } else {
++                            1
++                        }
++                    (slideInVertically(IslandMotion.ContentFade) { h -> direction * h / 2 } +
++                        fadeIn(IslandMotion.ContentFade)) togetherWith
++                        (slideOutVertically(IslandMotion.ContentFade) { h -> -direction * h / 2 } +
++                            fadeOut(IslandMotion.ContentFade))
++                },
++                label = "island_digit_$index",
++            ) { c ->
++                Text(
++                    text = c.toString(),
++                    style = style.copy(fontFeatureSettings = "tnum"),
++                    color = color,
++                    maxLines = 1,
++                    softWrap = false,
++                    overflow = TextOverflow.Clip,
++                    textAlign = textAlign,
++                )
++            }
++        }
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandChip.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandChip.kt
+index 243ea08b5701..4d276834c6bc 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandChip.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandChip.kt
+@@ -120,7 +120,7 @@ fun StatusBarDynamicIslandChip(
+     cos: Boolean = false,
+ ) {
+     val isMediaChip = viewModel.popupContent is PopupContentModel.Media
+-    val chipShape = RoundedCornerShape(50)
++    val chipShape = ContinuousCapsuleShape
+     val colors = viewModel.colors
+     val chipContentColor =
+         colors.chipContent(
+@@ -320,7 +320,7 @@ fun StatusBarDynamicIslandChip(
+                     it.isNotBlank()
+             }
+             ?.let { text ->
+-                Text(
++                RollingNumericText(
+                     text = text,
+                     style =
+                         if (cos) {
+@@ -499,7 +499,7 @@ private fun UtilityStatusIslandChip(
+                 .then(if (isSystemEvent) Modifier.semantics {
+                     contentDescription = viewModel.contentDescription.orEmpty()
+                 } else Modifier)
+-                .clip(RoundedCornerShape(50))
++                .clip(ContinuousCapsuleShape)
+                 .background(Color.Black)
+                 .clickable(
+                     interactionSource = interactionSource,
+@@ -561,7 +561,7 @@ private fun UtilityStatusIslandChip(
+                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                 verticalAlignment = Alignment.CenterVertically,
+             ) {
+-                Text(
++                RollingNumericText(
+                     text = utilityText,
+                     style = MaterialTheme.typography.labelLarge,
+                     color = islandChipAccentFor(viewModel.popupContent)
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandContainer.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandContainer.kt
+index d1b2e26e3dfb..8fbdd7f37140 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandContainer.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandContainer.kt
+@@ -436,7 +436,14 @@ fun StatusBarDynamicIslandContainer(
+                     cutoutSpec = cutoutSpec,
+                     onChipBoundsChanged = { bounds -> mainChipBounds = bounds },
+                     modifier =
+-                        Modifier.graphicsLayer { translationX = dragOffset.value }
++                        Modifier.graphicsLayer {
++                                translationX = dragOffset.value
++                                val dragRatio =
++                                    if (maxFollowPx > 0f) dragOffset.value / maxFollowPx else 0f
++                                val (sx, sy) = rubberBandStretch(dragRatio)
++                                scaleX = sx
++                                scaleY = sy
++                            }
+                             .swipeUpToHide(chip.chipId, thresholdPx) { chip.hide() }
+                             .pointerInput(pagedChips.size, chip.chipId) {
+                                 detectHorizontalDragGestures(
+@@ -482,8 +489,7 @@ fun StatusBarDynamicIslandContainer(
+                                     onHorizontalDrag = { change, dragAmount ->
+                                         dragAccumulator += dragAmount
+                                         val target =
+-                                            (dragAccumulator * 0.5f)
+-                                                .coerceIn(-maxFollowPx, maxFollowPx)
++                                            rubberBand(dragAccumulator, maxFollowPx, resistance = 0.55f)
+                                         dragScope.launch { dragOffset.snapTo(target) }
+                                         if (pagedChips.size > 1 && abs(dragAccumulator) > 8f) {
+                                             change.consume()

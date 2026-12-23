@@ -1,0 +1,2205 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ghosuto <clash.raja10@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH 028/140] Add the Dynamic Island
+
+From PenguinOS, moved to QPR2's status bar, with our own motion, continuous corners, companion bubble and haptics.
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: Saikiran <bjsaikiran@gmail.com>
+Co-authored-by: grepfox <grepfox@tutamail.com>
+Co-authored-by: redducc <sushmit718@gmail.com>
+Co-authored-by: TwistedVision518 <pranavpraveen0@gmail.com>
+
+Source: https://github.com/Project-PenguinOS/penguin_packages_apps_PenguinSystemUI/tree/celerity
+
+---
+ .../drawable/AxBlurCustomization.java         | 375 ++++++++++
+ .../graphics/drawable/AxBlurRimPainter.java   | 638 ++++++++++++++++++
+ packages/SystemUI/res/layout/status_bar.xml   |   2 +
+ .../systemui/media/MediaSessionManager.kt     | 186 +++++
+ .../android/systemui/penguin/CompactText.kt   |  16 +
+ .../systemui/penguin/PenguinHooksModule.kt    |  11 +
+ .../statusbar/phone/ScrimController.java      |   5 +
+ .../interactor/MediaControlChipInteractor.kt  |  32 +-
+ .../media/ui/compose/MediaControlPopup.kt     |   4 +-
+ .../viewmodel/FlashlightPopupChipViewModel.kt |   4 -
+ .../LiveActivityPopupChipsViewModel.kt        |   5 +-
+ .../viewmodel/LiveScorePopupChipViewModel.kt  |   5 +-
+ .../shared/DynamicIslandFeatureSettings.kt    |   8 +
+ .../popups/shared/PendingIntentActions.kt     |   2 +-
+ .../popups/ui/binder/DynamicIsland.kt         |  12 +-
+ .../popups/ui/compose/IslandMotion.kt         |   5 +
+ .../popups/ui/compose/PopupSurface.kt         |   1 -
+ .../popups/ui/compose/RollingNumericText.kt   |   4 +-
+ .../ui/viewmodel/SystemEventPopupMapper.kt    |  10 +-
+ .../com/android/systemui/util/ScrimUtils.kt   | 351 ++++++++++
+ .../systemui/util/WeakListenerManager.kt      | 104 +++
+ 21 files changed, 1740 insertions(+), 40 deletions(-)
+ create mode 100644 core/java/com/android/internal/graphics/drawable/AxBlurCustomization.java
+ create mode 100644 core/java/com/android/internal/graphics/drawable/AxBlurRimPainter.java
+ create mode 100644 packages/SystemUI/src/com/android/systemui/media/MediaSessionManager.kt
+ create mode 100644 packages/SystemUI/src/com/android/systemui/penguin/CompactText.kt
+ create mode 100644 packages/SystemUI/src/com/android/systemui/util/ScrimUtils.kt
+ create mode 100644 packages/SystemUI/src/com/android/systemui/util/WeakListenerManager.kt
+
+diff --git a/core/java/com/android/internal/graphics/drawable/AxBlurCustomization.java b/core/java/com/android/internal/graphics/drawable/AxBlurCustomization.java
+new file mode 100644
+index 000000000000..07df61af80fc
+--- /dev/null
++++ b/core/java/com/android/internal/graphics/drawable/AxBlurCustomization.java
+@@ -0,0 +1,375 @@
++/*
++ * Copyright (C) 2026 Lunaris AOSP
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.internal.graphics.drawable;
++
++import android.app.ActivityThread;
++import android.content.ComponentCallbacks;
++import android.content.ContentResolver;
++import android.content.Context;
++import android.content.res.Configuration;
++import android.database.ContentObserver;
++import android.os.Handler;
++import android.os.Looper;
++import android.provider.Settings;
++import android.util.ArraySet;
++
++/** @hide */
++public final class AxBlurCustomization {
++    public static final String TINT_ENABLED = "ax_blur_tint_override_enabled";
++    public static final String TINT_MODE = "ax_blur_tint_override_mode";
++    public static final String TINT_COLOR = "ax_blur_tint_override_color";
++    public static final String TINT_ALPHA = "ax_blur_tint_override_alpha";
++    public static final String RIM_ENABLED = "ax_blur_rim_enabled";
++    public static final String RIM_COLOR = "ax_blur_rim_color";
++    public static final String RIM_STRENGTH = "ax_blur_rim_strength";
++    public static final String RIM_TOP_ALPHA = "ax_blur_rim_top_alpha";
++    public static final String RIM_BOTTOM_ALPHA = "ax_blur_rim_bottom_alpha";
++    public static final String RIM_SIDE_ALPHA = "ax_blur_rim_side_alpha";
++    public static final String RIM_EDGE_WIDTH = "ax_blur_rim_edge_width";
++    public static final String RIM_GLOW_DEPTH = "ax_blur_rim_glow_depth";
++    public static final String RIM_GLOW_ALPHA = "ax_blur_rim_glow_alpha";
++    public static final String RIM_CORNER_WIDTH_SCALE = "ax_blur_rim_corner_width_scale";
++    public static final String RIM_CORNER_ALPHA_SCALE = "ax_blur_rim_corner_alpha_scale";
++    public static final String RIM_CORNER_TAPER_POWER = "ax_blur_rim_corner_taper_power";
++    public static final String RIM_STYLE = "ax_blur_rim_style";
++    public static final String RIM_LIGHT_ANGLE = "ax_blur_rim_light_angle";
++    public static final String RIM_LIGHT_INTENSITY = "ax_blur_rim_light_intensity";
++    public static final String RIM_OPPOSITE_INTENSITY = "ax_blur_rim_opposite_intensity";
++    public static final String RIM_LIGHT_ANGLE_RANGE = "ax_blur_rim_light_angle_range";
++    public static final String RIM_GLASS_EDGE_WIDTH = "ax_blur_rim_glass_edge_width";
++    public static final String RIM_GLASS_EDGE_POW = "ax_blur_rim_glass_edge_pow";
++    public static final int TINT_ACCENT = 0;
++    public static final int TINT_SECONDARY = 1;
++    public static final int TINT_CUSTOM = 2;
++    public static final int RIM_STYLE_CLASSIC = 0;
++    public static final int RIM_STYLE_DIRECTIONAL_GLASS = 1;
++
++    public static final int DEFAULT_RIM_COLOR = 0xffffffff;
++    public static final int DEFAULT_RIM_STRENGTH = 100;
++    public static final int DEFAULT_RIM_TOP_ALPHA = 14;
++    public static final int DEFAULT_RIM_BOTTOM_ALPHA = 50;
++    public static final int DEFAULT_RIM_SIDE_ALPHA = 0;
++    public static final int DEFAULT_RIM_EDGE_WIDTH_TENTHS = 8;
++    public static final int DEFAULT_RIM_GLOW_DEPTH_TENTHS = 125;
++    public static final int DEFAULT_RIM_GLOW_ALPHA = 30;
++    public static final int DEFAULT_RIM_CORNER_WIDTH_SCALE = 100;
++    public static final int DEFAULT_RIM_CORNER_ALPHA_SCALE = 80;
++    public static final int DEFAULT_RIM_CORNER_TAPER_POWER_TENTHS = 68;
++    public static final int DEFAULT_RIM_STYLE = RIM_STYLE_CLASSIC;
++    public static final int DEFAULT_RIM_LIGHT_ANGLE = 131;
++    public static final int DEFAULT_RIM_LIGHT_INTENSITY = 180;
++    public static final int DEFAULT_RIM_OPPOSITE_INTENSITY = 120;
++    public static final int DEFAULT_RIM_LIGHT_ANGLE_RANGE = 70;
++    public static final int DEFAULT_RIM_GLASS_EDGE_WIDTH_TENTHS = 80;
++    public static final int DEFAULT_RIM_GLASS_EDGE_POW_TENTHS = 30;
++
++    private static final String[] KEYS = {
++            TINT_ENABLED, TINT_MODE, TINT_COLOR, TINT_ALPHA,
++            RIM_ENABLED, RIM_COLOR, RIM_STRENGTH, RIM_TOP_ALPHA, RIM_BOTTOM_ALPHA,
++            RIM_SIDE_ALPHA, RIM_EDGE_WIDTH, RIM_GLOW_DEPTH, RIM_GLOW_ALPHA,
++            RIM_CORNER_WIDTH_SCALE, RIM_CORNER_ALPHA_SCALE, RIM_CORNER_TAPER_POWER,
++            RIM_STYLE, RIM_LIGHT_ANGLE, RIM_LIGHT_INTENSITY, RIM_OPPOSITE_INTENSITY,
++            RIM_LIGHT_ANGLE_RANGE, RIM_GLASS_EDGE_WIDTH, RIM_GLASS_EDGE_POW,
++    };
++    private static AxBlurCustomization sInstance;
++
++    private final Context mContext;
++    private final boolean mCanObserveConfiguration;
++    private final ContentResolver mResolver;
++    private final Handler mHandler = new Handler(Looper.getMainLooper());
++    private final ArraySet<Runnable> mListeners = new ArraySet<>();
++    private final Runnable mRefresh = this::refresh;
++    private final ContentObserver mObserver = new ContentObserver(mHandler) {
++        @Override
++        public void onChange(boolean selfChange) {
++            mHandler.removeCallbacks(mRefresh);
++            mHandler.post(mRefresh);
++        }
++    };
++    private final ComponentCallbacks mConfigurationListener = new ComponentCallbacks() {
++        @Override
++        public void onConfigurationChanged(Configuration configuration) {
++            if (mState.tintEnabled || mState.rim.enabled) refresh();
++        }
++
++        @Override
++        public void onLowMemory() {}
++    };
++    private volatile State mState;
++    private volatile boolean mObserving;
++    private int mResolvedTint;
++    private float mDensity;
++
++    private AxBlurCustomization(Context context) {
++        // A package context, such as the one SystemUI renders another app's toast with, has no
++        // application context. Fall back to the process's application so the singleton does not
++        // hold on to that package's resources.
++        Context app = context.getApplicationContext();
++        if (app == null) app = ActivityThread.currentApplication();
++        mContext = app != null ? app : context;
++        // Context#registerComponentCallbacks forwards to the application context, which a bare
++        // package context does not have.
++        mCanObserveConfiguration = mContext.getApplicationContext() != null;
++        mResolver = mContext.getContentResolver();
++        mState = readState();
++        mResolvedTint = mState.resolveTint(mContext, 0);
++        mDensity = mContext.getResources().getDisplayMetrics().density;
++    }
++
++    public static synchronized AxBlurCustomization getInstance(Context context) {
++        if (sInstance == null) sInstance = new AxBlurCustomization(context);
++        return sInstance;
++    }
++
++    public State getState() {
++        if (!mObserving) mState = readState();
++        return mState;
++    }
++
++    public void addListener(Runnable listener) {
++        if (Looper.myLooper() != mHandler.getLooper()) {
++            mHandler.post(() -> addListener(listener));
++            return;
++        }
++        if (mListeners.contains(listener)) return;
++        if (mListeners.isEmpty()) {
++            for (String key : KEYS) {
++                mResolver.registerContentObserver(Settings.Global.getUriFor(key), false, mObserver);
++            }
++            if (mCanObserveConfiguration) {
++                mContext.registerComponentCallbacks(mConfigurationListener);
++            }
++            mState = readState();
++            mResolvedTint = mState.resolveTint(mContext, 0);
++            mDensity = mContext.getResources().getDisplayMetrics().density;
++            mObserving = true;
++        }
++        mListeners.add(listener);
++        listener.run();
++    }
++
++    public void removeListener(Runnable listener) {
++        if (Looper.myLooper() != mHandler.getLooper()) {
++            mHandler.post(() -> removeListener(listener));
++            return;
++        }
++        if (!mListeners.remove(listener) || !mListeners.isEmpty()) return;
++        mObserving = false;
++        mResolver.unregisterContentObserver(mObserver);
++        if (mCanObserveConfiguration) {
++            mContext.unregisterComponentCallbacks(mConfigurationListener);
++        }
++        mHandler.removeCallbacks(mRefresh);
++    }
++
++    private void refresh() {
++        final State next = readState();
++        final int tint = next.resolveTint(mContext, 0);
++        final float density = mContext.getResources().getDisplayMetrics().density;
++        if (mState.matches(next) && mResolvedTint == tint
++                && (!next.rim.enabled || mDensity == density)) return;
++        mState = next;
++        mResolvedTint = tint;
++        mDensity = density;
++        final Runnable[] listeners = mListeners.toArray(new Runnable[0]);
++        for (Runnable listener : listeners) {
++            if (mListeners.contains(listener)) listener.run();
++        }
++    }
++
++    private State readState() {
++        final boolean tintEnabled = Settings.Global.getInt(mResolver, TINT_ENABLED, 0) != 0;
++        final int mode = tintEnabled
++                ? Math.max(TINT_ACCENT, Math.min(TINT_CUSTOM,
++                        Settings.Global.getInt(mResolver, TINT_MODE, TINT_ACCENT))) : TINT_ACCENT;
++        final int color = tintEnabled && mode == TINT_CUSTOM
++                ? Settings.Global.getInt(mResolver, TINT_COLOR, 0xff448aff) & 0x00ffffff : 0;
++        final int alpha = tintEnabled
++                ? Math.max(0, Math.min(100, Settings.Global.getInt(mResolver, TINT_ALPHA, 50))) : 0;
++        return new State(tintEnabled, mode, color, alpha, readRim());
++    }
++
++    private Rim readRim() {
++        if (Settings.Global.getInt(mResolver, RIM_ENABLED, 0) == 0) return Rim.NONE;
++        final int style = Math.max(RIM_STYLE_CLASSIC, Math.min(RIM_STYLE_DIRECTIONAL_GLASS,
++                Settings.Global.getInt(mResolver, RIM_STYLE, DEFAULT_RIM_STYLE)));
++        final int rawAngle = Settings.Global.getInt(
++                mResolver, RIM_LIGHT_ANGLE, DEFAULT_RIM_LIGHT_ANGLE);
++        final float lightAngleDeg = ((rawAngle % 360) + 360) % 360;
++        return new Rim(true, Settings.Global.getInt(mResolver, RIM_COLOR, DEFAULT_RIM_COLOR),
++                percent(RIM_STRENGTH, DEFAULT_RIM_STRENGTH),
++                percent(RIM_TOP_ALPHA, DEFAULT_RIM_TOP_ALPHA),
++                percent(RIM_BOTTOM_ALPHA, DEFAULT_RIM_BOTTOM_ALPHA),
++                percent(RIM_SIDE_ALPHA, DEFAULT_RIM_SIDE_ALPHA),
++                tenths(RIM_EDGE_WIDTH, DEFAULT_RIM_EDGE_WIDTH_TENTHS, 0, 200),
++                tenths(RIM_GLOW_DEPTH, DEFAULT_RIM_GLOW_DEPTH_TENTHS, 0, 300),
++                percent(RIM_GLOW_ALPHA, DEFAULT_RIM_GLOW_ALPHA),
++                percent(RIM_CORNER_WIDTH_SCALE, DEFAULT_RIM_CORNER_WIDTH_SCALE),
++                percent(RIM_CORNER_ALPHA_SCALE, DEFAULT_RIM_CORNER_ALPHA_SCALE),
++                tenths(RIM_CORNER_TAPER_POWER, DEFAULT_RIM_CORNER_TAPER_POWER_TENTHS, 1, 80),
++                style,
++                lightAngleDeg,
++                percentRange(RIM_LIGHT_INTENSITY, DEFAULT_RIM_LIGHT_INTENSITY, 0, 250),
++                percentRange(RIM_OPPOSITE_INTENSITY, DEFAULT_RIM_OPPOSITE_INTENSITY, 0, 250),
++                percentRange(RIM_LIGHT_ANGLE_RANGE, DEFAULT_RIM_LIGHT_ANGLE_RANGE, 15, 100),
++                tenths(RIM_GLASS_EDGE_WIDTH, DEFAULT_RIM_GLASS_EDGE_WIDTH_TENTHS, 10, 240),
++                tenths(RIM_GLASS_EDGE_POW, DEFAULT_RIM_GLASS_EDGE_POW_TENTHS, 5, 80));
++    }
++
++    private float percent(String key, int fallback) {
++        return percentRange(key, fallback, 0, 100);
++    }
++
++    private float percentRange(String key, int fallback, int min, int max) {
++        return Math.max(min, Math.min(max, Settings.Global.getInt(mResolver, key, fallback)))
++                / 100f;
++    }
++
++    private float tenths(String key, int fallback, int min, int max) {
++        return Math.max(min, Math.min(max, Settings.Global.getInt(mResolver, key, fallback))) / 10f;
++    }
++
++    public static final class Rim {
++        public static final Rim NONE = new Rim(false, DEFAULT_RIM_COLOR,
++                DEFAULT_RIM_STRENGTH / 100f, DEFAULT_RIM_TOP_ALPHA / 100f,
++                DEFAULT_RIM_BOTTOM_ALPHA / 100f, DEFAULT_RIM_SIDE_ALPHA / 100f,
++                DEFAULT_RIM_EDGE_WIDTH_TENTHS / 10f, DEFAULT_RIM_GLOW_DEPTH_TENTHS / 10f,
++                DEFAULT_RIM_GLOW_ALPHA / 100f, DEFAULT_RIM_CORNER_WIDTH_SCALE / 100f,
++                DEFAULT_RIM_CORNER_ALPHA_SCALE / 100f,
++                DEFAULT_RIM_CORNER_TAPER_POWER_TENTHS / 10f,
++                DEFAULT_RIM_STYLE, DEFAULT_RIM_LIGHT_ANGLE,
++                DEFAULT_RIM_LIGHT_INTENSITY / 100f, DEFAULT_RIM_OPPOSITE_INTENSITY / 100f,
++                DEFAULT_RIM_LIGHT_ANGLE_RANGE / 100f,
++                DEFAULT_RIM_GLASS_EDGE_WIDTH_TENTHS / 10f,
++                DEFAULT_RIM_GLASS_EDGE_POW_TENTHS / 10f);
++
++        public final boolean enabled;
++        public final int color;
++        public final float strength;
++        public final float topAlpha;
++        public final float bottomAlpha;
++        public final float sideAlpha;
++        public final float edgeWidthDp;
++        public final float glowDepthDp;
++        public final float glowAlpha;
++        public final float cornerWidthScale;
++        public final float cornerAlphaScale;
++        public final float cornerTaperPower;
++        public final int style;
++        public final float lightAngleDeg;
++        public final float lightIntensity;
++        public final float oppositeLightIntensity;
++        public final float lightAngleRange;
++        public final float glassEdgeWidthDp;
++        public final float glassEdgePower;
++
++        public Rim(boolean enabled, int color, float strength, float topAlpha,
++                float bottomAlpha, float sideAlpha, float edgeWidthDp, float glowDepthDp,
++                float glowAlpha, float cornerWidthScale, float cornerAlphaScale,
++                float cornerTaperPower) {
++            this(enabled, color, strength, topAlpha, bottomAlpha, sideAlpha, edgeWidthDp,
++                    glowDepthDp, glowAlpha, cornerWidthScale, cornerAlphaScale, cornerTaperPower,
++                    DEFAULT_RIM_STYLE, DEFAULT_RIM_LIGHT_ANGLE,
++                    DEFAULT_RIM_LIGHT_INTENSITY / 100f, DEFAULT_RIM_OPPOSITE_INTENSITY / 100f,
++                    DEFAULT_RIM_LIGHT_ANGLE_RANGE / 100f,
++                    DEFAULT_RIM_GLASS_EDGE_WIDTH_TENTHS / 10f,
++                    DEFAULT_RIM_GLASS_EDGE_POW_TENTHS / 10f);
++        }
++
++        public Rim(boolean enabled, int color, float strength, float topAlpha,
++                float bottomAlpha, float sideAlpha, float edgeWidthDp, float glowDepthDp,
++                float glowAlpha, float cornerWidthScale, float cornerAlphaScale,
++                float cornerTaperPower, int style, float lightAngleDeg, float lightIntensity,
++                float oppositeLightIntensity, float lightAngleRange, float glassEdgeWidthDp,
++                float glassEdgePower) {
++            this.enabled = enabled;
++            this.color = color;
++            this.strength = strength;
++            this.topAlpha = topAlpha;
++            this.bottomAlpha = bottomAlpha;
++            this.sideAlpha = sideAlpha;
++            this.edgeWidthDp = edgeWidthDp;
++            this.glowDepthDp = glowDepthDp;
++            this.glowAlpha = glowAlpha;
++            this.cornerWidthScale = cornerWidthScale;
++            this.cornerAlphaScale = cornerAlphaScale;
++            this.cornerTaperPower = cornerTaperPower;
++            this.style = style;
++            this.lightAngleDeg = lightAngleDeg;
++            this.lightIntensity = lightIntensity;
++            this.oppositeLightIntensity = oppositeLightIntensity;
++            this.lightAngleRange = lightAngleRange;
++            this.glassEdgeWidthDp = glassEdgeWidthDp;
++            this.glassEdgePower = glassEdgePower;
++        }
++
++        public boolean matches(Rim other) {
++            if (other == null) return false;
++            return enabled == other.enabled && color == other.color && strength == other.strength
++                    && topAlpha == other.topAlpha && bottomAlpha == other.bottomAlpha
++                    && sideAlpha == other.sideAlpha && edgeWidthDp == other.edgeWidthDp
++                    && glowDepthDp == other.glowDepthDp && glowAlpha == other.glowAlpha
++                    && cornerWidthScale == other.cornerWidthScale
++                    && cornerAlphaScale == other.cornerAlphaScale
++                    && cornerTaperPower == other.cornerTaperPower
++                    && style == other.style && lightAngleDeg == other.lightAngleDeg
++                    && lightIntensity == other.lightIntensity
++                    && oppositeLightIntensity == other.oppositeLightIntensity
++                    && lightAngleRange == other.lightAngleRange
++                    && glassEdgeWidthDp == other.glassEdgeWidthDp
++                    && glassEdgePower == other.glassEdgePower;
++        }
++    }
++
++    public static final class State {
++        public final boolean tintEnabled;
++        public final Rim rim;
++        private final int mTintMode;
++        private final int mTintColor;
++        private final int mTintAlphaPercent;
++        private final int mTintAlpha;
++
++        private State(boolean tintEnabled, int mode, int color, int alpha, Rim rim) {
++            this.tintEnabled = tintEnabled;
++            mTintMode = mode;
++            mTintColor = color;
++            mTintAlphaPercent = alpha;
++            mTintAlpha = Math.round(alpha * 255f / 100f);
++            this.rim = rim;
++        }
++
++        public int getTintMode() {
++            return mTintMode;
++        }
++
++        public int getTintColor() {
++            return mTintColor;
++        }
++
++        public int getTintAlphaPercent() {
++            return mTintAlphaPercent;
++        }
++
++        public int resolveTint(Context context, int originalColor) {
++            if (!tintEnabled) return originalColor;
++            final int color;
++            if (mTintMode == TINT_CUSTOM) {
++                color = mTintColor;
++            } else {
++                color = context.getColor(mTintMode == TINT_SECONDARY
++                        ? android.R.color.system_accent2_500 : android.R.color.system_accent1_500);
++            }
++            return (color & 0x00ffffff) | (mTintAlpha << 24);
++        }
++
++        private boolean matches(State other) {
++            return tintEnabled == other.tintEnabled
++                    && mTintMode == other.mTintMode && mTintColor == other.mTintColor
++                    && mTintAlpha == other.mTintAlpha
++                    && rim.matches(other.rim);
++        }
++    }
++}
+diff --git a/core/java/com/android/internal/graphics/drawable/AxBlurRimPainter.java b/core/java/com/android/internal/graphics/drawable/AxBlurRimPainter.java
+new file mode 100644
+index 000000000000..c18923fdeff5
+--- /dev/null
++++ b/core/java/com/android/internal/graphics/drawable/AxBlurRimPainter.java
+@@ -0,0 +1,638 @@
++/*
++ * Copyright (C) 2026 Lunaris AOSP
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.internal.graphics.drawable;
++
++import android.annotation.Nullable;
++import android.graphics.Canvas;
++import android.graphics.Color;
++import android.graphics.ColorFilter;
++import android.graphics.Paint;
++import android.graphics.Path;
++import android.graphics.PathMeasure;
++import android.graphics.RectF;
++import android.graphics.Region;
++import android.graphics.RuntimeShader;
++
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.List;
++
++/**
++ * @hide
++ */
++public final class AxBlurRimPainter {
++    private static final float[] EDGE_DEPTHS = {0f, 0.2f, 0.5f, 0.8f, 1f};
++    private static final float[] EDGE_ALPHAS = {0f, 0.7f, 1f, 0.5f, 0f};
++    private static final float[] GLOW_DEPTHS = {0f, 0.08f, 0.2f, 0.4f, 0.65f, 1f};
++    private static final float[] GLOW_ALPHAS = {0f, 1f, 0.72f, 0.38f, 0.12f, 0f};
++    private static final float DIRECTIONAL_LIGHT_Z = -0.05f;
++
++    private static final String DIRECTIONAL_GLASS_AGSL = ""
++            + "uniform float4 uRect;\n"
++            + "uniform float4 uCornerRadii;\n"
++            + "uniform float4 uRimColor;\n"
++            + "uniform float uAlpha;\n"
++            + "uniform float uShapeEdgePx;\n"
++            + "uniform float uShapeEdgePow;\n"
++            + "uniform float3 uDirectionalLightDirection;\n"
++            + "uniform float uDirectionalLightIntensity;\n"
++            + "uniform float uDirectionalLightOppositeIntensity;\n"
++            + "uniform float uDirectionalLightAngleRange;\n"
++            + "\n"
++            + "float smooth5Map(float t) {\n"
++            + "    t = mix(0.5, 1.0, t);\n"
++            + "    t = clamp(t, 0.0, 1.0);\n"
++            + "    t = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);\n"
++            + "    return (t - 0.5) * 2.0;\n"
++            + "}\n"
++            + "\n"
++            + "float smooth5_vertical(float x, float k) {\n"
++            + "    float t = pow(clamp(x, 0.0, 1.0), k);\n"
++            + "    return smooth5Map(t);\n"
++            + "}\n"
++            + "\n"
++            + "float curve(float x, float powRatio) {\n"
++            + "    if (x >= 0.85) return 1.0;\n"
++            + "    float c = smooth5_vertical(clamp(x, 0.0, 1.0), 0.5);\n"
++            + "    return 1.0 - pow(1.0 - c, powRatio);\n"
++            + "}\n"
++            + "\n"
++            + "float box(float2 p, float2 b, float r) {\n"
++            + "    float2 d = abs(p) - b + r;\n"
++            + "    return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)) - r;\n"
++            + "}\n"
++            + "\n"
++            + "float rawSdf(float2 p, float2 b) {\n"
++            + "    float r = (p.y < 0.0)\n"
++            + "        ? ((p.x < 0.0) ? uCornerRadii.x : uCornerRadii.y)\n"
++            + "        : ((p.x < 0.0) ? uCornerRadii.w : uCornerRadii.z);\n"
++            + "    r = clamp(r, 0.0, min(b.x, b.y));\n"
++            + "    return box(p, b, r);\n"
++            + "}\n"
++            + "\n"
++            + "half curvedSdf(float2 p, float2 b, float edge, float edgePow) {\n"
++            + "    float d = rawSdf(p, b);\n"
++            + "    if (d < -edge) {\n"
++            + "        d = -edge;\n"
++            + "    } else if (d < 0.0) {\n"
++            + "        float per = -d / edge;\n"
++            + "        d = -curve(per, edgePow) * edge;\n"
++            + "    }\n"
++            + "    return half(d);\n"
++            + "}\n"
++            + "\n"
++            + "half3 calculateNormal(float2 pos, float2 halfSize, float edge, float edgePow) {\n"
++            + "    float eps = 1.0;\n"
++            + "    half rightSdf = curvedSdf(pos + float2(eps, 0.0), halfSize, edge, edgePow);\n"
++            + "    half leftSdf = curvedSdf(pos - float2(eps, 0.0), halfSize, edge, edgePow);\n"
++            + "    half topSdf = curvedSdf(pos + float2(0.0, eps), halfSize, edge, edgePow);\n"
++            + "    half bottomSdf = curvedSdf(pos - float2(0.0, eps), halfSize, edge, edgePow);\n"
++            + "    half2 xyGradient = half2((rightSdf - leftSdf) * half(0.5),\n"
++            + "            (topSdf - bottomSdf) * half(0.5));\n"
++            + "    return normalize(half3(xyGradient, half(1.0)));\n"
++            + "}\n"
++            + "\n"
++            + "half calculateLighting(half3 normal, half3 lightDirection, half intensity) {\n"
++            + "    half3 normalizedLightDir = normalize(lightDirection);\n"
++            + "    half dotProduct = dot(normal, normalizedLightDir);\n"
++            + "    half reflectionAngle = acos(clamp(dotProduct, half(-1.0), half(1.0)));\n"
++            + "    half angleRange = max(half(0.05), half(uDirectionalLightAngleRange));\n"
++            + "    half angleFactor = half(1.0) - (reflectionAngle / (half(3.1415926) * angleRange));\n"
++            + "    half adjustedIntensity = max(intensity * angleFactor, half(0.0));\n"
++            + "    return max(dotProduct, half(0.0)) * adjustedIntensity;\n"
++            + "}\n"
++            + "\n"
++            + "half4 main(float2 xy) {\n"
++            + "    float2 size = uRect.zw - uRect.xy;\n"
++            + "    if (size.x <= 0.0 || size.y <= 0.0) return half4(0.0);\n"
++            + "    float2 halfSize = size * 0.5;\n"
++            + "    float2 pos = (xy - uRect.xy) - halfSize;\n"
++            + "    float edge = clamp(uShapeEdgePx, 1.0, min(halfSize.x, halfSize.y));\n"
++            + "    float rawD = rawSdf(pos, halfSize);\n"
++            + "    if (rawD >= 0.0 || rawD <= -edge) return half4(0.0);\n"
++            + "    half d = curvedSdf(pos, halfSize, edge, uShapeEdgePow);\n"
++            + "    half sdf = -d / half(edge);\n"
++            + "    if (sdf <= half(0.0) || (half(1.0) - sdf) <= half(0.0001)) return half4(0.0);\n"
++            + "    half3 n = calculateNormal(pos, halfSize, edge, uShapeEdgePow);\n"
++            + "    half2 nlmXY = n.xy;\n"
++            + "    half3 lightNormal = half3(nlmXY.x, -nlmXY.y,\n"
++            + "            max(half(0.0), sqrt(max(half(0.0), half(1.0) - dot(nlmXY, nlmXY)))));\n"
++            + "    half3 lightDir = half3(uDirectionalLightDirection);\n"
++            + "    half lighting1 = calculateLighting(lightNormal, lightDir,\n"
++            + "            half(uDirectionalLightIntensity));\n"
++            + "    half lighting2 = calculateLighting(lightNormal,\n"
++            + "            lightDir * half3(-1.0, -1.0, 1.0),\n"
++            + "            half(uDirectionalLightOppositeIntensity));\n"
++            + "    half combined = max(lighting1 + lighting2, half(0.0));\n"
++            + "    half rawLight = pow(combined * half(0.5), half(0.85));\n"
++            + "    half rimLight = rawLight / (rawLight + half(0.85));\n"
++            + "    half outerAa = smoothstep(half(0.0), half(1.2), half(-rawD));\n"
++            + "    half outAlpha = clamp(rimLight * outerAa * half(uRimColor.a) * half(uAlpha),\n"
++            + "            half(0.0), half(1.0));\n"
++            + "    return half4(half3(uRimColor.rgb) * outAlpha, outAlpha);\n"
++            + "}\n";
++
++    private static final ThreadLocal<RuntimeShader> sDirectionalShader =
++            ThreadLocal.withInitial(() -> {
++                try {
++                    return new RuntimeShader(DIRECTIONAL_GLASS_AGSL);
++                } catch (RuntimeException e) {
++                    return null;
++                }
++            });
++
++    private final Path mOutline = new Path();
++    private final RectF mRect = new RectF();
++    private final Paint mPaint = new Paint();
++    private final Paint mLayerPaint = new Paint();
++    private final Paint mShaderPaint = new Paint();
++
++    private AxBlurCustomization.Rim mCachedStyle;
++    private float mCachedDensity;
++    private float[] mCachedRadii;
++    private float mCachedRadius;
++    private Path mCachedPath;
++    private int mCachedPathGeneration = -1;
++    private List<Mesh> mMeshes = Collections.emptyList();
++
++    public AxBlurRimPainter() {
++        mPaint.setColor(Color.WHITE);
++    }
++
++    public void draw(
++            Canvas canvas,
++            AxBlurCustomization.Rim style,
++            float density,
++            float left,
++            float top,
++            float right,
++            float bottom,
++            float cornerRadius,
++            @Nullable float[] cornerRadii,
++            int alpha) {
++        draw(canvas, style, density, left, top, right, bottom, cornerRadius, cornerRadii,
++                null, alpha, null);
++    }
++
++    public void draw(
++            Canvas canvas,
++            AxBlurCustomization.Rim style,
++            float density,
++            float left,
++            float top,
++            float right,
++            float bottom,
++            float cornerRadius,
++            @Nullable float[] cornerRadii,
++            @Nullable Path clipPath,
++            int alpha,
++            @Nullable ColorFilter colorFilter) {
++        if (style == null || !style.enabled || style.strength == 0f
++                || Color.alpha(style.color) == 0 || alpha <= 0) {
++            return;
++        }
++        if (!Float.isFinite(density) || density <= 0f
++                || !Float.isFinite(left) || !Float.isFinite(top)
++                || !Float.isFinite(right) || !Float.isFinite(bottom)
++                || right <= left || bottom <= top) {
++            return;
++        }
++        final float[] radii = (cornerRadii != null && cornerRadii.length >= 8) ? cornerRadii : null;
++        final float radius = Float.isFinite(cornerRadius) ? Math.max(0f, cornerRadius) : 0f;
++        final int clampedAlpha = Math.max(0, Math.min(255, alpha));
++        if (style.style == AxBlurCustomization.RIM_STYLE_DIRECTIONAL_GLASS
++                && clipPath == null
++                && canvas.isHardwareAccelerated()
++                && drawDirectionalGlass(canvas, style, density, left, top, right, bottom,
++                        radius, radii, clampedAlpha, colorFilter)) {
++            if (!mMeshes.isEmpty()) {
++                mMeshes = Collections.emptyList();
++                mCachedStyle = null;
++            }
++            return;
++        }
++        final int pathGeneration = clipPath != null ? clipPath.getGenerationId() : -1;
++        final float originX = clipPath == null ? left : 0f;
++        final float originY = clipPath == null ? top : 0f;
++        final float localLeft = left - originX;
++        final float localTop = top - originY;
++        final float localRight = right - originX;
++        final float localBottom = bottom - originY;
++        if (mCachedStyle == null
++                || !mCachedStyle.matches(style)
++                || mCachedDensity != density
++                || mRect.left != localLeft
++                || mRect.top != localTop
++                || mRect.right != localRight
++                || mRect.bottom != localBottom
++                || mCachedRadius != radius
++                || !sameRadii(radii)
++                || mCachedPath != clipPath
++                || mCachedPathGeneration != pathGeneration) {
++            mRect.set(localLeft, localTop, localRight, localBottom);
++            mOutline.rewind();
++            if (clipPath != null) {
++                mOutline.set(clipPath);
++            } else if (radii != null) {
++                mOutline.addRoundRect(mRect, radii, Path.Direction.CW);
++            } else if (radius > 0f) {
++                mOutline.addRoundRect(mRect, radius, radius, Path.Direction.CW);
++            } else {
++                mOutline.addRect(mRect, Path.Direction.CW);
++            }
++            mMeshes = buildMeshes(style, density, clipPath != null);
++            mCachedStyle = style;
++            mCachedDensity = density;
++            mCachedRadius = radius;
++            mCachedRadii = radii != null ? Arrays.copyOf(radii, 8) : null;
++            mCachedPath = clipPath;
++            mCachedPathGeneration = pathGeneration;
++        }
++        if (mMeshes.isEmpty()) return;
++        final int save = canvas.save();
++        try {
++            if (originX != 0f || originY != 0f) canvas.translate(originX, originY);
++            canvas.clipRect(mRect);
++            canvas.clipPath(mOutline);
++            for (int i = 0; i < mMeshes.size(); i++) {
++                final Mesh mesh = mMeshes.get(i);
++                if (mesh.layerAlpha == 0f) continue;
++                final int layer;
++                if (mesh.layerAlpha >= 0f) {
++                    mLayerPaint.setAlpha(Math.max(0, Math.min(255,
++                            Math.round(mesh.layerAlpha * clampedAlpha / 255f))));
++                    mLayerPaint.setColorFilter(colorFilter);
++                    mPaint.setAlpha(255);
++                    mPaint.setColorFilter(null);
++                    layer = canvas.saveLayer(mRect, mLayerPaint);
++                } else {
++                    mPaint.setAlpha(clampedAlpha);
++                    mPaint.setColorFilter(colorFilter);
++                    layer = 0;
++                }
++                canvas.drawVertices(
++                        Canvas.VertexMode.TRIANGLES,
++                        mesh.vertices.length,
++                        mesh.vertices,
++                        0,
++                        null,
++                        0,
++                        mesh.colors,
++                        0,
++                        mesh.indices,
++                        0,
++                        mesh.indices.length,
++                        mPaint);
++                if (layer != 0) canvas.restoreToCount(layer);
++            }
++        } finally {
++            canvas.restoreToCount(save);
++        }
++    }
++
++    private boolean drawDirectionalGlass(
++            Canvas canvas,
++            AxBlurCustomization.Rim style,
++            float density,
++            float left,
++            float top,
++            float right,
++            float bottom,
++            float radius,
++            @Nullable float[] radii,
++            int clampedAlpha,
++            @Nullable ColorFilter colorFilter) {
++        final RuntimeShader shader = sDirectionalShader.get();
++        if (shader == null) return false;
++        final float tl = radii != null ? (radii[0] + radii[1]) * 0.5f : radius;
++        final float tr = radii != null ? (radii[2] + radii[3]) * 0.5f : radius;
++        final float br = radii != null ? (radii[4] + radii[5]) * 0.5f : radius;
++        final float bl = radii != null ? (radii[6] + radii[7]) * 0.5f : radius;
++        final double rad = Math.toRadians(style.lightAngleDeg);
++        final float dirX = (float) Math.cos(rad);
++        final float dirY = (float) Math.sin(rad);
++        final float edgePx = Math.max(1f, style.glassEdgeWidthDp * density);
++        final float edgePow = Math.max(0.5f, style.glassEdgePower);
++        final float totalAlpha = (Color.alpha(style.color) / 255f)
++                * style.strength
++                * (clampedAlpha / 255f);
++        if (totalAlpha <= 0f) return true;
++
++        shader.setFloatUniform("uRect", left, top, right, bottom);
++        shader.setFloatUniform("uCornerRadii", tl, tr, br, bl);
++        shader.setFloatUniform("uRimColor",
++                Color.red(style.color) / 255f,
++                Color.green(style.color) / 255f,
++                Color.blue(style.color) / 255f,
++                1f);
++        shader.setFloatUniform("uAlpha", totalAlpha);
++        shader.setFloatUniform("uShapeEdgePx", edgePx);
++        shader.setFloatUniform("uShapeEdgePow", edgePow);
++        shader.setFloatUniform("uDirectionalLightDirection",
++                dirX, dirY, DIRECTIONAL_LIGHT_Z);
++        shader.setFloatUniform("uDirectionalLightIntensity",
++                Math.max(0f, style.lightIntensity));
++        shader.setFloatUniform("uDirectionalLightOppositeIntensity",
++                Math.max(0f, style.oppositeLightIntensity));
++        shader.setFloatUniform("uDirectionalLightAngleRange",
++                Math.max(0.05f, style.lightAngleRange));
++
++        mShaderPaint.setShader(shader);
++        mShaderPaint.setColorFilter(colorFilter);
++        mShaderPaint.setAlpha(255);
++        final float halfMin = Math.min(right - left, bottom - top) * 0.5f;
++        final float edge = Math.min(edgePx, halfMin);
++        final float topBand = Math.max(edge, Math.min(Math.max(tl, tr), halfMin));
++        final float bottomBand = Math.max(edge, Math.min(Math.max(bl, br), halfMin));
++        final float innerTop = top + topBand;
++        final float innerBottom = bottom - bottomBand;
++        if (innerTop >= innerBottom || left + edge >= right - edge) {
++            canvas.drawRect(left, top, right, bottom, mShaderPaint);
++            return true;
++        }
++        canvas.drawRect(left, top, right, innerTop, mShaderPaint);
++        canvas.drawRect(left, innerBottom, right, bottom, mShaderPaint);
++        canvas.drawRect(left, innerTop, left + edge, innerBottom, mShaderPaint);
++        canvas.drawRect(right - edge, innerTop, right, innerBottom, mShaderPaint);
++        return true;
++    }
++
++    private boolean sameRadii(@Nullable float[] radii) {
++        if (mCachedRadii == null) return radii == null;
++        if (radii == null) return false;
++        for (int i = 0; i < 8; i++) {
++            if (mCachedRadii[i] != radii[i]) return false;
++        }
++        return true;
++    }
++
++    private List<Mesh> buildMeshes(AxBlurCustomization.Rim style, float density,
++            boolean arbitraryOutline) {
++        final ArrayList<Mesh> result = new ArrayList<>();
++        final PathMeasure measure = new PathMeasure(mOutline, true);
++        final float[] position = new float[2];
++        final float[] tangent = new float[2];
++        final float maxDepth = Math.min(mRect.width(), mRect.height()) * 0.45f;
++        final Region filledRegion = arbitraryOutline ? new Region() : null;
++        if (filledRegion != null) {
++            filledRegion.setPath(
++                    mOutline,
++                    new Region(
++                            (int) Math.floor(mRect.left),
++                            (int) Math.floor(mRect.top),
++                            (int) Math.ceil(mRect.right),
++                            (int) Math.ceil(mRect.bottom)));
++        }
++        do {
++            final float length = measure.getLength();
++            if (!Float.isFinite(length) || length <= 0f) continue;
++            final int count = Math.max(16, Math.min(2048, (int) Math.ceil(length / 2f)));
++            final float[] points = new float[count * 2];
++            final float[] normals = new float[count * 2];
++            for (int i = 0; i < count; i++) {
++                measure.getPosTan(length * i / count, position, tangent);
++                points[i * 2] = position[0];
++                points[i * 2 + 1] = position[1];
++                normals[i * 2] = -tangent[1];
++                normals[i * 2 + 1] = tangent[0];
++            }
++            int inwardVotes = 0;
++            for (int i = 0; filledRegion != null && i < count; i++) {
++                final float x = points[i * 2];
++                final float y = points[i * 2 + 1];
++                final float nx = normals[i * 2];
++                final float ny = normals[i * 2 + 1];
++                final boolean forward = filledRegion.contains(
++                        (int) Math.floor(x + nx * 2f), (int) Math.floor(y + ny * 2f));
++                final boolean backward = filledRegion.contains(
++                        (int) Math.floor(x - nx * 2f), (int) Math.floor(y - ny * 2f));
++                if (forward != backward) inwardVotes += forward ? 1 : -1;
++            }
++            float signedArea = 0f;
++            for (int i = 0; i < count; i++) {
++                final int next = (i + 1) % count;
++                signedArea += points[i * 2] * points[next * 2 + 1]
++                        - points[next * 2] * points[i * 2 + 1];
++            }
++            if (inwardVotes < 0 || (inwardVotes == 0 && signedArea < 0f)) {
++                for (int i = 0; i < normals.length; i++) normals[i] = -normals[i];
++            }
++            if (style.style == AxBlurCustomization.RIM_STYLE_DIRECTIONAL_GLASS) {
++                final float bevelPx = Math.min(Math.max(1f, style.glassEdgeWidthDp * density),
++                        maxDepth);
++                result.add(buildDirectionalFallbackMesh(points, normals, style, bevelPx));
++            } else {
++                if (style.glowDepthDp > 0f && style.glowAlpha > 0f) {
++                    result.add(buildMesh(
++                            points,
++                            normals,
++                            style,
++                            Math.min(style.glowDepthDp * density, maxDepth),
++                            GLOW_DEPTHS,
++                            GLOW_ALPHAS,
++                            style.glowAlpha));
++                }
++                if (style.edgeWidthDp > 0f) {
++                    result.add(buildMesh(
++                            points,
++                            normals,
++                            style,
++                            Math.min(style.edgeWidthDp * density, maxDepth),
++                            EDGE_DEPTHS,
++                            EDGE_ALPHAS,
++                            1f));
++                }
++            }
++        } while (measure.nextContour());
++        return result;
++    }
++
++    private Mesh buildDirectionalFallbackMesh(
++            float[] points,
++            float[] normals,
++            AxBlurCustomization.Rim style,
++            float depth) {
++        final int count = points.length / 2;
++        final float[] depths = GLOW_DEPTHS;
++        final float[] alphas = GLOW_ALPHAS;
++        final float[] vertices = new float[count * depths.length * 2];
++        final int[] colors = new int[count * depths.length];
++        final short[] indices = new short[count * (depths.length - 1) * 6];
++        final int rgb = style.color & 0x00ffffff;
++        final double rad = Math.toRadians(style.lightAngleDeg);
++        final float dirX = (float) Math.cos(rad);
++        final float dirY = (float) Math.sin(rad);
++        final float angleDenom = (float) (Math.PI * Math.max(0.05f, style.lightAngleRange));
++        final float baseAlpha = Color.alpha(style.color) * style.strength;
++        final float[] depthLimits = new float[count];
++        Arrays.fill(depthLimits, depth);
++        for (int i = 0; i < count; i++) {
++            final int previous = (i + count - 1) % count;
++            final int next = (i + 1) % count;
++            final float dnx = normals[next * 2] - normals[previous * 2];
++            final float dny = normals[next * 2 + 1] - normals[previous * 2 + 1];
++            final float change = (float) Math.sqrt(dnx * dnx + dny * dny);
++            if (change > 0.0001f) {
++                final float dx = points[next * 2] - points[previous * 2];
++                final float dy = points[next * 2 + 1] - points[previous * 2 + 1];
++                final float limit = (float) Math.sqrt(dx * dx + dy * dy) / change * 0.95f;
++                if (depth > limit) depthLimits[i] = limit;
++            }
++        }
++
++        for (int i = 0; i < count; i++) {
++            final float nx = normals[i * 2];
++            final float ny = normals[i * 2 + 1];
++            final float outX = -nx;
++            final float outY = ny;
++            final float l1 = directionalLightTerm(outX, outY, dirX, dirY, angleDenom,
++                    style.lightIntensity);
++            final float l2 = directionalLightTerm(outX, outY, -dirX, -dirY, angleDenom,
++                    style.oppositeLightIntensity);
++            final float combined = Math.max(0f, l1 + l2);
++            final float raw = (float) Math.pow(combined * 0.5f, 0.85);
++            final float rimLight = raw / (raw + 0.85f);
++            final float peakAlpha = baseAlpha * rimLight;
++            for (int level = 0; level < depths.length; level++) {
++                final int vertex = level * count + i;
++                final float inset = depthLimits[i] * depths[level];
++                vertices[vertex * 2] = points[i * 2] + nx * inset;
++                vertices[vertex * 2 + 1] = points[i * 2 + 1] + ny * inset;
++                final int a = Math.max(0, Math.min(255, Math.round(peakAlpha * alphas[level])));
++                colors[vertex] = rgb | (a << 24);
++            }
++        }
++        int index = 0;
++        for (int level = 0; level < depths.length - 1; level++) {
++            for (int i = 0; i < count; i++) {
++                final int next = (i + 1) % count;
++                final int outer = level * count + i;
++                final int outerNext = level * count + next;
++                final int inner = outer + count;
++                final int innerNext = outerNext + count;
++                indices[index++] = (short) outer;
++                indices[index++] = (short) outerNext;
++                indices[index++] = (short) inner;
++                indices[index++] = (short) inner;
++                indices[index++] = (short) outerNext;
++                indices[index++] = (short) innerNext;
++            }
++        }
++        return new Mesh(vertices, colors, indices, -1f);
++    }
++
++    private static float directionalLightTerm(
++            float nx, float ny, float lx, float ly, float angleDenom, float intensity) {
++        if (intensity <= 0f) return 0f;
++        final float dot = Math.max(-1f, Math.min(1f, nx * lx + ny * ly));
++        if (dot <= 0f) return 0f;
++        final float angle = (float) Math.acos(dot);
++        final float angleFactor = Math.max(0f, 1f - angle / angleDenom);
++        return dot * intensity * angleFactor;
++    }
++
++    private Mesh buildMesh(
++            float[] points,
++            float[] normals,
++            AxBlurCustomization.Rim style,
++            float depth,
++            float[] depths,
++            float[] alphas,
++            float opacity) {
++        final int count = points.length / 2;
++        final float[] vertices = new float[count * depths.length * 2];
++        final int[] colors = new int[count * depths.length];
++        final short[] indices = new short[count * (depths.length - 1) * 6];
++        final int rgb = style.color & 0x00ffffff;
++        final float[] depthLimits = new float[count];
++        Arrays.fill(depthLimits, depth);
++        boolean needsLayer = false;
++        for (int i = 0; i < count; i++) {
++            final int previous = (i + count - 1) % count;
++            final int next = (i + 1) % count;
++            final float nx = normals[next * 2] - normals[previous * 2];
++            final float ny = normals[next * 2 + 1] - normals[previous * 2 + 1];
++            final float change = (float) Math.sqrt(nx * nx + ny * ny);
++            if (change > 0.0001f) {
++                final float dx = points[next * 2] - points[previous * 2];
++                final float dy = points[next * 2 + 1] - points[previous * 2 + 1];
++                final float limit = (float) Math.sqrt(dx * dx + dy * dy) / change * 0.95f;
++                if (depth > limit) {
++                    depthLimits[i] = limit;
++                    needsLayer = true;
++                }
++            }
++        }
++        final float maxAlpha = Color.alpha(style.color)
++                * style.strength
++                * Math.max(style.topAlpha, Math.max(style.bottomAlpha, style.sideAlpha))
++                * opacity;
++        final float normalization = (needsLayer && maxAlpha > 0f) ? (255f / maxAlpha) : 1f;
++        for (int i = 0; i < count; i++) {
++            final float nx = normals[i * 2];
++            final float ny = normals[i * 2 + 1];
++            final int previous = (i + count - 1) % count;
++            final int next = (i + 1) % count;
++            final float normalDx = normals[next * 2] - normals[previous * 2];
++            final float normalDy = normals[next * 2 + 1] - normals[previous * 2 + 1];
++            final float normalChange = (float) Math.sqrt(normalDx * normalDx + normalDy * normalDy);
++            final float curvature = Math.max(0f, Math.min(1f, normalChange / 0.002f));
++            final float diagonal = Math.max(0f, Math.min(1f, 2f * Math.abs(nx * ny)));
++            final float corner = (float) Math.pow(diagonal, style.cornerTaperPower) * curvature;
++            final float widthScale = 1f - corner * (1f - style.cornerWidthScale);
++            final float alphaScale = 1f - corner * (1f - style.cornerAlphaScale);
++            final float edgeAlpha = style.sideAlpha
++                    + Math.abs(ny) * ((ny >= 0f ? style.topAlpha : style.bottomAlpha)
++                            - style.sideAlpha);
++            final float peakAlpha = Color.alpha(style.color)
++                    * style.strength
++                    * edgeAlpha
++                    * alphaScale
++                    * opacity
++                    * normalization;
++            for (int level = 0; level < depths.length; level++) {
++                final int vertex = level * count + i;
++                final float inset = depthLimits[i] * widthScale * depths[level];
++                vertices[vertex * 2] = points[i * 2] + nx * inset;
++                vertices[vertex * 2 + 1] = points[i * 2 + 1] + ny * inset;
++                final int a = Math.max(0, Math.min(255, Math.round(peakAlpha * alphas[level])));
++                colors[vertex] = rgb | (a << 24);
++            }
++        }
++        int index = 0;
++        for (int level = 0; level < depths.length - 1; level++) {
++            for (int i = 0; i < count; i++) {
++                final int next = (i + 1) % count;
++                final int outer = level * count + i;
++                final int outerNext = level * count + next;
++                final int inner = outer + count;
++                final int innerNext = outerNext + count;
++                indices[index++] = (short) outer;
++                indices[index++] = (short) outerNext;
++                indices[index++] = (short) inner;
++                indices[index++] = (short) inner;
++                indices[index++] = (short) outerNext;
++                indices[index++] = (short) innerNext;
++            }
++        }
++        return new Mesh(vertices, colors, indices, needsLayer ? maxAlpha : -1f);
++    }
++
++    private static final class Mesh {
++        final float[] vertices;
++        final int[] colors;
++        final short[] indices;
++        final float layerAlpha;
++
++        Mesh(float[] vertices, int[] colors, short[] indices, float layerAlpha) {
++            this.vertices = vertices;
++            this.colors = colors;
++            this.indices = indices;
++            this.layerAlpha = layerAlpha;
++        }
++    }
++}
+diff --git a/packages/SystemUI/res/layout/status_bar.xml b/packages/SystemUI/res/layout/status_bar.xml
+index 799ac531193c..f1415538868f 100644
+--- a/packages/SystemUI/res/layout/status_bar.xml
++++ b/packages/SystemUI/res/layout/status_bar.xml
+@@ -206,6 +206,8 @@
+         android:layout_width="match_parent"
+         android:layout_height="match_parent"
+         android:paddingTop="@dimen/status_bar_padding_top"
++        android:clipChildren="false"
++        android:clipToPadding="false"
+         >
+ 
+         <com.android.systemui.statusbar.policy.Clock
+diff --git a/packages/SystemUI/src/com/android/systemui/media/MediaSessionManager.kt b/packages/SystemUI/src/com/android/systemui/media/MediaSessionManager.kt
+new file mode 100644
+index 000000000000..6b3f7f40c176
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/media/MediaSessionManager.kt
+@@ -0,0 +1,186 @@
++/*
++ * Copyright (C) 2025 The AxionAOSP Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++package com.android.systemui.media
++
++import android.content.Context
++import android.graphics.drawable.Drawable
++import android.media.session.PlaybackState
++import androidx.compose.runtime.snapshotFlow
++import androidx.compose.ui.graphics.toArgb
++import com.android.app.tracing.coroutines.launchTraced as launch
++import com.android.systemui.CoreStartable
++import com.android.systemui.common.shared.model.Icon
++import com.android.systemui.dagger.SysUISingleton
++import com.android.systemui.dagger.qualifiers.Application
++import com.android.systemui.media.remedia.domain.interactor.MediaInteractor
++import com.android.systemui.media.remedia.domain.model.MediaSessionModel
++import com.android.systemui.media.remedia.shared.model.MediaSessionState
++import com.android.systemui.util.WeakListenerManager
++import javax.inject.Inject
++import kotlinx.coroutines.CoroutineScope
++
++@SysUISingleton
++class MediaSessionManager
++@Inject
++constructor(
++    @Application private val context: Context,
++    @Application private val applicationScope: CoroutineScope,
++    private val mediaInteractor: MediaInteractor,
++) : CoreStartable {
++
++    interface MediaDataListener {
++        fun onPlaybackStateChanged(state: Int) {}
++        fun onAlbumArtChanged(drawable: Drawable?) {}
++        fun onAppIconChanged(drawable: Drawable?) {}
++        fun onMediaColorsChanged(color: Int) {}
++        fun onMetadataChanged(track: String, artist: String) {}
++    }
++
++    private val listenerManager = WeakListenerManager<MediaDataListener>()
++    @Volatile private var currentSession = ResolvedMediaSession()
++
++    val isMediaPlaying: Boolean
++        get() = currentSession.playbackState == PlaybackState.STATE_PLAYING
++
++    private var isStarted = false
++
++    init {
++        INSTANCE = this
++        start()
++    }
++
++    override fun start() {
++        if (isStarted) return
++        isStarted = true
++        applicationScope.launch {
++            snapshotFlow { mediaInteractor.currentSessionSnapshot() }.collect(::updateSession)
++        }
++    }
++
++    fun addListener(listener: MediaDataListener) {
++        listenerManager.addListener(listener)
++
++        listenerManager.notifyOnBackground {
++            if (it === listener) {
++                val session = currentSession
++                it.onPlaybackStateChanged(session.playbackState)
++                it.onMetadataChanged(session.title, session.artist)
++                it.onAlbumArtChanged(session.albumArt)
++                it.onAppIconChanged(session.appIcon)
++                session.mediaColor?.let { color -> it.onMediaColorsChanged(color) }
++            }
++        }
++    }
++
++    fun removeListener(listener: MediaDataListener) = listenerManager.removeListener(listener)
++
++    private fun updateSession(session: MediaSessionSnapshot?) {
++        val previous = currentSession
++        val updated = session?.resolve() ?: ResolvedMediaSession()
++        if (previous == updated) return
++        currentSession = updated
++
++        if (previous.playbackState != updated.playbackState) {
++            listenerManager.notifyOnBackground {
++                it.onPlaybackStateChanged(updated.playbackState)
++            }
++        }
++        if (previous.title != updated.title || previous.artist != updated.artist) {
++            listenerManager.notifyOnBackground { it.onMetadataChanged(updated.title, updated.artist) }
++        }
++        if (previous.albumArt !== updated.albumArt) {
++            listenerManager.notifyOnBackground { it.onAlbumArtChanged(updated.albumArt) }
++        }
++        if (previous.appIcon !== updated.appIcon) {
++            listenerManager.notifyOnBackground { it.onAppIconChanged(updated.appIcon) }
++        }
++        if (previous.mediaColor != updated.mediaColor && updated.mediaColor != null) {
++            listenerManager.notifyOnBackground { it.onMediaColorsChanged(updated.mediaColor) }
++        }
++    }
++
++    private fun MediaInteractor.currentSessionSnapshot(): MediaSessionSnapshot? {
++        val currentSessions = sessions
++        val currentSession = currentSessions.getOrNull(currentCarouselIndex)
++        val session =
++            currentSession?.takeIf { it.isDisplayable() }
++                ?: currentSessions.firstOrNull { it.isDisplayable() }
++                ?: return null
++        return MediaSessionSnapshot(
++            playbackState = session.state.toPlaybackState(),
++            albumArt = session.background,
++            appIcon = session.appIconModel.appIcon,
++            mediaColor = session.colorScheme?.primary?.toArgb(),
++            title = session.title,
++            artist = session.subtitle.orEmpty(),
++        )
++    }
++
++    private fun MediaSessionModel.isDisplayable(): Boolean = isActive && title.isNotBlank()
++
++    private fun MediaSessionState.toPlaybackState(): Int =
++        when (this) {
++            MediaSessionState.Playing -> PlaybackState.STATE_PLAYING
++            MediaSessionState.Paused -> PlaybackState.STATE_PAUSED
++            MediaSessionState.Buffering -> PlaybackState.STATE_BUFFERING
++        }
++
++    private fun Icon.toDrawable(): Drawable? =
++        when (this) {
++            is Icon.Loaded -> drawable
++            is Icon.Resource -> context.getDrawable(resId)
++        }
++
++    private fun MediaSessionSnapshot.resolve() =
++        ResolvedMediaSession(
++            playbackState = playbackState,
++            albumArt = albumArt?.toDrawable(),
++            appIcon = appIcon.toDrawable(),
++            mediaColor = mediaColor,
++            title = title,
++            artist = artist,
++        )
++
++    private data class MediaSessionSnapshot(
++        val playbackState: Int,
++        val albumArt: Icon?,
++        val appIcon: Icon,
++        val mediaColor: Int?,
++        val title: String,
++        val artist: String,
++    )
++
++    private data class ResolvedMediaSession(
++        val playbackState: Int = PlaybackState.STATE_NONE,
++        val albumArt: Drawable? = null,
++        val appIcon: Drawable? = null,
++        val mediaColor: Int? = null,
++        val title: String = "",
++        val artist: String = "",
++    )
++
++    companion object {
++        @Volatile
++        private var INSTANCE: MediaSessionManager? = null
++
++        @JvmStatic
++        fun get(): MediaSessionManager {
++            return INSTANCE ?: synchronized(this) {
++                INSTANCE ?: throw IllegalStateException("MediaSessionManager not initialized yet")
++            }
++        }
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/penguin/CompactText.kt b/packages/SystemUI/src/com/android/systemui/penguin/CompactText.kt
+new file mode 100644
+index 000000000000..9c22c29c9eca
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/penguin/CompactText.kt
+@@ -0,0 +1,16 @@
++/*
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.penguin
++
++import android.app.Notification.Metric
++import android.app.Notification.ResolvedBasicCompactContent
++import com.android.systemui.notifications.content.shared.model.PromotedNotificationContentModel
++
++/** The few words a promoted notification wants in the status bar, if they are plain text. */
++val PromotedNotificationContentModel.shortCriticalText: String?
++    get() =
++        ((compactContent as? ResolvedBasicCompactContent)?.text as? Metric.FixedText)
++            ?.value
++            ?.toString()
+diff --git a/packages/SystemUI/src/com/android/systemui/penguin/PenguinHooksModule.kt b/packages/SystemUI/src/com/android/systemui/penguin/PenguinHooksModule.kt
+index 41a1ae8aa481..ab50ac797143 100644
+--- a/packages/SystemUI/src/com/android/systemui/penguin/PenguinHooksModule.kt
++++ b/packages/SystemUI/src/com/android/systemui/penguin/PenguinHooksModule.kt
+@@ -6,17 +6,23 @@
+ package com.android.systemui.penguin
+ 
+ import com.android.systemui.CoreStartable
++import com.android.systemui.penguin.media.PenguinMediaOutput
+ import com.android.systemui.penguin.qs.PenguinQsPanels
+ import com.android.systemui.statusbar.quickactions.dynamicisland.media.MediaControlChipModule
+ import com.android.systemui.statusbar.quickactions.popups.IslandCallHeadsUpStartable
+ import com.android.systemui.statusbar.quickactions.popups.ui.binder.DynamicIsland
+ import dagger.Binds
++import dagger.BindsOptionalOf
+ import dagger.Module
+ import dagger.multibindings.ClassKey
+ import dagger.multibindings.IntoMap
+ 
+ @Module(includes = [MediaControlChipModule::class])
+ interface PenguinHooksModule {
++    @BindsOptionalOf fun optionalStatusBarIsland(): StatusBarIsland
++
++    @BindsOptionalOf fun optionalQsPanels(): QsPanels
++
+     @Binds fun statusBarIsland(impl: DynamicIsland): StatusBarIsland
+ 
+     @Binds fun qsPanels(impl: PenguinQsPanels): QsPanels
+@@ -25,4 +31,9 @@ interface PenguinHooksModule {
+     @IntoMap
+     @ClassKey(IslandCallHeadsUpStartable::class)
+     fun islandCallHeadsUpStartable(impl: IslandCallHeadsUpStartable): CoreStartable
++
++    @Binds
++    @IntoMap
++    @ClassKey(PenguinMediaOutput.Startable::class)
++    fun mediaOutputStartable(impl: PenguinMediaOutput.Startable): CoreStartable
+ }
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/ScrimController.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/ScrimController.java
+index 433bccf4c010..a331477df7c9 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/ScrimController.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/ScrimController.java
+@@ -1806,4 +1806,9 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
+             scheduleUpdate();
+         }
+     }
++
++    /** How dark the scrim behind the notifications is drawn right now. */
++    public float getScrimBehindAlpha() {
++        return mScrimBehind == null ? 0f : mScrimBehind.getViewAlpha();
++    }
+ }
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/domain/interactor/MediaControlChipInteractor.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/domain/interactor/MediaControlChipInteractor.kt
+index 9551032cc54f..3f29218bccf5 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/domain/interactor/MediaControlChipInteractor.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/domain/interactor/MediaControlChipInteractor.kt
+@@ -16,6 +16,7 @@
+ 
+ package com.android.systemui.statusbar.quickactions.dynamicisland.media.domain.interactor
+ 
++import com.android.systemui.media.remedia.data.model.MediaDataUtils
+ import com.android.systemui.media.controls.shared.MediaSeekBarStyle
+ import android.app.PendingIntent
+ import android.content.Context
+@@ -36,7 +37,6 @@ import com.android.systemui.common.shared.model.Icon as UiIcon
+ import com.android.systemui.dagger.SysUISingleton
+ import com.android.systemui.dagger.qualifiers.Application
+ import com.android.systemui.dagger.qualifiers.Background
+-import com.android.systemui.media.NotificationMediaManager
+ import com.android.systemui.media.controls.shared.model.MediaAction
+ import com.android.systemui.media.controls.shared.model.MediaButton
+ import com.android.systemui.media.controls.shared.model.MediaData
+@@ -318,14 +318,14 @@ private fun MediaDataModel.toMediaControlState(
+         model =
+             MediaControlChipModel(
+                 packageName = packageName,
+-                appIcon = appIcon,
+-                artworkIcon = background ?: appIcon,
++                appIcon = appIconModel.appIcon,
++                artworkIcon = background ?: appIconModel.appIcon,
+                 appName = appName,
+                 artistName = subtitle,
+                 songName = title,
+-                playOrPause = playbackStateActions?.getActionById(R.id.actionPlayPause),
+-                nextAction = playbackStateActions?.getActionById(R.id.actionNext),
+-                previousAction = playbackStateActions?.getActionById(R.id.actionPrev),
++                playOrPause = playbackStateActions?.playOrPause,
++                nextAction = playbackStateActions?.nextOrCustom,
++                previousAction = playbackStateActions?.prevOrCustom,
+                 openApp =
+                     clickIntent.toAction(
+                         activityStarter = activityStarter,
+@@ -360,9 +360,9 @@ private fun MediaData.toMediaControlState(
+                 appName = app,
+                 artistName = artist,
+                 songName = song,
+-                playOrPause = semanticActions?.getActionById(R.id.actionPlayPause),
+-                nextAction = semanticActions?.getActionById(R.id.actionNext),
+-                previousAction = semanticActions?.getActionById(R.id.actionPrev),
++                playOrPause = semanticActions?.playOrPause,
++                nextAction = semanticActions?.nextOrCustom,
++                previousAction = semanticActions?.prevOrCustom,
+                 openApp =
+                     clickIntent.toAction(
+                         activityStarter = activityStarter,
+@@ -381,7 +381,7 @@ private fun MediaData.toMediaControlState(
+ }
+ 
+ private fun MediaData.playOrPauseLooksPlaying(): Boolean {
+-    val description = semanticActions?.getActionById(R.id.actionPlayPause)?.contentDescription
++    val description = semanticActions?.playOrPause?.contentDescription
+     return description?.toString()?.lowercase()?.contains("pause") == true
+ }
+ 
+@@ -414,7 +414,7 @@ private fun PendingIntent?.toAction(
+                     null,
+                 )
+             } else {
+-                activityStarter.postStartActivityDismissingKeyguard(pendingIntent, null)
++                activityStarter.postStartActivityDismissingKeyguard(pendingIntent)
+             }
+         }
+     }
+@@ -511,7 +511,7 @@ private fun MediaController.resolvePlaybackInfo(context: Context): PlaybackInfo
+         previousAction =
+             if (playbackState?.supportsPlaybackAction(PlaybackState.ACTION_SKIP_TO_PREVIOUS) == true)
+                 MediaAction(
+-                    icon = context.getDrawable(PenguinR.drawable.ic_skip_previous_filled),
++                    icon = context.getDrawable(PenguinR.drawable.ic_penguin_media_previous),
+                     action = Runnable { transportControls.skipToPrevious() },
+                     contentDescription = context.getString(R.string.controls_media_button_prev),
+                     background = null,
+@@ -519,7 +519,7 @@ private fun MediaController.resolvePlaybackInfo(context: Context): PlaybackInfo
+         nextAction =
+             if (playbackState?.supportsPlaybackAction(PlaybackState.ACTION_SKIP_TO_NEXT) == true)
+                 MediaAction(
+-                    icon = context.getDrawable(PenguinR.drawable.ic_skip_next_filled),
++                    icon = context.getDrawable(PenguinR.drawable.ic_penguin_media_next),
+                     action = Runnable { transportControls.skipToNext() },
+                     contentDescription = context.getString(R.string.controls_media_button_next),
+                     background = null,
+@@ -548,7 +548,7 @@ private fun MediaController.resolvePlaybackInfo(context: Context): PlaybackInfo
+ 
+ private fun PlaybackState.computeActualPosition(durationMs: Long): Long {
+     var currentPosition = position.coerceAtLeast(0L)
+-    if (NotificationMediaManager.isPlayingState(state) && lastPositionUpdateTime > 0L) {
++    if (MediaDataUtils.isPlayingState(state) && lastPositionUpdateTime > 0L) {
+         currentPosition =
+             ((playbackSpeed * (SystemClock.elapsedRealtime() - lastPositionUpdateTime)).toLong() +
+                     position)
+@@ -562,7 +562,7 @@ private fun PlaybackState.toPlayPauseAction(
+     controller: MediaController,
+ ): MediaAction? {
+     return when {
+-        NotificationMediaManager.isPlayingState(state) && supportsPlaybackAction(PlaybackState.ACTION_PAUSE) ->
++        MediaDataUtils.isPlayingState(state) && supportsPlaybackAction(PlaybackState.ACTION_PAUSE) ->
+             MediaAction(
+                 icon = context.getDrawable(R.drawable.ic_media_pause_button),
+                 action = Runnable { controller.togglePlayPause() },
+@@ -582,7 +582,7 @@ private fun PlaybackState.toPlayPauseAction(
+ 
+ // The action outlives the playback state it was built for, so decide at click time.
+ private fun MediaController.togglePlayPause() {
+-    if (playbackState?.let { NotificationMediaManager.isPlayingState(it.state) } == true) {
++    if (playbackState?.let { MediaDataUtils.isPlayingState(it.state) } == true) {
+         transportControls.pause()
+     } else {
+         transportControls.play()
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/ui/compose/MediaControlPopup.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/ui/compose/MediaControlPopup.kt
+index 5a2561176fae..6ae56c967c4c 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/ui/compose/MediaControlPopup.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/dynamicisland/media/ui/compose/MediaControlPopup.kt
+@@ -176,7 +176,7 @@ fun MediaControlPopup(
+             ) {
+                 MediaActionButton(
+                     action = model.previousAction,
+-                    iconOverrideId = PenguinR.drawable.ic_skip_previous_filled,
++                    iconOverrideId = PenguinR.drawable.ic_penguin_media_previous,
+                     containerColor = LocalContentColor.current.copy(alpha = 0.11f),
+                     iconTint = LocalContentColor.current,
+                     buttonSize = 52.dp,
+@@ -191,7 +191,7 @@ fun MediaControlPopup(
+                 )
+                 MediaActionButton(
+                     action = model.nextAction,
+-                    iconOverrideId = PenguinR.drawable.ic_skip_next_filled,
++                    iconOverrideId = PenguinR.drawable.ic_penguin_media_next,
+                     containerColor = LocalContentColor.current.copy(alpha = 0.11f),
+                     iconTint = LocalContentColor.current,
+                     buttonSize = 52.dp,
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/flashlight/ui/viewmodel/FlashlightPopupChipViewModel.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/flashlight/ui/viewmodel/FlashlightPopupChipViewModel.kt
+index 85adb3142818..2986071a6f08 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/flashlight/ui/viewmodel/FlashlightPopupChipViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/flashlight/ui/viewmodel/FlashlightPopupChipViewModel.kt
+@@ -75,10 +75,6 @@ constructor(
+                                 override fun onFlashlightAvailabilityChanged(available: Boolean) {
+                                     trySend(readFlashlightState())
+                                 }
+-
+-                                override fun onFlashlightStrengthChanged(level: Int) {
+-                                    trySend(readFlashlightState())
+-                                }
+                             }
+ 
+                         flashlightController.addCallback(callback)
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/liveactivity/ui/viewmodel/LiveActivityPopupChipsViewModel.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/liveactivity/ui/viewmodel/LiveActivityPopupChipsViewModel.kt
+index 328e7fda8fde..a8cdd5ef5298 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/liveactivity/ui/viewmodel/LiveActivityPopupChipsViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/liveactivity/ui/viewmodel/LiveActivityPopupChipsViewModel.kt
+@@ -5,6 +5,7 @@
+ 
+ package com.android.systemui.statusbar.quickactions.liveactivity.ui.viewmodel
+ 
++import com.android.systemui.penguin.shortCriticalText
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.rounded.Add
+ import androidx.compose.material.icons.rounded.Flag
+@@ -14,7 +15,7 @@ import androidx.compose.material.icons.rounded.Replay
+ import androidx.compose.material.icons.rounded.Snooze
+ import androidx.compose.material.icons.rounded.Stop
+ import androidx.compose.ui.graphics.vector.ImageVector
+-import com.android.systemui.statusbar.notification.shared.Metric
++import com.android.systemui.notifications.shared.Metric
+ import java.util.Locale
+ import android.app.Notification
+ import android.content.Context
+@@ -34,7 +35,7 @@ import com.android.systemui.statusbar.NotificationLockscreenUserManager
+ import com.android.systemui.statusbar.chips.notification.domain.interactor.StatusBarNotificationChipsInteractor
+ import com.android.systemui.statusbar.chips.notification.domain.model.NotificationChipModel
+ import com.android.systemui.statusbar.notification.collection.notifcollection.CommonNotifCollection
+-import com.android.systemui.statusbar.notification.promoted.shared.model.PromotedNotificationContentModel
++import com.android.systemui.notifications.content.shared.model.PromotedNotificationContentModel
+ import com.android.systemui.statusbar.policy.KeyguardStateController
+ import com.android.systemui.statusbar.quickactions.liveactivity.shared.model.LiveActivityPopupModel
+ import com.android.systemui.statusbar.quickactions.liveactivity.shared.model.LiveActivityTime
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/livescore/ui/viewmodel/LiveScorePopupChipViewModel.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/livescore/ui/viewmodel/LiveScorePopupChipViewModel.kt
+index ed91d6e19c32..51449b3ccc69 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/livescore/ui/viewmodel/LiveScorePopupChipViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/livescore/ui/viewmodel/LiveScorePopupChipViewModel.kt
+@@ -16,6 +16,7 @@
+ 
+ package com.android.systemui.statusbar.quickactions.livescore.ui.viewmodel
+ 
++import com.android.systemui.penguin.shortCriticalText
+ import android.content.Context
+ import androidx.compose.runtime.getValue
+ import com.android.systemui.ActivityIntentHelper
+@@ -37,7 +38,7 @@ import com.android.systemui.statusbar.quickactions.popups.ui.model.PopupChipMode
+ import com.android.systemui.statusbar.quickactions.popups.ui.model.PopupContentModel
+ import com.android.systemui.statusbar.quickactions.popups.ui.viewmodel.DynamicIslandChipViewModel
+ import com.android.systemui.statusbar.notification.domain.interactor.ActiveNotificationsInteractor
+-import com.android.systemui.statusbar.notification.shared.ActiveNotificationModel
++import com.android.systemui.notifications.data.model.ActiveNotificationModel
+ import com.android.systemui.statusbar.policy.KeyguardStateController
+ import dagger.assisted.AssistedFactory
+ import dagger.assisted.AssistedInject
+@@ -126,7 +127,7 @@ constructor(
+ 
+ private fun ActiveNotificationModel.isLiveScoreCandidate(): Boolean {
+     val content = promotedContent?.privateVersion ?: return false
+-    if (callType != com.android.systemui.statusbar.notification.shared.CallType.None) {
++    if (callType != com.android.systemui.notifications.data.model.CallType.None) {
+         return false
+     }
+     if (content.shortCriticalText.isNullOrBlank()) {
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/shared/DynamicIslandFeatureSettings.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/shared/DynamicIslandFeatureSettings.kt
+index 7dfec0ff69af..c12eab3cad62 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/shared/DynamicIslandFeatureSettings.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/shared/DynamicIslandFeatureSettings.kt
+@@ -26,6 +26,7 @@ import android.provider.Settings
+ import kotlinx.coroutines.channels.awaitClose
+ import kotlinx.coroutines.flow.Flow
+ import kotlinx.coroutines.flow.callbackFlow
++import kotlinx.coroutines.flow.map
+ 
+ object DynamicIslandFeatureSettings {
+     /** Opt-in; independent of every AxDynamicBar setting. */
+@@ -93,6 +94,9 @@ object DynamicIslandFeatureSettings {
+     const val CARD_STYLE_COS = 0
+     const val CARD_STYLE_IOS = 1
+ 
++    /** How wide the capsule is drawn, in percent of its default (70-140). */
++    const val PENGUIN_WIDTH_SCALE = "status_bar_dynamic_island_penguin_width_scale"
++
+     const val POPUP_COLOR_MODE_DEFAULT = 0
+     const val POPUP_COLOR_MODE_BLUR = 1
+     const val POPUP_COLOR_MODE_SOLID_BLACK = 2
+@@ -145,6 +149,10 @@ object DynamicIslandFeatureSettings {
+             awaitClose { context.contentResolver.unregisterContentObserver(observer) }
+         }
+ 
++    /** A setting kept in percent, as a factor. */
++    fun observeDynamicIslandScale(context: Context, key: String): Flow<Float> =
++        observeDynamicIslandInt(context, key, 100).map { it.coerceIn(70, 140) / 100f }
++
+     fun ContentResolver.readDynamicIslandFeatureEnabled(
+         key: String,
+         defaultValue: Boolean = true,
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/shared/PendingIntentActions.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/shared/PendingIntentActions.kt
+index f21163c2841b..1c7dd90d19a4 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/shared/PendingIntentActions.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/shared/PendingIntentActions.kt
+@@ -45,7 +45,7 @@ fun PendingIntent?.toActivityLaunchAction(
+                     null,
+                 )
+             } else {
+-                activityStarter.postStartActivityDismissingKeyguard(pendingIntent, null)
++                activityStarter.postStartActivityDismissingKeyguard(pendingIntent)
+             }
+         }
+     }
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/binder/DynamicIsland.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/binder/DynamicIsland.kt
+index f2c3e2c0a66b..5ac04b8093ce 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/binder/DynamicIsland.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/binder/DynamicIsland.kt
+@@ -40,8 +40,8 @@ import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFe
+ import com.android.systemui.statusbar.quickactions.popups.ui.compose.StatusBarDynamicIslandContainer
+ import com.android.systemui.statusbar.quickactions.popups.ui.compose.dynamicIslandAvoidsAppHandles
+ import com.android.systemui.statusbar.quickactions.popups.ui.viewmodel.DynamicIslandChipsViewModelStore
+-import com.android.wm.shell.windowdecor.viewholder.AppHandlePositionCallback
+-import com.android.wm.shell.windowdecor.viewholder.AppHandles
++import com.android.wm.shell.windowdecor.WindowDecorations
++import com.android.wm.shell.windowdecor.caption.apphandle.AppHandlePositionCallback
+ import java.util.Optional
+ import java.util.concurrent.Executor
+ import javax.inject.Inject
+@@ -51,7 +51,7 @@ class DynamicIsland
+ constructor(
+     private val chipsViewModelStore: DynamicIslandChipsViewModelStore,
+     private val keyguardViewBinder: KeyguardDynamicIslandViewBinder,
+-    private val appHandles: Optional<AppHandles>,
++    private val windowDecorations: Optional<WindowDecorations>,
+     @Main private val mainExecutor: Executor,
+ ) : StatusBarIsland {
+ 
+@@ -118,15 +118,15 @@ constructor(
+                             }
+                         val appHandleBounds by
+                             produceState(emptyList<Rect>(), context.displayId) {
+-                                val handles = appHandles.orElse(null) ?: return@produceState
++                                val handles = windowDecorations.orElse(null) ?: return@produceState
+                                 val listener = AppHandlePositionCallback { all ->
+                                     value =
+                                         all.values
+                                             .filter { it.displayId == context.displayId }
+                                             .map { it.rect }
+                                 }
+-                                handles.addListener(mainExecutor, listener)
+-                                awaitDispose { handles.removeListener(listener) }
++                                handles.addAppHandlePositionListener(mainExecutor, listener)
++                                awaitDispose { handles.removeAppHandlePositionListener(listener) }
+                             }
+                         val island = @Composable {
+                             StatusBarDynamicIslandContainer(
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandMotion.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandMotion.kt
+index 1e3f4e1c742b..2e8e83a5e355 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandMotion.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandMotion.kt
+@@ -5,6 +5,7 @@
+ 
+ package com.android.systemui.statusbar.quickactions.popups.ui.compose
+ 
++import androidx.compose.animation.core.VisibilityThreshold
+ import androidx.compose.animation.core.SpringSpec
+ import androidx.compose.animation.core.spring
+ import androidx.compose.ui.unit.IntOffset
+@@ -47,6 +48,10 @@ internal object IslandMotion {
+     val ContentFade: SpringSpec<Float> =
+         spring(dampingRatio = 0.92f, stiffness = 300f, visibilityThreshold = 0.005f)
+ 
++    /** The same motion for things that slide. */
++    val ContentSlide: SpringSpec<IntOffset> =
++        spring(0.92f, 300f, visibilityThreshold = IntOffset.VisibilityThreshold)
++
+     /** Immediate tactile feedback on finger-down. */
+     val PressDown: SpringSpec<Float> =
+         spring(dampingRatio = 1.0f, stiffness = 1200f, visibilityThreshold = 0.001f)
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/PopupSurface.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/PopupSurface.kt
+index 6a7156465e12..ac0f77e7711d 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/PopupSurface.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/PopupSurface.kt
+@@ -109,7 +109,6 @@ private fun Modifier.plainBlurBehind(
+                 else -> 0f
+             }
+         blur.setVisible(true, false)
+-        blur.setMaterial(PLAIN_BLUR)
+         blur.setColor(overlayColor)
+         blur.alpha = (glassAlpha().coerceIn(0f, 1f) * 255).roundToInt()
+         blur.setBlurRadius(radius.toPx().toInt())
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/RollingNumericText.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/RollingNumericText.kt
+index 1d9ae7f07b6f..0e5bfd2c70a8 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/RollingNumericText.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/RollingNumericText.kt
+@@ -75,9 +75,9 @@ internal fun RollingNumericText(
+                         } else {
+                             1
+                         }
+-                    (slideInVertically(IslandMotion.ContentFade) { h -> direction * h / 2 } +
++                    (slideInVertically(IslandMotion.ContentSlide) { h -> direction * h / 2 } +
+                         fadeIn(IslandMotion.ContentFade)) togetherWith
+-                        (slideOutVertically(IslandMotion.ContentFade) { h -> -direction * h / 2 } +
++                        (slideOutVertically(IslandMotion.ContentSlide) { h -> -direction * h / 2 } +
+                             fadeOut(IslandMotion.ContentFade))
+                 },
+                 label = "island_digit_$index",
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/viewmodel/SystemEventPopupMapper.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/viewmodel/SystemEventPopupMapper.kt
+index 214c30839a48..c6748c87b54d 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/viewmodel/SystemEventPopupMapper.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/viewmodel/SystemEventPopupMapper.kt
+@@ -60,9 +60,11 @@ class SystemEventPopupMapper @Inject constructor(
+ 
+         val divider = context.resources.getInteger(R.integer.config_currentInfoDivider).coerceAtLeast(1)
+         val locale = context.resources.configuration.locales[0]
++        val maxCurrent = intent.getIntExtra(BatteryManager.EXTRA_MAX_CHARGING_CURRENT, -1)
++        val temperature = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
+         val voltage = intent.getIntExtra(BatteryManager.EXTRA_MAX_CHARGING_VOLTAGE, -1)
+         return buildList {
+-            val currentMa = status.maxChargingCurrent / divider
++            val currentMa = maxCurrent.toFloat() / divider
+             if (currentMa > 0f) {
+                 val useAmps = currentMa >= 1000f
+                 add(ChargingDetailModel(
+@@ -82,14 +84,14 @@ class SystemEventPopupMapper @Inject constructor(
+             if (voltage > 0) {
+                 add(ChargingDetailModel(
+                     label = context.getString(PenguinR.string.dynamic_island_charging_voltage),
+-                    value = String.format(locale, "%.1f", status.maxChargingVoltage / 1000000f),
++                    value = String.format(locale, "%.1f", voltage / 1000000f),
+                     unit = "V",
+                 ))
+             }
+-            if (status.temperature > 0f) {
++            if (temperature > 0) {
+                 add(ChargingDetailModel(
+                     label = context.getString(PenguinR.string.dynamic_island_charging_temperature),
+-                    value = String.format(locale, "%.1f", status.temperature / 10f),
++                    value = String.format(locale, "%.1f", temperature / 10f),
+                     unit = "°C",
+                 ))
+             }
+diff --git a/packages/SystemUI/src/com/android/systemui/util/ScrimUtils.kt b/packages/SystemUI/src/com/android/systemui/util/ScrimUtils.kt
+new file mode 100644
+index 000000000000..291ec6ee6be8
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/util/ScrimUtils.kt
+@@ -0,0 +1,351 @@
++/*
++ * Copyright (C) 2025 The AxionAOSP Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.systemui.util
++
++import android.content.Context
++import android.os.Handler
++import android.os.Looper
++import android.service.notification.StatusBarNotification
++import android.view.View
++import android.view.ViewTreeObserver
++import com.android.systemui.Dependency
++import com.android.systemui.penguin.DepthSubject
++import com.android.systemui.scene.shared.flag.SceneContainerFlag
++import com.android.systemui.statusbar.StatusBarState.KEYGUARD
++import com.android.systemui.statusbar.StatusBarState.SHADE_LOCKED
++import com.android.systemui.statusbar.phone.ScrimController
++import java.util.concurrent.atomic.AtomicBoolean
++
++/* Scrim - aka testing utils */
++class ScrimUtils private constructor(context: Context?) {
++
++    interface ScrimEventListener {
++        fun onKeyguardShowingChanged(showing: Boolean) {}
++        fun onKeyguardFadingAwayChanged(fadingAway: Boolean) {}
++        fun onKeyguardGoingAwayChanged(goingAway: Boolean) {}
++        fun onPrimaryBouncerShowingChanged(showing: Boolean) {}
++        fun onDozingChanged(dozing: Boolean) {}
++        fun onExpandedFractionChanged(expandedFraction: Float) {}
++        fun onBarStateChanged(state: Int) {}
++        fun onQsVisibilityChanged(visible: Boolean) {}
++        fun onStartedWakingUp() {}
++        fun onScreenTurnedOff() {}
++        fun onUserChanged() {}
++        fun setPulsing(pulsing: Boolean) {}
++        fun onNotificationPosted(sbn: StatusBarNotification) {}
++        fun onNotificationRemoved(sbn: StatusBarNotification) {}
++    }
++
++    private val listeners = WeakListenerManager<ScrimEventListener>()
++    private val mainHandler = Handler(Looper.getMainLooper())
++
++    private val mQsVisible = AtomicBoolean()
++    private val mPulsing = AtomicBoolean()
++    private val mFadingAwayDuration = 500L
++
++    private val mContext: Context by lazy {
++        context ?: throw IllegalStateException("ScrimUtils requires a valid Context")
++    }
++
++    private val mScrimController: ScrimController? by lazy {
++        try {
++            Dependency.get(ScrimController::class.java)
++        } catch (e: Throwable) {
++            null
++        }
++    }
++
++    private var mWallpaperDepthUtils: DepthSubject? = null
++
++    fun setWallpaperDepthUtils(utils: DepthSubject) {
++        mWallpaperDepthUtils = utils
++    }
++
++    @Volatile private var mIsDozing: Boolean? = null
++    @Volatile private var mKeyguardShowing: Boolean? = null
++    @Volatile private var mExpandedFraction: Float? = null
++    @Volatile private var mBarState: Int? = null
++    @Volatile private var mAwake: Boolean? = null
++
++    @Volatile private var mShadeExpandedForScene: Boolean? = null
++
++    private val mStateIsKeyguard get() = mBarState == SHADE_LOCKED || mBarState == KEYGUARD
++
++    private var keyguardRetryRunnable: Runnable? = null
++
++    companion object {
++        @Volatile private var instance: ScrimUtils? = null
++
++        @JvmStatic
++        fun get(): ScrimUtils =
++            instance ?: synchronized(this) {
++                instance ?: ScrimUtils(null).also { instance = it }
++            }
++
++        @JvmStatic
++        fun get(context: Context): ScrimUtils =
++            instance ?: synchronized(this) {
++                instance ?: ScrimUtils(context).also { instance = it }
++            }
++    }
++
++    fun addListener(listener: ScrimEventListener) = listeners.addListener(listener)
++    fun removeListener(listener: ScrimEventListener) = listeners.removeListener(listener)
++
++    fun setKeyguardShowing(showing: Boolean) {
++        if (mKeyguardShowing == null || mKeyguardShowing != showing) {
++            mKeyguardShowing = showing
++            listeners.notifyOnMain { it.onKeyguardShowingChanged(showing) }
++            if (showing) {
++                mainHandler.postDelayed({
++                    mWallpaperDepthUtils?.updateDepthWallpaperVisibility()
++                    mWallpaperDepthUtils?.updateDepthWallpaper()
++                }, 120)
++            } else {
++                mWallpaperDepthUtils?.hideDepthWallpaperImmediate()
++            }
++        }
++    }
++
++    fun onKeyguardFadingAwayChanged(fadingAway: Boolean) {
++        listeners.notifyOnMain { it.onKeyguardFadingAwayChanged(fadingAway) }
++        postKeyguardRetry()
++        if (fadingAway) {
++            mWallpaperDepthUtils?.hideDepthWallpaper()
++            mWallpaperDepthUtils?.hideDepthWallpaperImmediate()
++        } else {
++            restoreDepthWallpaper()
++        }
++    }
++
++    fun onKeyguardGoingAwayChanged(goingAway: Boolean) {
++        listeners.notifyOnMain { it.onKeyguardGoingAwayChanged(goingAway) }
++        postKeyguardRetry()
++        if (goingAway) {
++            if (!SceneContainerFlag.isEnabled) mWallpaperDepthUtils?.hideDepthWallpaper()
++        } else {
++            restoreDepthWallpaper()
++        }
++    }
++
++    fun onPrimaryBouncerShowingChanged(showing: Boolean) {
++        listeners.notifyOnMain { it.onPrimaryBouncerShowingChanged(showing) }
++        postKeyguardRetry()
++        mWallpaperDepthUtils?.onBouncerShowingChanged(showing)
++        if (!showing) restoreDepthWallpaper()
++    }
++
++    private fun restoreDepthWallpaper() {
++        if (!mStateIsKeyguard) return
++        mWallpaperDepthUtils?.updateDepthWallpaperVisibility()
++        mainHandler.postDelayed({ mWallpaperDepthUtils?.updateDepthWallpaperVisibility() }, 200)
++        mainHandler.postDelayed({ mWallpaperDepthUtils?.updateDepthWallpaperVisibility() }, 500)
++    }
++
++    private fun postKeyguardRetry() {
++        keyguardRetryRunnable?.let { mainHandler.removeCallbacks(it) }
++        keyguardRetryRunnable = Runnable {
++            listeners.notifyOnMain { it.onKeyguardShowingChanged(mKeyguardShowing == true) }
++        }
++        mainHandler.postDelayed(keyguardRetryRunnable!!, mFadingAwayDuration)
++    }
++
++    fun setExpandedFraction(fraction: Float) {
++        if (mExpandedFraction == null ||
++            ((fraction == 0.0f || fraction == 1.0f) && mExpandedFraction != fraction)) {
++            mExpandedFraction = fraction
++            listeners.notifyOnBackground { it.onExpandedFractionChanged(fraction) }
++        }
++    }
++
++    fun onDozingChanged(dozing: Boolean) {
++        if (mIsDozing == null || mIsDozing != dozing) {
++            mIsDozing = dozing
++            listeners.notify { it.onDozingChanged(dozing) }
++            mWallpaperDepthUtils?.onDozingChanged(dozing)
++            if (dozing) {
++                setKeyguardShowing(true)
++            } else {
++                val shouldShowKeyguard = mStateIsKeyguard || mPulsing.get()
++                setKeyguardShowing(shouldShowKeyguard)
++                // Additional refresh when exiting doze to ensure depth wallpaper appears
++                if (mStateIsKeyguard) {
++                    mainHandler.postDelayed({
++                        mWallpaperDepthUtils?.updateDepthWallpaper(true)
++                        mWallpaperDepthUtils?.updateDepthWallpaperVisibility()
++                    }, 200)
++                    mainHandler.postDelayed({
++                        mWallpaperDepthUtils?.updateDepthWallpaperVisibility()
++                    }, 500)
++                }
++            }
++        }
++    }
++
++    fun setBarState(state: Int) {
++        if (mBarState == null || mBarState != state) {
++            mBarState = state
++            listeners.notifyOnMain { it.onBarStateChanged(state) }
++        }
++        // hack 4 bug:
++        // 1. user is on keyguard but is mBarState == SHADE
++        // 2. keyguard update monitor wrong state when dozing
++        val shouldShowKeyguard = mStateIsKeyguard || mIsDozing == true || mPulsing.get()
++        setKeyguardShowing(shouldShowKeyguard)
++    }
++
++    fun setQsVisible(visible: Boolean) {
++        if (mQsVisible.getAndSet(visible) != visible) {
++            listeners.notifyOnMain { it.onQsVisibilityChanged(visible) }
++            if (visible) {
++                mWallpaperDepthUtils?.hideDepthWallpaperImmediate()
++            } else if (mStateIsKeyguard) {
++                mWallpaperDepthUtils?.updateDepthWallpaperVisibility()
++                mainHandler.postDelayed({
++                    mWallpaperDepthUtils?.updateDepthWallpaper(true)
++                    mWallpaperDepthUtils?.updateDepthWallpaperVisibility()
++                }, 100)
++            }
++        }
++    }
++
++    fun setPulsing(pulsing: Boolean) {
++        if (mPulsing.getAndSet(pulsing) != pulsing) {
++            listeners.notify { it.setPulsing(pulsing) }
++            if (!pulsing && mStateIsKeyguard) {
++                mainHandler.postDelayed({
++                    mWallpaperDepthUtils?.updateDepthWallpaper(true)
++                    mWallpaperDepthUtils?.updateDepthWallpaperVisibility()
++                }, 120)
++            }
++        }
++    }
++
++    fun onStartedWakingUp() {
++        mAwake = true
++        listeners.notify { it.onStartedWakingUp() }
++        if (mStateIsKeyguard) {
++            mainHandler.postDelayed({
++                mWallpaperDepthUtils?.updateDepthWallpaper(true)
++                mWallpaperDepthUtils?.updateDepthWallpaperVisibility()
++            }, 150)
++            mainHandler.postDelayed({
++                mWallpaperDepthUtils?.updateDepthWallpaperVisibility()
++            }, 500)
++        }
++    }
++
++    fun onScreenTurnedOff() {
++        mAwake = false
++        listeners.notify { it.onScreenTurnedOff() }
++    }
++
++    fun onUserChanged() {
++        listeners.notify { it.onUserChanged() }
++    }
++
++    fun onNotificationPosted(sbn: StatusBarNotification) {
++        listeners.notifyOnMain { it.onNotificationPosted(sbn) }
++    }
++
++    fun onNotificationRemoved(sbn: StatusBarNotification) {
++        listeners.notifyOnMain { it.onNotificationRemoved(sbn) }
++    }
++
++    fun isDozing(): Boolean = mIsDozing == true
++    fun isAwake(): Boolean = mAwake == true
++    fun isPulsing(): Boolean = mPulsing.get()
++    fun isKeyguardShowing(): Boolean = mKeyguardShowing == true
++
++    fun setShadeExpanded(expanded: Boolean) {
++        mShadeExpandedForScene = expanded
++        val fraction = if (expanded) 1.0f else 0.0f
++        if (mExpandedFraction == null ||
++            ((fraction == 0.0f || fraction == 1.0f) && mExpandedFraction != fraction)) {
++            mExpandedFraction = fraction
++            listeners.notifyOnBackground { it.onExpandedFractionChanged(fraction) }
++        }
++    }
++
++    fun isPanelFullyCollapsed(): Boolean {
++        if (mIsDozing == true || mPulsing.get()) {
++            return true
++        }
++        val sceneOverride = mShadeExpandedForScene
++        return if (mStateIsKeyguard) {
++            !mQsVisible.get()
++        } else if (sceneOverride != null) {
++            !sceneOverride
++        } else {
++            (mExpandedFraction ?: 0.0f) <= 0.0f
++        }
++    }
++
++    // Depth Wallpaper control methods
++    fun setViewAlpha(subjectAlpha: Float) {
++        mWallpaperDepthUtils?.setSubjectAlpha(subjectAlpha)
++    }
++
++    fun setQsExpansion(expansion: Float) {
++        val fullyCollapsed = expansion <= 0f
++        if (fullyCollapsed) {
++            mWallpaperDepthUtils?.view?.translationZ = 0f
++            if (mStateIsKeyguard) {
++                mWallpaperDepthUtils?.updateDepthWallpaper()
++                mWallpaperDepthUtils?.updateDepthWallpaperVisibility()
++            }
++        } else {
++            mWallpaperDepthUtils?.view?.translationZ = -100f
++        }
++    }
++
++    fun onScreenStateChange() {
++        updateDepthWallpaperElements()
++        mainHandler.postDelayed({
++            updateDepthWallpaperElements()
++        }, 250)
++    }
++
++    private fun updateDepthWallpaperElements() {
++        mWallpaperDepthUtils?.updateDepthWallpaperVisibility()
++    }
++
++    fun onScrimDispatched() {
++        mWallpaperDepthUtils?.updateDepthWallpaper()
++        mWallpaperDepthUtils?.updateDepthWallpaperVisibility()
++    }
++
++    fun updateDepthWallpaper() {
++        mWallpaperDepthUtils?.updateDepthWallpaper()
++    }
++
++    fun updateDepthWallpaperVisibility() {
++        mWallpaperDepthUtils?.updateDepthWallpaperVisibility()
++    }
++
++    fun hideDepthWallpaper() {
++        mWallpaperDepthUtils?.hideDepthWallpaper()
++    }
++
++    fun getScrimBehindAlphaKeyguard(): Float {
++        return try {
++            mScrimController?.getScrimBehindAlpha() ?: 0f
++        } catch (e: Throwable) {
++            0f
++        }
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/util/WeakListenerManager.kt b/packages/SystemUI/src/com/android/systemui/util/WeakListenerManager.kt
+new file mode 100644
+index 000000000000..951dc4d3fb1f
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/util/WeakListenerManager.kt
+@@ -0,0 +1,104 @@
++/*
++ * Copyright (C) 2025 The AxionAOSP Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++package com.android.systemui.util
++
++import android.os.Handler
++import android.os.HandlerThread
++import android.os.Looper
++import java.lang.ref.WeakReference
++import java.util.concurrent.ConcurrentLinkedQueue
++import java.util.concurrent.Executor
++import java.util.concurrent.Executors
++import java.util.function.Consumer
++
++class WeakListenerManager<T> {
++
++    private val listeners = ConcurrentLinkedQueue<WeakReference<T>>()
++    private var onActive: (() -> Unit)? = null
++    private var onInactive: (() -> Unit)? = null
++    private var isActive = false
++
++    private val bgExecutor: Executor = Executors.newSingleThreadExecutor()
++    private val bgThread = HandlerThread("ScrimUtils-bg").apply { start() }
++    private val bgHandler = Handler(bgThread.looper)
++    private val mainHandler = Handler(Looper.getMainLooper())
++
++    fun addListener(listener: T) {
++        if (listeners.any { it.get() === listener }) return
++        listeners.add(WeakReference(listener))
++        cleanup()
++        if (!isActive && listeners.isNotEmpty()) {
++            isActive = true
++            onActive?.invoke()
++        }
++    }
++
++    fun removeListener(listener: T) {
++        listeners.removeIf { it.get() == null || it.get() === listener }
++        cleanup()
++        if (isActive && listeners.isEmpty()) {
++            isActive = false
++            onInactive?.invoke()
++        }
++    }
++
++    fun notify(action: (T) -> Unit) {
++        if (listeners.isEmpty()) return
++        bgExecutor.execute {
++            val snapshot = listeners
++                .mapNotNull { it.get() }
++                .toMutableList()
++            cleanup()
++            if (snapshot.isNotEmpty()) {
++                for (listener in snapshot) {
++                    mainHandler.post { action(listener) }
++                }
++            }
++        }
++    }
++
++    fun notifyOnMain(action: (T) -> Unit) {
++        mainHandler.post {
++            val snapshot = listeners.mapNotNull { it.get() }.toList()
++            cleanup()
++            snapshot.forEach { listener ->
++                action(listener)
++            }
++        }
++    }
++
++    fun notifyOnBackground(action: (T) -> Unit) {
++        bgHandler.post {
++            val snapshot = listeners.mapNotNull { it.get() }.toList()
++            cleanup()
++            snapshot.forEach { listener ->
++                action(listener)
++            }
++        }
++    }
++
++    fun setLifecycleCallbacks(onActive: (() -> Unit)?, onInactive: (() -> Unit)?) {
++        this.onActive = onActive
++        this.onInactive = onInactive
++    }
++
++    fun size(): Int = listeners.count { it.get() != null }
++    fun isEmpty(): Boolean = size() == 0
++
++    private fun cleanup() {
++        listeners.removeIf { it.get() == null }
++    }
++}

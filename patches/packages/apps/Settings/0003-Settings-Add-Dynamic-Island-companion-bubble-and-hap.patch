@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <130100626+fuzailmansuri@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 12:59:34 +0000
+Subject: [PATCH 3/9] Settings: Add Dynamic Island companion bubble and haptics
+ toggles
+
+Change-Id: I4f856a923cf3e96a6df72c48058525cb968e0219
+
+---
+ res/values/dynamic_island_strings.xml |  4 ++++
+ res/xml/dynamic_island_settings.xml   | 16 +++++++++++++++-
+ 2 files changed, 19 insertions(+), 1 deletion(-)
+
+diff --git a/res/values/dynamic_island_strings.xml b/res/values/dynamic_island_strings.xml
+index 846b6c02b20..d6e5d2d322f 100644
+--- a/res/values/dynamic_island_strings.xml
++++ b/res/values/dynamic_island_strings.xml
+@@ -48,6 +48,10 @@
+     <string name="dynamic_island_ios_height_summary">Make the island as tall as the iPhone\'s, scaled to the screen width.</string>
+     <string name="dynamic_island_covered_icons_dot_title">Dot for hidden icons</string>
+     <string name="dynamic_island_covered_icons_dot_summary">Show a dot beside the island when it covers status bar icons.</string>
++    <string name="dynamic_island_companion_bubble_title">Side bubble for extra activity</string>
++    <string name="dynamic_island_companion_bubble_summary">Show a small round bubble beside the pill when two or more activities are running.</string>
++    <string name="dynamic_island_haptics_title">Haptic feedback</string>
++    <string name="dynamic_island_haptics_summary">Subtle vibration feedback when pressing, expanding, or swiping the island.</string>
+     <string name="dynamic_island_cos_glass_title">ColorOS glass cards</string>
+     <string name="dynamic_island_cos_glass_summary">Open cards as ColorOS 17 style frosted glass live cards</string>
+     <string name="dynamic_island_card_top_offset_title">Top offset</string>
+diff --git a/res/xml/dynamic_island_settings.xml b/res/xml/dynamic_island_settings.xml
+index 363214aa715..4f2c8d401b0 100644
+--- a/res/xml/dynamic_island_settings.xml
++++ b/res/xml/dynamic_island_settings.xml
+@@ -48,6 +48,20 @@
+             android:dependency="status_bar_show_dynamic_island"
+             android:defaultValue="true" />
+ 
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_companion_bubble"
++            android:title="@string/dynamic_island_companion_bubble_title"
++            android:summary="@string/dynamic_island_companion_bubble_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="true" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_haptics"
++            android:title="@string/dynamic_island_haptics_title"
++            android:summary="@string/dynamic_island_haptics_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="true" />
++
+     </PreferenceCategory>
+ 
+     <PreferenceCategory
+@@ -84,7 +98,7 @@
+             android:title="@string/dynamic_island_lockscreen_title"
+             android:summary="@string/dynamic_island_lockscreen_summary"
+             android:dependency="status_bar_show_dynamic_island"
+-            android:defaultValue="false" />
++            android:defaultValue="true" />
+ 
+     </PreferenceCategory>
+ 

@@ -1,0 +1,183 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ghosuto <clash.raja10@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add the Dynamic Island
+
+From PenguinOS, with our own motion, continuous corners, companion bubble and haptics.
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: Saikiran <bjsaikiran@gmail.com>
+Co-authored-by: grepfox <grepfox@tutamail.com>
+Co-authored-by: redducc <sushmit718@gmail.com>
+Co-authored-by: TwistedVision518 <pranavpraveen0@gmail.com>
+Source: https://github.com/Project-PenguinOS/penguin_packages_apps_PenguinSystemUI/tree/celerity
+Source: https://github.com/Project-PenguinOS/packages_apps_Settings/tree/celerity
+---
+
+diff --git a/res/values/dynamic_island_arrays.xml b/res/values/dynamic_island_arrays.xml
+index 4283f0a65c1741a07497ae03113fa1d4c69fec17..6aeff74a2ac68f1c19a5ecedb16557adde6a6ddf 100644
+--- a/res/values/dynamic_island_arrays.xml
++++ b/res/values/dynamic_island_arrays.xml
+@@ -13,6 +13,22 @@
+         <item>0</item>
+         <item>1</item>
+     </string-array>
++    <string-array name="dynamic_island_music_colors_entries">
++        <item>@string/dynamic_island_music_colors_off</item>
++        <item>@string/dynamic_island_music_colors_glow</item>
++        <item>@string/dynamic_island_music_colors_flow</item>
++        <item>@string/dynamic_island_music_colors_cover</item>
++        <item>@string/dynamic_island_music_colors_blobs</item>
++        <item>@string/dynamic_island_music_colors_blobs_blue</item>
++    </string-array>
++    <string-array name="dynamic_island_music_colors_values" translatable="false">
++        <item>0</item>
++        <item>1</item>
++        <item>2</item>
++        <item>3</item>
++        <item>4</item>
++        <item>5</item>
++    </string-array>
+     <string-array name="dynamic_island_popup_color_mode_entries">
+         <item>@string/dynamic_island_popup_color_mode_entry_default</item>
+         <item>@string/dynamic_island_popup_color_mode_entry_blur</item>
+diff --git a/res/values/dynamic_island_strings.xml b/res/values/dynamic_island_strings.xml
+index d6e5d2d322f43684e604a1710fc6a58d1a18c47f..8581f83bdde01bc469f56b6bfaff3680223cd0bc 100644
+--- a/res/values/dynamic_island_strings.xml
++++ b/res/values/dynamic_island_strings.xml
+@@ -11,6 +11,13 @@
+     <string name="dynamic_island_card_style_title">Card style</string>
+     <string name="dynamic_island_card_style_cos">ColorOS (glass, artwork glow)</string>
+     <string name="dynamic_island_card_style_ios">iOS (pitch black)</string>
++    <string name="dynamic_island_music_colors_title">Music colors</string>
++    <string name="dynamic_island_music_colors_off">Off</string>
++    <string name="dynamic_island_music_colors_glow">Soft glow</string>
++    <string name="dynamic_island_music_colors_flow">Flowing colors</string>
++    <string name="dynamic_island_music_colors_cover">Blurred cover</string>
++    <string name="dynamic_island_music_colors_blobs">Living blobs, song colors</string>
++    <string name="dynamic_island_music_colors_blobs_blue">Living blobs, blue and violet</string>
+     <string name="dynamic_island_popup_color_mode_title">Popup background</string>
+     <string name="dynamic_island_popup_color_mode_summary">Choose how expanded popups look: default, blurred wallpaper, or solid black</string>
+     <string name="dynamic_island_popup_color_mode_entry_default">Default</string>
+@@ -58,6 +65,10 @@
+     <string name="dynamic_island_card_side_margin_title">Left and right margin</string>
+     <string name="dynamic_island_card_padding_title">Inner padding</string>
+     <string name="dynamic_island_card_padding_summary">Extra space inside the cards</string>
++    <string name="dynamic_island_stack_cards_title">Stack cards</string>
++    <string name="dynamic_island_stack_cards_summary">Pile up everything that is live, calls first. Tap or pull down to see all cards.</string>
++    <string name="dynamic_island_swipe_dismiss_title">Swipe to dismiss</string>
++    <string name="dynamic_island_swipe_dismiss_summary">Swipe a card sideways to take it off the island. Nothing is stopped, and calls stay.</string>
+     <string name="dynamic_island_redesigned_media_title">Redesigned media card</string>
+     <string name="dynamic_island_redesigned_media_summary">Show the playing app and its extra buttons, like favourite and shuffle</string>
+     <string name="dynamic_island_battery_title">Charging</string>
+diff --git a/res/xml/dynamic_island_settings.xml b/res/xml/dynamic_island_settings.xml
+index 4f2c8d401b0ac62b7d40ea4f43c5721e4cf748a4..34411d09fb88560d83123e14ea8db01afcebfd4f 100644
+--- a/res/xml/dynamic_island_settings.xml
++++ b/res/xml/dynamic_island_settings.xml
+@@ -6,6 +6,7 @@
+ -->
+ <PreferenceScreen
+     xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:app="http://schemas.android.com/apk/res-auto"
+     android:key="dynamic_island_settings"
+     android:title="@string/dynamic_island_title">
+ 
+@@ -22,7 +23,7 @@
+             android:key="status_bar_dynamic_island_penguin_width_scale"
+             android:title="@string/dynamic_island_penguin_width_title"
+             android:summary="@string/dynamic_island_penguin_width_summary"
+-            android:min="70"
++            app:min="70"
+             android:max="140"
+             android:defaultValue="100"
+             android:dependency="status_bar_show_dynamic_island" />
+@@ -86,6 +87,15 @@
+             android:defaultValue="0"
+             android:dependency="status_bar_show_dynamic_island" />
+ 
++        <com.android.settings.display.island.SystemSettingListPreference
++            android:key="status_bar_dynamic_island_music_colors"
++            android:title="@string/dynamic_island_music_colors_title"
++            android:summary="%s"
++            android:entries="@array/dynamic_island_music_colors_entries"
++            android:entryValues="@array/dynamic_island_music_colors_values"
++            android:defaultValue="0"
++            android:dependency="status_bar_show_dynamic_island" />
++
+         <com.android.settings.display.island.SystemSettingSwitchPreference
+             android:key="status_bar_dynamic_island_cos_glass"
+             android:title="@string/dynamic_island_cos_glass_title"
+@@ -109,7 +119,7 @@
+         <com.android.settings.display.island.SystemSettingSeekBarPreference
+             android:key="status_bar_dynamic_island_card_top_offset"
+             android:title="@string/dynamic_island_card_top_offset_title"
+-            android:min="-24"
++            app:min="-24"
+             android:max="100"
+             android:defaultValue="0"
+             android:dependency="status_bar_show_dynamic_island" />
+@@ -117,7 +127,7 @@
+         <com.android.settings.display.island.SystemSettingSeekBarPreference
+             android:key="status_bar_dynamic_island_card_side_margin"
+             android:title="@string/dynamic_island_card_side_margin_title"
+-            android:min="0"
++            app:min="0"
+             android:max="48"
+             android:defaultValue="8"
+             android:dependency="status_bar_show_dynamic_island" />
+@@ -126,11 +136,25 @@
+             android:key="status_bar_dynamic_island_card_padding"
+             android:title="@string/dynamic_island_card_padding_title"
+             android:summary="@string/dynamic_island_card_padding_summary"
+-            android:min="0"
++            app:min="0"
+             android:max="24"
+             android:defaultValue="0"
+             android:dependency="status_bar_show_dynamic_island" />
+ 
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_stack_cards"
++            android:title="@string/dynamic_island_stack_cards_title"
++            android:summary="@string/dynamic_island_stack_cards_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_swipe_dismiss"
++            android:title="@string/dynamic_island_swipe_dismiss_title"
++            android:summary="@string/dynamic_island_swipe_dismiss_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
+         <com.android.settings.display.island.SystemSettingSwitchPreference
+             android:key="status_bar_dynamic_island_redesigned_media"
+             android:title="@string/dynamic_island_redesigned_media_title"
+diff --git a/src/com/android/settings/display/island/SystemSettingSeekBarPreference.java b/src/com/android/settings/display/island/SystemSettingSeekBarPreference.java
+index 0472f0c1eb0a4e9d14f0e3283f3e1b8f54ff0f3d..4c450ae310aafb442449a23d7f84b1dbf046f4fa 100644
+--- a/src/com/android/settings/display/island/SystemSettingSeekBarPreference.java
++++ b/src/com/android/settings/display/island/SystemSettingSeekBarPreference.java
+@@ -8,18 +8,14 @@ package com.android.settings.display.island;
+ import android.content.Context;
+ import android.util.AttributeSet;
+ 
+-import androidx.preference.SeekBarPreference;
++import com.android.settingslib.widget.SliderPreference;
+ 
+-public class SystemSettingSeekBarPreference extends SeekBarPreference {
++public class SystemSettingSeekBarPreference extends SliderPreference {
+     public SystemSettingSeekBarPreference(Context context, AttributeSet attrs) {
+         super(context, attrs);
+         setPreferenceDataStore(new SystemSettingsDataStore(context.getContentResolver()));
+-        setShowSeekBarValue(true);
+-    }
+-
+-    @Override
+-    protected void onSetInitialValue(Object defaultValue) {
+-        int def = defaultValue instanceof Integer ? (Integer) defaultValue : getMin();
+-        setValue(getPersistedInt(def));
++        setSliderIncrement(1);
++        setTickVisible(false);
++        setShowSliderValue(true);
+     }
+ }

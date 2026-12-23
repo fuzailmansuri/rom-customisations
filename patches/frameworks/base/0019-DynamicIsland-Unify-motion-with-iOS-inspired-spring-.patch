@@ -1,0 +1,530 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <130100626+fuzailmansuri@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 12:53:01 +0000
+Subject: [PATCH 019/140] DynamicIsland: Unify motion with iOS-inspired spring
+ physics
+
+Add IslandMotion presets tuned to Apple's Designing Fluid Interfaces / SwiftUI spring model (smooth & crisp, light overshoot, calm ~0.45-0.55s settle, instant press response). Replace multi-stage tween chains and mismatched damping ratios across CosIsland, StatusBarPopup, StatusBarDynamicIslandContainer, StatusBarDynamicIslandChip, and PressScale.
+
+Change-Id: I90f5513da126d5fd02630435796981f6c4496402
+
+---
+ .../popups/ui/compose/CosIsland.kt            | 94 ++++++++++---------
+ .../popups/ui/compose/IslandMotion.kt         | 63 +++++++++++++
+ .../popups/ui/compose/PressScale.kt           |  5 +-
+ .../ui/compose/StatusBarDynamicIslandChip.kt  | 12 +--
+ .../StatusBarDynamicIslandContainer.kt        | 39 +++-----
+ .../popups/ui/compose/StatusBarPopup.kt       | 88 +++++------------
+ 6 files changed, 159 insertions(+), 142 deletions(-)
+ create mode 100644 packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandMotion.kt
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/CosIsland.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/CosIsland.kt
+index 9800e4ef9dc8..ec168717c309 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/CosIsland.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/CosIsland.kt
+@@ -103,8 +103,8 @@ internal object CosIsland {
+     private val IosMaxHeight = 48.dp
+ 
+     internal suspend fun press(scale: Animatable<Float, *>, down: Boolean) {
+-        if (down) scale.animateTo(0.98f, tween(200, easing = PressDown))
+-        else scale.animateTo(1f, tween(340, easing = PressUp))
++        if (down) scale.animateTo(IslandMotion.PillPressedScale, IslandMotion.PressDown)
++        else scale.animateTo(1f, IslandMotion.PressUp)
+     }
+ }
+ 
+@@ -164,27 +164,27 @@ internal fun CosIslandShell(
+ 
+     suspend fun appear() = coroutineScope {
+         val target = nextNatural().width.toFloat()
+-        launch { width.animateTo(holePx, tween(50, easing = CosIsland.Move)) }
+-        height.animateTo(holePx, tween(50, easing = CosIsland.Move))
+-        launch { width.animateTo(target + extraPx, tween(300, easing = CosIsland.Move)) }
+-        launch { height.animateTo(heightPx, tween(300, easing = CosIsland.Move)) }
+-        launch { alpha.animateTo(1f, tween(250, delayMillis = 50, easing = CosIsland.Move)) }
+-        launch { blur.animateTo(0f, tween(250, delayMillis = 50, easing = CosIsland.Move)) }
+-        scale.animateTo(1.1f, tween(300, easing = CosIsland.Move))
+-        launch { width.animateTo(target, tween(500, easing = CosIsland.Move)) }
+-        scale.animateTo(1f, tween(500, easing = CosIsland.Move))
++        if (width.value < holePx * 0.5f) {
++            width.snapTo(holePx)
++            height.snapTo(holePx)
++            scale.snapTo(0.86f)
++        }
++        launch { width.animateTo(target, IslandMotion.Expand) }
++        launch { height.animateTo(heightPx, IslandMotion.Expand) }
++        launch { scale.animateTo(1f, IslandMotion.Expand) }
++        launch { alpha.animateTo(1f, IslandMotion.ContentFade) }
++        blur.animateTo(0f, IslandMotion.ContentFade)
+     }
+ 
+     suspend fun disappear() = coroutineScope {
+-        val linear300 = tween<Float>(300, easing = LinearEasing)
+-        val linear200 = tween<Float>(200, easing = LinearEasing)
+-        launch { width.animateTo(holePx, linear300) }
+-        launch { height.animateTo(holePx, linear300) }
+-        launch { alpha.animateTo(0f, linear200) }
+-        launch { blur.animateTo(blurPx, linear200) }
+-        scale.animateTo(0.1f, linear300)
+-        launch { width.animateTo(0f, tween(50, easing = LinearEasing)) }
+-        height.animateTo(0f, tween(50, easing = LinearEasing))
++        launch { width.animateTo(holePx, IslandMotion.Collapse) }
++        launch { height.animateTo(holePx, IslandMotion.Collapse) }
++        launch { alpha.animateTo(0f, IslandMotion.ContentFade) }
++        launch { blur.animateTo(blurPx, IslandMotion.ContentFade) }
++        scale.animateTo(0.6f, IslandMotion.Collapse)
++        width.snapTo(0f)
++        height.snapTo(0f)
++        scale.snapTo(0f)
+     }
+ 
+     // The card covers the capsule as it opens; drop it once the card is drawn over it.
+@@ -209,32 +209,41 @@ internal fun CosIslandShell(
+         height.snapTo(heightPx)
+         scale.snapTo(1f)
+         launch {
+-            width.animateTo(target, MorphLanding, initialVelocity = -target * MorphLandingSqueeze)
++            width.animateTo(
++                target,
++                IslandMotion.MorphLanding,
++                initialVelocity = -target * IslandMotion.MorphLandingSqueeze,
++            )
++        }
++        launch {
++            height.animateTo(
++                heightPx,
++                IslandMotion.MorphLanding,
++                initialVelocity = -heightPx * IslandMotion.MorphLandingSqueeze,
++            )
+         }
+         launch {
+-            height.animateTo(heightPx, MorphLanding, initialVelocity = -heightPx * MorphLandingSqueeze)
++            delay(MorphContentDelayMillis.toLong())
++            alpha.animateTo(1f, IslandMotion.ContentFade)
+         }
+-        launch { alpha.animateTo(1f, tween(220, delayMillis = MorphContentDelayMillis)) }
+-        blur.animateTo(0f, tween(260, delayMillis = MorphContentDelayMillis))
++        delay(MorphContentDelayMillis.toLong())
++        blur.animateTo(0f, IslandMotion.ContentFade)
+     }
+ 
+     suspend fun switchTo(newKey: Any) = coroutineScope {
+         val old = natural.width.toFloat().coerceAtLeast(1f)
+-        val close = tween<Float>(200, easing = LinearEasing)
+-        launch { width.animateTo(switchPx, close) }
+-        launch { height.animateTo(heightPx, close) }
+-        launch { blur.animateTo(blurPx, close) }
+-        launch { scale.animateTo((switchPx / old).coerceAtMost(1f), close) }
+-        alpha.animateTo(0f, close)
++        launch { width.animateTo(switchPx, IslandMotion.Collapse) }
++        launch { height.animateTo(heightPx, IslandMotion.Resize) }
++        launch { blur.animateTo(blurPx, IslandMotion.ContentFade) }
++        launch { scale.animateTo((switchPx / old).coerceAtMost(1f), IslandMotion.Collapse) }
++        alpha.animateTo(0f, IslandMotion.ContentFade)
+         shownKey = newKey
+         val target = nextNatural().width.toFloat()
+         scale.snapTo((switchPx / target).coerceAtMost(1f))
+-        launch { alpha.animateTo(1f, tween(200, easing = CosIsland.SwitchGrow)) }
+-        launch { blur.animateTo(0f, tween(200, easing = CosIsland.SwitchGrow)) }
+-        launch { scale.animateTo(1.1f, tween(200, easing = CosIsland.SwitchGrow)) }
+-        width.animateTo(target + extraPx, tween(200, easing = CosIsland.SwitchGrow))
+-        launch { scale.animateTo(1f, tween(500, easing = CosIsland.SwitchSettle)) }
+-        width.animateTo(target, tween(500, easing = CosIsland.SwitchSettle))
++        launch { alpha.animateTo(1f, IslandMotion.ContentFade) }
++        launch { blur.animateTo(0f, IslandMotion.ContentFade) }
++        launch { scale.animateTo(1f, IslandMotion.Switch) }
++        width.animateTo(target, IslandMotion.Switch)
+     }
+ 
+     LaunchedEffect(Unit) {
+@@ -260,7 +269,7 @@ internal fun CosIslandShell(
+     // A chip that changes between a call and anything else changes height in place.
+     LaunchedEffect(heightPx) {
+         if (height.value > 0f && alpha.value > 0.5f) {
+-            height.animateTo(heightPx, tween(300, easing = CosIsland.Move))
++            height.animateTo(heightPx, IslandMotion.Resize)
+         }
+     }
+ 
+@@ -268,7 +277,7 @@ internal fun CosIslandShell(
+         snapshotFlow { natural.width to busy }
+             .collectLatest { (w, isBusy) ->
+                 if (!isBusy && w > 0 && currentVisible) {
+-                    width.animateTo(w.toFloat(), tween(300, easing = CosIsland.Move))
++                    width.animateTo(w.toFloat(), IslandMotion.Resize)
+                 }
+             }
+     }
+@@ -338,9 +347,6 @@ internal fun CosIslandShell(
+     }
+ }
+ 
+-private const val MorphHandOverMillis = 80L
+-private const val MorphContentDelayMillis = 60
+-private const val MorphTakeOverMillis = FluidCardCloseMillis - 160L
+-private val MorphLanding = spring<Float>(dampingRatio = 0.5f, stiffness = 420f)
+-/** Landing speed, in island sizes per second: a squeeze of about 8% before it settles. */
+-private const val MorphLandingSqueeze = 1.7f
++private const val MorphHandOverMillis = 60L
++private const val MorphContentDelayMillis = 40
++private const val MorphTakeOverMillis = FluidCardCloseMillis - 180L
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandMotion.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandMotion.kt
+new file mode 100644
+index 000000000000..1e3f4e1c742b
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/IslandMotion.kt
+@@ -0,0 +1,63 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.statusbar.quickactions.popups.ui.compose
++
++import androidx.compose.animation.core.SpringSpec
++import androidx.compose.animation.core.spring
++import androidx.compose.ui.unit.IntOffset
++
++/**
++ * Shared physics presets for Dynamic Island motion.
++ *
++ * Tuned to Apple's "Designing Fluid Interfaces" / SwiftUI spring model:
++ * - No multi-stage tween chains: each property runs on a single retargetable spring so velocity is
++ *   preserved when an event interrupts an ongoing animation.
++ * - Calm ~0.45-0.55s perceptual settle with a soft, controlled bounce on growth and near-critical
++ *   damping on collapse so elements never jitter back into the camera cutout.
++ */
++internal object IslandMotion {
++    /** Pill appear and card morph open: light soft overshoot, calm ~0.48s settle. */
++    val Expand: SpringSpec<Float> =
++        spring(dampingRatio = 0.80f, stiffness = 220f, visibilityThreshold = 0.002f)
++
++    /** Pill disappear and card morph close: nearly critically damped, smooth return to cutout. */
++    val Collapse: SpringSpec<Float> =
++        spring(dampingRatio = 0.94f, stiffness = 260f, visibilityThreshold = 0.002f)
++
++    /** In-place width/height/layout shift when content updates or shifts around an app handle. */
++    val Resize: SpringSpec<Float> =
++        spring(dampingRatio = 0.84f, stiffness = 260f, visibilityThreshold = 0.002f)
++
++    /** Subtle landing squeeze when an expanded card hands control back to the capsule. */
++    val MorphLanding: SpringSpec<Float> =
++        spring(dampingRatio = 0.80f, stiffness = 280f, visibilityThreshold = 0.002f)
++
++    /** Chip switching, companion bubble transitions, and drag snap-back. */
++    val Switch: SpringSpec<Float> =
++        spring(dampingRatio = 0.82f, stiffness = 300f, visibilityThreshold = 0.002f)
++
++    /** Horizontal slide spring for switching between paged island chips. */
++    val SlideOffset: SpringSpec<IntOffset> =
++        spring(dampingRatio = 0.82f, stiffness = 300f, visibilityThreshold = IntOffset(1, 1))
++
++    /** Content alpha and blur fade: smooth, no overshoot, tracks the container spring. */
++    val ContentFade: SpringSpec<Float> =
++        spring(dampingRatio = 0.92f, stiffness = 300f, visibilityThreshold = 0.005f)
++
++    /** Immediate tactile feedback on finger-down. */
++    val PressDown: SpringSpec<Float> =
++        spring(dampingRatio = 1.0f, stiffness = 1200f, visibilityThreshold = 0.001f)
++
++    /** Soft crisp rebound on finger-up. */
++    val PressUp: SpringSpec<Float> =
++        spring(dampingRatio = 0.78f, stiffness = 620f, visibilityThreshold = 0.001f)
++
++    /** Scale applied while pressing the pill. */
++    const val PillPressedScale = 0.95f
++
++    /** Gentle landing squeeze velocity (in island sizes/sec) when card collapses to pill. */
++    const val MorphLandingSqueeze = 0.7f
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/PressScale.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/PressScale.kt
+index 28923e2eb337..c72acf17b7e3 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/PressScale.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/PressScale.kt
+@@ -30,9 +30,8 @@ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.input.pointer.pointerInput
+ import kotlinx.coroutines.launch
+ 
+-private val PressDownSpring = spring<Float>(stiffness = Spring.StiffnessMediumLow)
+-private val ReleaseSpring =
+-    spring<Float>(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
++private val PressDownSpring = IslandMotion.PressDown
++private val ReleaseSpring = IslandMotion.PressUp
+ 
+ fun Modifier.pressScale(
+     enabled: Boolean = true,
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandChip.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandChip.kt
+index 94d2a8dfdef4..243ea08b5701 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandChip.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandChip.kt
+@@ -191,7 +191,7 @@ fun StatusBarDynamicIslandChip(
+     val pressScale by
+         animateFloatAsState(
+             targetValue = if (isPressed) 0.95f else 1f,
+-            animationSpec = spring(dampingRatio = 0.55f, stiffness = 900f),
++            animationSpec = IslandMotion.PressUp,
+             label = "chipPressScale",
+         )
+ 
+@@ -405,7 +405,7 @@ private fun UtilityStatusIslandChip(
+     val pressScale by
+         animateFloatAsState(
+             targetValue = if (isPressed) 0.95f else 1f,
+-            animationSpec = spring(dampingRatio = 0.55f, stiffness = 900f),
++            animationSpec = IslandMotion.PressUp,
+             label = "utilityChipPressScale",
+         )
+     val isSystemEvent = viewModel.popupContent is PopupContentModel.SystemEvent
+@@ -1038,20 +1038,20 @@ internal fun CompanionChip(
+     val pressScale by
+         animateFloatAsState(
+             targetValue = if (isPressed) 0.9f else 1f,
+-            animationSpec = spring(dampingRatio = 0.55f, stiffness = 900f),
++            animationSpec = IslandMotion.PressUp,
+             label = "companionPressScale",
+         )
+     val appear = remember { Animatable(0.3f) }
+-    LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 480f)) }
++    LaunchedEffect(Unit) { appear.animateTo(1f, IslandMotion.Expand) }
+     val popupOpen = viewModel.isPopupShown
+     val collapse by
+         animateFloatAsState(
+             targetValue = if (popupOpen) 0f else 1f,
+             animationSpec =
+                 if (popupOpen) {
+-                    spring(dampingRatio = 0.9f, stiffness = 500f)
++                    IslandMotion.Collapse
+                 } else {
+-                    spring(dampingRatio = 0.65f, stiffness = 520f)
++                    IslandMotion.Expand
+                 },
+             label = "companionCollapse",
+         )
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandContainer.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandContainer.kt
+index 0d6ee10177e5..d1b2e26e3dfb 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandContainer.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarDynamicIslandContainer.kt
+@@ -121,7 +121,7 @@ fun StatusBarDynamicIslandContainer(
+                 } else {
+                     0f
+                 },
+-            animationSpec = tween(300, easing = FastOutSlowInEasing),
++            animationSpec = IslandMotion.Resize,
+             label = "islandAppHandleShift",
+         )
+     val cos = rememberCosFeature(CosFeature.Island)
+@@ -220,11 +220,8 @@ fun StatusBarDynamicIslandContainer(
+             switchInitialized = true
+             return@LaunchedEffect
+         }
+-        switchScaleAnim.animateTo(0.92f, tween(40, easing = FastOutSlowInEasing))
+-        switchScaleAnim.animateTo(
+-            1f,
+-            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 650f),
+-        )
++        switchScaleAnim.animateTo(0.96f, IslandMotion.PressDown)
++        switchScaleAnim.animateTo(1f, IslandMotion.Switch)
+     }
+ 
+     fun selectRelative(direction: Int) {
+@@ -415,13 +412,13 @@ fun StatusBarDynamicIslandContainer(
+                                 -1
+                             }
+                         (slideInHorizontally(
+-                            animationSpec = tween(220),
++                            animationSpec = IslandMotion.SlideOffset,
+                             initialOffsetX = { fullWidth -> slideDirection * fullWidth / 2 },
+-                        ) + fadeIn(animationSpec = tween(180))) togetherWith
++                        ) + fadeIn(animationSpec = IslandMotion.ContentFade)) togetherWith
+                             (slideOutHorizontally(
+-                                animationSpec = tween(200),
++                                animationSpec = IslandMotion.SlideOffset,
+                                 targetOffsetX = { fullWidth -> -slideDirection * fullWidth / 3 },
+-                            ) + fadeOut(animationSpec = tween(140)))
++                            ) + fadeOut(animationSpec = IslandMotion.ContentFade))
+                     }
+                 },
+                 label = "dynamic_island_chip",
+@@ -468,12 +465,7 @@ fun StatusBarDynamicIslandContainer(
+                                             } else {
+                                                 dragOffset.animateTo(
+                                                     targetValue = 0f,
+-                                                    animationSpec =
+-                                                        spring(
+-                                                            dampingRatio =
+-                                                                Spring.DampingRatioMediumBouncy,
+-                                                            stiffness = Spring.StiffnessMedium,
+-                                                        ),
++                                                    animationSpec = IslandMotion.Switch,
+                                                 )
+                                             }
+                                         }
+@@ -483,12 +475,7 @@ fun StatusBarDynamicIslandContainer(
+                                         dragScope.launch {
+                                             dragOffset.animateTo(
+                                                 targetValue = 0f,
+-                                                animationSpec =
+-                                                    spring(
+-                                                        dampingRatio =
+-                                                            Spring.DampingRatioMediumBouncy,
+-                                                        stiffness = Spring.StiffnessMedium,
+-                                                    ),
++                                                animationSpec = IslandMotion.Switch,
+                                             )
+                                         }
+                                     },
+@@ -552,8 +539,12 @@ private fun CosIslandBubble(
+     Box(Modifier.size(diameter), contentAlignment = Alignment.Center) {
+         AnimatedVisibility(
+             visible = visible,
+-            enter = scaleIn(tween(300, easing = CosIsland.Move), initialScale = 0.3f) + fadeIn(tween(200)),
+-            exit = scaleOut(tween(220, easing = CosIsland.Move), targetScale = 0.3f) + fadeOut(tween(150)),
++            enter =
++                scaleIn(IslandMotion.Expand, initialScale = 0.5f) +
++                    fadeIn(IslandMotion.ContentFade),
++            exit =
++                scaleOut(IslandMotion.Collapse, targetScale = 0.5f) +
++                    fadeOut(IslandMotion.ContentFade),
+         ) {
+             CompanionChip(
+                 viewModel = chip,
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarPopup.kt b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarPopup.kt
+index 44cbd4dc8100..d53fb40d0ad9 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarPopup.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/quickactions/popups/ui/compose/StatusBarPopup.kt
+@@ -284,26 +284,23 @@ fun StatusBarPopup(
+                     blur.snapTo(0f)
+                     alpha.snapTo(1f)
+                     coroutineScope {
+-                        launch { cardShiftX.animateTo(0f, tween(300, easing = CosCardGrow)) }
+-                        launch { translationY.animateTo(0f, tween(300, easing = CosCardGrow)) }
+-                        launch { reveal.animateTo(1f, tween(300, easing = CosCardGrow)) }
+-                        launch { veil.animateTo(0f, tween(200, delayMillis = 100, easing = CosCardEase)) }
++                        launch { cardShiftX.animateTo(0f, IslandMotion.Expand) }
++                        launch { translationY.animateTo(0f, IslandMotion.Expand) }
++                        launch { reveal.animateTo(1f, IslandMotion.Expand) }
++                        launch { veil.animateTo(0f, IslandMotion.ContentFade) }
+                         for (scale in listOf(scaleX, scaleY)) {
+-                            launch {
+-                                scale.animateTo(1.03f, tween(300, easing = CosCardGrow))
+-                                scale.animateTo(1f, tween(300, easing = CosCardEase))
+-                            }
++                            launch { scale.animateTo(1f, IslandMotion.Expand) }
+                         }
+                     }
+                 } else if (!isVisible) {
+                     coroutineScope {
+                         for (scale in listOf(scaleX, scaleY)) {
+-                            launch { scale.animateTo(0.4f, tween(400, easing = CosCardEase)) }
++                            launch { scale.animateTo(0.4f, IslandMotion.Collapse) }
+                         }
+-                        launch { cardShiftX.animateTo(fromX, tween(400, easing = CosCardMove)) }
+-                        launch { translationY.animateTo(fromY, tween(400, easing = CosCardMove)) }
+-                        launch { reveal.animateTo(0f, tween(400, easing = CosCardEase)) }
+-                        veil.animateTo(1f, tween(200, easing = CosCardEase))
++                        launch { cardShiftX.animateTo(fromX, IslandMotion.Collapse) }
++                        launch { translationY.animateTo(fromY, IslandMotion.Collapse) }
++                        launch { reveal.animateTo(0f, IslandMotion.Collapse) }
++                        veil.animateTo(1f, IslandMotion.ContentFade)
+                     }
+                 }
+                 return@LaunchedEffect
+@@ -332,42 +329,12 @@ fun StatusBarPopup(
+                 alpha.snapTo(0f)
+                 translationY.snapTo(-24f)
+                 coroutineScope {
++                    launch { scaleX.animateTo(targetValue = 1f, animationSpec = IslandMotion.Expand) }
++                    launch { scaleY.animateTo(targetValue = 1f, animationSpec = IslandMotion.Expand) }
+                     launch {
+-                        scaleX.animateTo(
+-                            targetValue = 1f,
+-                            animationSpec =
+-                                spring(
+-                                    dampingRatio = 0.72f,
+-                                    stiffness = 520f,
+-                                ),
+-                        )
+-                    }
+-                    launch {
+-                        scaleY.animateTo(
+-                            targetValue = 1f,
+-                            animationSpec =
+-                                spring(
+-                                    dampingRatio = 0.76f,
+-                                    stiffness = 520f,
+-                                ),
+-                        )
+-                    }
+-                    launch {
+-                        translationY.animateTo(
+-                            targetValue = 0f,
+-                            animationSpec =
+-                                spring(
+-                                    dampingRatio = 0.72f,
+-                                    stiffness = 520f,
+-                                ),
+-                        )
+-                    }
+-                    launch {
+-                        alpha.animateTo(
+-                            1f,
+-                            animationSpec = tween(190, easing = FastOutSlowInEasing),
+-                        )
++                        translationY.animateTo(targetValue = 0f, animationSpec = IslandMotion.Expand)
+                     }
++                    launch { alpha.animateTo(1f, animationSpec = IslandMotion.ContentFade) }
+                 }
+             } else if (!isVisible) {
+                 if (skipMotionOnDismiss) {
+@@ -391,27 +358,19 @@ fun StatusBarPopup(
+                         launch {
+                             scaleX.animateTo(
+                                 targetValue = initialScaleFromChip.x,
+-                                animationSpec =
+-                                    spring(
+-                                        dampingRatio = 0.8f,
+-                                        stiffness = Spring.StiffnessMediumLow,
+-                                    ),
++                                animationSpec = IslandMotion.Collapse,
+                             )
+                         }
+                         launch {
+                             scaleY.animateTo(
+                                 targetValue = initialScaleFromChip.y,
+-                                animationSpec =
+-                                    spring(
+-                                        dampingRatio = 0.8f,
+-                                        stiffness = Spring.StiffnessMediumLow,
+-                                    ),
++                                animationSpec = IslandMotion.Collapse,
+                             )
+                         }
+                         launch {
+-                            translationY.animateTo(-16f, animationSpec = spring(stiffness = Spring.StiffnessMedium))
++                            translationY.animateTo(-16f, animationSpec = IslandMotion.Collapse)
+                         }
+-                        launch { alpha.animateTo(0f, animationSpec = tween(160)) }
++                        launch { alpha.animateTo(0f, animationSpec = IslandMotion.ContentFade) }
+                     }
+                 }
+             }
+@@ -745,14 +704,13 @@ internal const val CosCardCloseMillis = 400
+ 
+ private val FluidBlur = 18.dp
+ private val FluidCardCorner = 32.dp
+-internal const val FluidCardCloseMillis = 380
++internal const val FluidCardCloseMillis = 460
+ 
+-/** iOS opens the island with a lively spring: it overshoots a few percent and settles. */
+-private val FluidOpenSpring = spring<Float>(dampingRatio = 0.68f, stiffness = 230f)
++/** Smooth & crisp iOS-like open spring: light soft bounce, calm ~0.48s settle. */
++private val FluidOpenSpring = IslandMotion.Expand
+ 
+-/** Closing is quicker and nearly critically damped; the island itself bounces as it lands. */
+-private val FluidCloseSpring =
+-    spring<Float>(dampingRatio = 0.9f, stiffness = 380f, visibilityThreshold = 0.002f)
++/** Closing is nearly critically damped so the card returns smoothly into the cutout. */
++private val FluidCloseSpring = IslandMotion.Collapse
+ 
+ /** The card's content shows over the middle of the morph, gone near the island on both ways. */
+ private fun fluidContentAlpha(morph: Float): Float = ((morph - 0.15f) / 0.5f).coerceIn(0f, 1f)
