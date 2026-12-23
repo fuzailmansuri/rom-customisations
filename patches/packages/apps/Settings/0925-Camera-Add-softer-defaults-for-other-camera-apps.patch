@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Camera: Add softer defaults for other camera apps
+
+Off by default.
+
+---
+
+diff --git a/res/values/pokedex_settings_strings.xml b/res/values/pokedex_settings_strings.xml
+index 637cd9077a7c10f819037122a4c42db475571f5c..7163934e8b12f9aea54adf6f5df6f16c2f1e6467 100644
+--- a/res/values/pokedex_settings_strings.xml
++++ b/res/values/pokedex_settings_strings.xml
+@@ -77,6 +77,8 @@
+     <string name="pokedex_dialer_expressive_summary">Expressive shapes, favorites and missed calls to return</string>
+     <string name="pokedex_dialer_app_calls_title">App calls in history</string>
+     <string name="pokedex_dialer_app_calls_summary">Shows WhatsApp, Telegram and other app calls beside normal ones, from now on</string>
++    <string name="pokedex_camera_softer_title">Softer camera in other apps</string>
++    <string name="pokedex_camera_softer_summary">Less sharpening and contrast in apps such as WhatsApp and Instagram. The camera app stays as it is.</string>
+ 
+     <!-- Lock screen clock. The values are clock ids: DEFAULT is Android's own, which is
+          Google's, with an optional font shape after the ';'. The rest are ClockStyle in SystemUI. -->
+diff --git a/res/xml/pokedex_settings.xml b/res/xml/pokedex_settings.xml
+index 99f460c2a42879eca9a335324a44a9966636347c..d7d4f68273a617b5d5615f565b5c4935d9b9d2c5 100644
+--- a/res/xml/pokedex_settings.xml
++++ b/res/xml/pokedex_settings.xml
+@@ -196,6 +196,11 @@
+         android:key="pokedex_system_category"
+         android:title="@string/pokedex_system_category_title">
+ 
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="camera_softer_defaults"
++            android:title="@string/pokedex_camera_softer_title"
++            android:summary="@string/pokedex_camera_softer_summary"
++            android:defaultValue="false" />
+ 
+         <Preference
+             android:key="spoofing_settings"

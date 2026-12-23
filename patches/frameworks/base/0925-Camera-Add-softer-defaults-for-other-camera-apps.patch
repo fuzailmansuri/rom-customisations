@@ -1,0 +1,127 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Camera: Add softer defaults for other camera apps
+
+Off by default.
+
+---
+
+diff --git a/core/java/android/hardware/camera2/impl/CameraDeviceImpl.java b/core/java/android/hardware/camera2/impl/CameraDeviceImpl.java
+index c0640359c848142e023c6057fbf59692c7707586..a0cce41987eff689223afd07b70d035cce267a6f 100644
+--- a/core/java/android/hardware/camera2/impl/CameraDeviceImpl.java
++++ b/core/java/android/hardware/camera2/impl/CameraDeviceImpl.java
+@@ -1169,6 +1169,7 @@ public class CameraDeviceImpl extends CameraDevice
+             templatedRequest = mRemoteDevice.createDefaultRequest(templateType);
+ 
+             disableZslIfNeeded(templatedRequest, mAppTargetSdkVersion, templateType);
++            SofterCameraDefaults.apply(mContext, mCharacteristics, templatedRequest);
+ 
+             CaptureRequest.Builder builder = new CaptureRequest.Builder(
+                     templatedRequest, /*reprocess*/false, CameraCaptureSession.SESSION_ID_NONE,
+@@ -1194,6 +1195,7 @@ public class CameraDeviceImpl extends CameraDevice
+             templatedRequest = mRemoteDevice.createDefaultRequest(templateType);
+ 
+             disableZslIfNeeded(templatedRequest, mAppTargetSdkVersion, templateType);
++            SofterCameraDefaults.apply(mContext, mCharacteristics, templatedRequest);
+ 
+             CaptureRequest.Builder builder = new CaptureRequest.Builder(
+                     templatedRequest, /*reprocess*/false, CameraCaptureSession.SESSION_ID_NONE,
+diff --git a/core/java/android/hardware/camera2/impl/SofterCameraDefaults.java b/core/java/android/hardware/camera2/impl/SofterCameraDefaults.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..569eb3e952dccea810aeff84f85517ed5fd8ece0
+--- /dev/null
++++ b/core/java/android/hardware/camera2/impl/SofterCameraDefaults.java
+@@ -0,0 +1,92 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package android.hardware.camera2.impl;
++
++import android.content.Context;
++import android.hardware.camera2.CameraCharacteristics;
++import android.hardware.camera2.CaptureRequest;
++import android.provider.Settings;
++import android.util.Log;
++
++import java.util.List;
++
++/**
++ * Less sharpening and contrast for apps that leave both to the camera's defaults.
++ *
++ * <p>The camera's own app sets these itself, but other apps, such as messengers, get defaults that
++ * overdo it. An app that does set them still has its way, as this only changes what a request
++ * starts out with.
++ */
++final class SofterCameraDefaults {
++    private static final String TAG = "SofterCameraDefaults";
++
++    /** Switched on the Pokedex page in Settings. */
++    private static final String SETTING = "camera_softer_defaults";
++
++    private static final String SHARPNESS = "org.codeaurora.qcamera3.sharpness.strength";
++    private static final String CONTRAST =
++            "org.quic.camera.ltmDynamicContrast.ltmDynamicContrastStrength";
++    private static final String CONTRAST_RANGE = CONTRAST + "Range";
++    private static final String SHADOWS =
++            "org.quic.camera.ltmDynamicContrast.ltmDarkBoostStrength";
++    private static final String SHADOWS_RANGE = SHADOWS + "Range";
++
++    /** How far to go from neutral towards the end of what the camera allows. */
++    private static final float AMOUNT = 0.3f;
++
++    private SofterCameraDefaults() {
++    }
++
++    static void apply(Context context, CameraCharacteristics camera, CameraMetadataNative request) {
++        if (context == null || context.getApplicationInfo().isSystemApp()) {
++            return;
++        }
++        try {
++            if (Settings.System.getInt(context.getContentResolver(), SETTING, 0) == 0) {
++                return;
++            }
++            List<CaptureRequest.Key<?>> supported = camera.getAvailableCaptureRequestKeys();
++            if (has(supported, SHARPNESS)) {
++                CaptureRequest.Key<Integer> key = new CaptureRequest.Key<>(SHARPNESS, int.class);
++                Integer strength = request.get(key);
++                if (strength != null) {
++                    request.set(key, strength / 2);
++                }
++            }
++            if (has(supported, CONTRAST)) {
++                float[] range = range(camera, CONTRAST_RANGE);
++                if (range != null && range[0] < 0) {
++                    request.set(new CaptureRequest.Key<>(CONTRAST, float.class),
++                            AMOUNT * range[0]);
++                }
++            }
++            if (has(supported, SHADOWS)) {
++                float[] range = range(camera, SHADOWS_RANGE);
++                if (range != null && range[1] > 0) {
++                    request.set(new CaptureRequest.Key<>(SHADOWS, float.class),
++                            AMOUNT * range[1]);
++                }
++            }
++        } catch (RuntimeException e) {
++            // Better an unchanged picture than an app without a camera.
++            Log.w(TAG, "Left the defaults as they are", e);
++        }
++    }
++
++    private static boolean has(List<CaptureRequest.Key<?>> keys, String name) {
++        for (CaptureRequest.Key<?> key : keys) {
++            if (key.getName().equals(name)) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    private static float[] range(CameraCharacteristics camera, String name) {
++        float[] range = camera.get(new CameraCharacteristics.Key<>(name, float[].class));
++        return range != null && range.length == 2 ? range : null;
++    }
++}
