@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Dialer: Add the Expressive calling screens, answering machine and app calls
+
+Also automatic recording, which stays off until chosen.
+
+---
+
+diff --git a/res/values/pokedex_settings_strings.xml b/res/values/pokedex_settings_strings.xml
+index a6ff3e5f8d9371f2cc3e99b25fe13679a1f52703..637cd9077a7c10f819037122a4c42db475571f5c 100644
+--- a/res/values/pokedex_settings_strings.xml
++++ b/res/values/pokedex_settings_strings.xml
+@@ -72,6 +72,11 @@
+     <string name="pokedex_lollipop_cards_summary">Gives notifications the nearly square corners of the first Material Design</string>
+     <string name="pokedex_mland_title">Marshmallow Land</string>
+     <string name="pokedex_mland_summary">The hidden game of Android 6, for up to six players</string>
++    <string name="pokedex_phone_category_title">Phone</string>
++    <string name="pokedex_dialer_expressive_title">New phone app design</string>
++    <string name="pokedex_dialer_expressive_summary">Expressive shapes, favorites and missed calls to return</string>
++    <string name="pokedex_dialer_app_calls_title">App calls in history</string>
++    <string name="pokedex_dialer_app_calls_summary">Shows WhatsApp, Telegram and other app calls beside normal ones, from now on</string>
+ 
+     <!-- Lock screen clock. The values are clock ids: DEFAULT is Android's own, which is
+          Google's, with an optional font shape after the ';'. The rest are ClockStyle in SystemUI. -->
+diff --git a/res/xml/pokedex_settings.xml b/res/xml/pokedex_settings.xml
+index d2eeaeda1c99c32a2a6b6a63dd8e5a1104b21cbb..99f460c2a42879eca9a335324a44a9966636347c 100644
+--- a/res/xml/pokedex_settings.xml
++++ b/res/xml/pokedex_settings.xml
+@@ -174,6 +174,22 @@
+                 android:targetClass="com.android.egg.mland.MLandActivity" />
+         </Preference>
+     </PreferenceCategory>
++
++    <PreferenceCategory
++        android:key="pokedex_phone_category"
++        android:title="@string/pokedex_phone_category_title">
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="dialer_expressive"
++            android:title="@string/pokedex_dialer_expressive_title"
++            android:summary="@string/pokedex_dialer_expressive_summary"
++            android:defaultValue="true" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="dialer_app_calls"
++            android:title="@string/pokedex_dialer_app_calls_title"
++            android:summary="@string/pokedex_dialer_app_calls_summary"
++            android:defaultValue="false" />
+     </PreferenceCategory>
+ 
+     <PreferenceCategory

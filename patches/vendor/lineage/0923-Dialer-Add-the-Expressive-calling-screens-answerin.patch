@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Dialer: Add the Expressive calling screens, answering machine and app calls
+
+Also automatic recording, which stays off until chosen.
+
+---
+
+diff --git a/overlay/common/frameworks/base/core/res/res/values/config.xml b/overlay/common/frameworks/base/core/res/res/values/config.xml
+index b34eb8fdbabb8c482185fe4be3add784e6f9b056..06c2b7093513ee061d3a1d7093ed58b4f61825c4 100644
+--- a/overlay/common/frameworks/base/core/res/res/values/config.xml
++++ b/overlay/common/frameworks/base/core/res/res/values/config.xml
+@@ -188,4 +188,7 @@
+     <string-array name="theming_defaults" translatable="false">
+         <item>*|TONAL_SPOT|#63a3ad</item>
+     </string-array>
++
++    <!-- How many calls the history keeps for each SIM. -->
++    <integer name="config_maximumCallLogEntriesPerSim">2000</integer>
+ </resources>

@@ -1,0 +1,249 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Dialer: Add the Expressive calling screens, answering machine and app calls
+
+Also automatic recording, which stays off until chosen.
+
+---
+
+diff --git a/core/java/android/app/Notification.java b/core/java/android/app/Notification.java
+index 47d61adc2b3cdcd9c9b519a6d7208da5457d35a0..a5ba115fa9d6c8d5b2c6b639cf57660ff106e1db 100644
+--- a/core/java/android/app/Notification.java
++++ b/core/java/android/app/Notification.java
+@@ -12040,9 +12040,24 @@ public class Notification implements Parcelable
+             if (lastAction != null && nonContextualActionSlotsRemaining >= 1) {
+                 resultActions.add(lastAction);
+             }
++            if (lastAction != null && isAnswerFirst()) {
++                resultActions.remove(lastAction);
++                resultActions.add(0, lastAction);
++            }
+             return resultActions;
+         }
+ 
++        /** Which side Answer is on is chosen in the phone app and the same for every app. */
++        private boolean isAnswerFirst() {
++            try {
++                return Settings.System.getInt(mBuilder.mContext.getContentResolver(),
++                        "call_answer_first", 1) != 0;
++            } catch (RuntimeException e) {
++                // Isolated processes can't read settings.
++                return true;
++            }
++        }
++
+         private RemoteViews makeCallLayout(int viewType) {
+             final boolean isCollapsed = viewType == StandardTemplateParams.VIEW_TYPE_NORMAL;
+             final boolean isHeadsUp = viewType == StandardTemplateParams.VIEW_TYPE_HEADS_UP;
+diff --git a/packages/SystemUI/src/com/android/systemui/penguin/AppCallHistory.kt b/packages/SystemUI/src/com/android/systemui/penguin/AppCallHistory.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..4cfcb87d0b549abdb7be9403dc5483cb08e5779c
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/penguin/AppCallHistory.kt
+@@ -0,0 +1,190 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.penguin
++
++import android.app.Notification
++import android.app.Person
++import android.content.Context
++import android.content.Intent
++import android.os.Bundle
++import android.provider.CallLog.Calls
++import android.service.notification.StatusBarNotification
++import android.telecom.TelecomManager
++import com.android.systemui.CoreStartable
++import com.android.systemui.dagger.SysUISingleton
++import com.android.systemui.dagger.qualifiers.Application
++import com.android.systemui.dagger.qualifiers.Background
++import com.android.systemui.islandevents.shared.CallNotificationInfo
++import com.android.systemui.settings.UserTracker
++import com.android.systemui.statusbar.notification.collection.NotificationEntry
++import com.android.systemui.statusbar.notification.collection.notifcollection.CommonNotifCollection
++import com.android.systemui.statusbar.notification.collection.notifcollection.NotifCollectionListener
++import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.observeDynamicIslandFeatureEnabled
++import javax.inject.Inject
++import kotlinx.coroutines.CoroutineDispatcher
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.flow.distinctUntilChanged
++import kotlinx.coroutines.launch
++
++/**
++ * Tells the phone app about calls in other apps, such as WhatsApp, for its call history.
++ *
++ * All that is known about them is their call notification, so a call declined there looks missed.
++ * Nothing is tracked while the switch on the Pokedex page is off.
++ */
++@SysUISingleton
++class AppCallHistory
++@Inject
++constructor(
++    @Application private val context: Context,
++    @Application private val scope: CoroutineScope,
++    @Background private val background: CoroutineDispatcher,
++    private val notifications: CommonNotifCollection,
++    private val userTracker: UserTracker,
++) : CoreStartable {
++
++    private class AppCall(val app: String, val incoming: Boolean, val start: Long) {
++        var name: String? = null
++        var video = false
++        var answered: Long? = null
++        /** Apps may swap the ringing notification for another one when the call is answered. */
++        val notifications = mutableSetOf<String>()
++        var ending: Job? = null
++    }
++
++    /** By package. Only used on the main thread. */
++    private val calls = mutableMapOf<String, AppCall>()
++
++    private val listener =
++        object : NotifCollectionListener {
++            override fun onEntryAdded(entry: NotificationEntry) = onPosted(entry.sbn)
++
++            override fun onEntryUpdated(entry: NotificationEntry) = onPosted(entry.sbn)
++
++            override fun onEntryRemoved(entry: NotificationEntry, reason: Int) =
++                onRemoved(entry.sbn)
++        }
++
++    override fun start() {
++        scope.launch {
++            observeDynamicIslandFeatureEnabled(context, SETTING, defaultValue = false)
++                .distinctUntilChanged()
++                .collect { enabled ->
++                    if (enabled) {
++                        notifications.addCollectionListener(listener)
++                    } else {
++                        notifications.removeCollectionListener(listener)
++                        calls.values.forEach { it.ending?.cancel() }
++                        calls.clear()
++                    }
++                }
++        }
++    }
++
++    private fun onPosted(sbn: StatusBarNotification) {
++        // The history belongs to one user, so a work profile's calls stay out of it.
++        if (sbn.user.identifier != userTracker.userId) return
++        val info = CallNotificationInfo.from(sbn)
++        val ringing = info?.isIncoming ?: isPlainCallRinging(sbn)
++        if (ringing == null) {
++            onRemoved(sbn)
++            return
++        }
++        val now = System.currentTimeMillis()
++        val call =
++            calls[sbn.packageName]
++                ?: AppCall(sbn.packageName, ringing, now).also {
++                    calls[sbn.packageName] = it
++                }
++        call.ending?.cancel()
++        call.ending = null
++        call.notifications += sbn.key
++        val extras = sbn.notification.extras
++        call.name = nameOf(extras, info?.isLegacyTelegram == true) ?: call.name
++        call.video = call.video || extras.getBoolean(Notification.EXTRA_CALL_IS_VIDEO)
++        if (!ringing) {
++            // The timer in the notification counts from the moment the call was answered.
++            val timer =
++                sbn.notification.`when`.takeIf {
++                    extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) &&
++                        it in call.start - TIMER_SLACK_MILLIS..now
++                }
++            call.answered = timer ?: call.answered ?: if (call.incoming) now else null
++        }
++    }
++
++    /**
++     * Whether a call notification without Android's call style is ringing, or null if it isn't of
++     * a call going on. WhatsApp shows the calls one makes like this, with a button to end them.
++     */
++    private fun isPlainCallRinging(sbn: StatusBarNotification): Boolean? {
++        val notification = sbn.notification
++        if (notification.category != Notification.CATEGORY_CALL || !sbn.isOngoing) return null
++        return when (notification.actions.orEmpty().size) {
++            0 -> null
++            1 -> false
++            // Answer and decline. A call that was taken has no reason to cover the screen.
++            else -> notification.fullScreenIntent != null
++        }
++    }
++
++    private fun onRemoved(sbn: StatusBarNotification) {
++        val call = calls[sbn.packageName] ?: return
++        if (!call.notifications.remove(sbn.key) || call.notifications.isNotEmpty()) return
++        val end = System.currentTimeMillis()
++        call.ending =
++            scope.launch {
++                delay(SWAP_MILLIS)
++                calls.remove(call.app)
++                report(call, end)
++            }
++    }
++
++    private fun report(call: AppCall, end: Long) {
++        val name = call.name ?: return
++        val answered = call.answered
++        val type =
++            when {
++                !call.incoming -> Calls.OUTGOING_TYPE
++                answered == null -> Calls.MISSED_TYPE
++                else -> Calls.INCOMING_TYPE
++            }
++        val intent =
++            Intent()
++                .setClassName(PHONE_APP, "$PHONE_APP.recents.AppCallReceiver")
++                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
++                .putExtra("package", call.app)
++                .putExtra("name", name)
++                .putExtra("type", type)
++                .putExtra("video", call.video)
++                .putExtra("start", call.start)
++                .putExtra("duration", if (answered == null) 0L else (end - answered) / 1000)
++        val user = userTracker.userHandle
++        scope.launch(background) {
++            // Calls of the phone app itself are in the history already.
++            val phoneApp = context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage
++            if (call.app != phoneApp && call.app != PHONE_APP) {
++                context.sendBroadcastAsUser(intent, user)
++            }
++        }
++    }
++
++    private fun nameOf(extras: Bundle, legacyTelegram: Boolean): String? {
++        val person = extras.getParcelable(Notification.EXTRA_CALL_PERSON, Person::class.java)
++        // Telegram's own layout has "Incoming call" as its title and the person below it.
++        val key = if (legacyTelegram) Notification.EXTRA_TEXT else Notification.EXTRA_TITLE
++        return (person?.name ?: extras.getCharSequence(key))?.toString()?.trim()?.ifEmpty { null }
++    }
++
++    private companion object {
++        const val SETTING = "dialer_app_calls"
++        const val PHONE_APP = "com.android.dialer"
++        const val SWAP_MILLIS = 2_000L
++        const val TIMER_SLACK_MILLIS = 5_000L
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/penguin/PenguinHooksModule.kt b/packages/SystemUI/src/com/android/systemui/penguin/PenguinHooksModule.kt
+index 77213b069a977cd279df57d7b9e4c9e59a5ce32e..c038e3c0206f0aa48661e596c4bcbdedb9dd7cb2 100644
+--- a/packages/SystemUI/src/com/android/systemui/penguin/PenguinHooksModule.kt
++++ b/packages/SystemUI/src/com/android/systemui/penguin/PenguinHooksModule.kt
+@@ -32,6 +32,10 @@ interface PenguinHooksModule {
+     @ClassKey(IslandCallHeadsUpStartable::class)
+     fun islandCallHeadsUpStartable(impl: IslandCallHeadsUpStartable): CoreStartable
+ 
++    @Binds
++    @IntoMap
++    @ClassKey(AppCallHistory::class)
++    fun appCallHistory(impl: AppCallHistory): CoreStartable
+ 
+     @Binds
+     @IntoMap
