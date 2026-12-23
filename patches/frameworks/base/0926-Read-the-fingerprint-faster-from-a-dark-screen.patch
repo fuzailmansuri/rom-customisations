@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Read the fingerprint faster from a dark screen
+
+Off by default.
+
+---
+
+diff --git a/packages/SystemUI/src/com/android/systemui/doze/DozeTriggers.java b/packages/SystemUI/src/com/android/systemui/doze/DozeTriggers.java
+index 40efc701dd7fb70d2d17df4c3a896d492848dad5..cce50c649620304ef61298a2d1f90ab9a4c83b83 100644
+--- a/packages/SystemUI/src/com/android/systemui/doze/DozeTriggers.java
++++ b/packages/SystemUI/src/com/android/systemui/doze/DozeTriggers.java
+@@ -29,6 +29,8 @@ import android.content.Intent;
+ import android.content.IntentFilter;
+ import android.hardware.display.AmbientDisplayConfiguration;
+ import android.os.SystemClock;
++import android.os.UserHandle;
++import android.provider.Settings;
+ import android.text.format.Formatter;
+ import android.util.IndentingPrintWriter;
+ import android.util.Log;
+@@ -86,6 +88,8 @@ public class DozeTriggers implements DozeMachine.Part {
+ 
+     private static final int PROXIMITY_TIMEOUT_DELAY_MS = 500;
+ 
++    private static final String UDFPS_SKIP_POCKET_CHECK = "udfps_skip_pocket_check";
++
+     private final Context mContext;
+     private final SessionTracker mSessionTracker;
+     private DozeMachine mMachine;
+@@ -315,6 +319,9 @@ public class DozeTriggers implements DozeMachine.Part {
+         boolean isWakeOnReach = pulseReason == DozeLog.PULSE_REASON_SENSOR_WAKE_REACH;
+         boolean isUdfpsLongPress = pulseReason == DozeLog.REASON_SENSOR_UDFPS_LONG_PRESS;
+         boolean isQuickPickup = pulseReason == DozeLog.REASON_SENSOR_QUICK_PICKUP;
++        // A check that is already known to say "in a pocket" still counts.
++        boolean skipProxCheck = isUdfpsLongPress && skipsPocketCheckForUdfps()
++                && mDozeSensors.isProximityCurrentlyNear() == null;
+         boolean isWakeDisplayEvent = isQuickPickup || ((isWakeOnPresence || isWakeOnReach)
+                 && rawValues != null && rawValues.length > 0 && rawValues[0] != 0);
+ 
+@@ -363,7 +370,8 @@ public class DozeTriggers implements DozeMachine.Part {
+                 } else {
+                     mDozeHost.extendPulse(pulseReason);
+                 }
+-            }, sensorPerformedProxCheck /* alreadyPerformedProxCheck */, pulseReason);
++            }, sensorPerformedProxCheck || skipProxCheck /* alreadyPerformedProxCheck */,
++                    pulseReason);
+         }
+ 
+         if (isPickup && !shouldDropPickupEvent()) {
+@@ -375,6 +383,12 @@ public class DozeTriggers implements DozeMachine.Part {
+         }
+     }
+ 
++    /** Whether a finger on the sensor starts the scan without waiting for the pocket check. */
++    private boolean skipsPocketCheckForUdfps() {
++        return Settings.System.getIntForUser(mContext.getContentResolver(),
++                UDFPS_SKIP_POCKET_CHECK, 0, UserHandle.USER_CURRENT) == 1;
++    }
++
+     private boolean shouldDropPickupEvent() {
+         return mKeyguardStateController.isOccluded();
+     }

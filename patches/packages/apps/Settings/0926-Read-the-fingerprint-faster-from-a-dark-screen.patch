@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Read the fingerprint faster from a dark screen
+
+Off by default.
+
+---
+
+diff --git a/res/values/pokedex_settings_strings.xml b/res/values/pokedex_settings_strings.xml
+index 7163934e8b12f9aea54adf6f5df6f16c2f1e6467..5ba328c04ba97a453333a2dd09d48b195a49cb82 100644
+--- a/res/values/pokedex_settings_strings.xml
++++ b/res/values/pokedex_settings_strings.xml
+@@ -124,4 +124,6 @@
+         <item>PENGUIN_MINIMAL</item>
+         <item>PENGUIN_LOLLIPOP</item>
+     </string-array>
++    <string name="pokedex_udfps_skip_pocket_title">Faster fingerprint from a dark screen</string>
++    <string name="pokedex_udfps_skip_pocket_summary">Starts the scan without checking for a pocket first. The screen may light up in a pocket more often.</string>
+ </resources>
+diff --git a/res/xml/pokedex_settings.xml b/res/xml/pokedex_settings.xml
+index d7d4f68273a617b5d5615f565b5c4935d9b9d2c5..e2eb52ae9b9ceb8ae49940b7af0ea350bafbe4ad 100644
+--- a/res/xml/pokedex_settings.xml
++++ b/res/xml/pokedex_settings.xml
+@@ -202,6 +202,12 @@
+             android:summary="@string/pokedex_camera_softer_summary"
+             android:defaultValue="false" />
+ 
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="udfps_skip_pocket_check"
++            android:title="@string/pokedex_udfps_skip_pocket_title"
++            android:summary="@string/pokedex_udfps_skip_pocket_summary"
++            android:defaultValue="false" />
++
+         <Preference
+             android:key="spoofing_settings"
+             android:title="@string/spoofing_title"
