@@ -1,0 +1,132 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rbnj <rbnj2112@gmail.com>
+Date: Sun, 20 Dec 2026 13:31:14 +0000
+Subject: [PATCH 035/140] SystemUI: Backport selected Neoteric-OS UI, color,
+ and media perf fixes
+
+Adapted for Android 17 CP4A from Neoteric-OS/android_frameworks_base@cnb:
+- df26a5aa2e: Neutral fallback colors for no-blur power menu and volume dialog (values-night + global_actions_lite_background)
+- 9e2c1556b2: Match device entry icon and fingerprint_bg colors to keyguard quick affordances
+- c78516be12: Bypass legacy isVisible() freeze in MediaViewModel when MediaControlsInComposeFlag is enabled
+- ab8ffd4c8c: Compute Compose status bar clock end padding from notification icon spacing
+
+Skipped due to divergent Compose media base: b586cb7ec1 (253KB/19 files), a1b0780b69 (depends on b586cb7ec1), 1a4a19b8e0 (depends on b586cb7ec1).
+Already applied cleanly via git am: 8636d389c9, 50690a2b0b.
+
+Change-Id: I9f1b0b269e56a16806e1da1641ac0d3d24d38453
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: HELLBOY017 <abhaygill017@gmail.com>
+
+Source: https://github.com/neoteric-os/android_frameworks_base/tree/cnb
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: HELLBOY017 <abhaygill017@gmail.com>
+
+---
+ packages/SystemUI/res/drawable/fingerprint_bg.xml |  2 +-
+ .../drawable/global_actions_lite_background.xml   |  2 +-
+ packages/SystemUI/res/values-night/colors.xml     |  4 ++--
+ .../viewmodel/DeviceEntryBackgroundViewModel.kt   | 15 ++++++---------
+ .../viewmodel/DeviceEntryForegroundViewModel.kt   |  2 +-
+ 5 files changed, 11 insertions(+), 14 deletions(-)
+
+diff --git a/packages/SystemUI/res/drawable/fingerprint_bg.xml b/packages/SystemUI/res/drawable/fingerprint_bg.xml
+index 5c502132b832..05a7f543ead1 100644
+--- a/packages/SystemUI/res/drawable/fingerprint_bg.xml
++++ b/packages/SystemUI/res/drawable/fingerprint_bg.xml
+@@ -18,7 +18,7 @@
+     android:shape="oval">
+ 
+     <solid
+-      android:color="@color/materialColorSurfaceContainer"/>
++      android:color="@color/materialColorSurfaceContainerHigh"/>
+ 
+     <size
+         android:width="64dp"
+diff --git a/packages/SystemUI/res/drawable/global_actions_lite_background.xml b/packages/SystemUI/res/drawable/global_actions_lite_background.xml
+index 07253cbb540d..e606bb452798 100644
+--- a/packages/SystemUI/res/drawable/global_actions_lite_background.xml
++++ b/packages/SystemUI/res/drawable/global_actions_lite_background.xml
+@@ -18,6 +18,6 @@
+ -->
+ <shape xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:androidprv="http://schemas.android.com/apk/prv/res/android">
+-  <solid android:color="@color/materialColorSurfaceContainerLow"/>
++  <solid android:color="@color/global_actions_grid_background_blur_fallback"/>
+   <corners android:radius="@dimen/global_actions_corner_radius" />
+ </shape>
+diff --git a/packages/SystemUI/res/values-night/colors.xml b/packages/SystemUI/res/values-night/colors.xml
+index 4c837af6e176..f22b208419d5 100644
+--- a/packages/SystemUI/res/values-night/colors.xml
++++ b/packages/SystemUI/res/values-night/colors.xml
+@@ -59,7 +59,7 @@
+ 
+     <!-- The color of the background in the grid of the Global Actions menu -->
+     <color name="global_actions_grid_background">@color/GM2_grey_800</color>
+-    <color name="global_actions_grid_background_blur_fallback">@android:color/system_accent1_800</color>
++    <color name="global_actions_grid_background_blur_fallback">@android:color/system_neutral1_900</color>
+ 
+     <!-- The color of the text in the Global Actions menu -->
+     <color name="global_actions_text">@color/GM2_grey_200</color>
+@@ -73,7 +73,7 @@
+     <!-- Floating overlay actions -->
+     <color name="overlay_background_protection_start">#80000000</color> <!-- 50% black -->
+ 
+-    <color name="volume_dialog_view_background_blur_fallback">@android:color/system_accent1_800</color>
++    <color name="volume_dialog_view_background_blur_fallback">@android:color/system_neutral1_900</color>
+ 
+     <!-- Media -->
+     <color name="media_divider">#85ffffff</color>
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/DeviceEntryBackgroundViewModel.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/DeviceEntryBackgroundViewModel.kt
+index 8a8ad4788b10..ab745fe2cd04 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/DeviceEntryBackgroundViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/DeviceEntryBackgroundViewModel.kt
+@@ -82,16 +82,14 @@ constructor(
+                 if (!enableLockscreenBlur()) {
+                     configurationInteractor.onAnyConfigurationChange
+                         .map {
+-                            Utils.getColorAttrDefaultColor(
+-                                context,
+-                                com.android.internal.R.attr.colorSurface,
++                            context.getColor(
++                                com.android.internal.R.color.materialColorSurfaceContainerHigh
+                             )
+                         }
+                         .onStart {
+                             emit(
+-                                Utils.getColorAttrDefaultColor(
+-                                    context,
+-                                    com.android.internal.R.attr.colorSurface,
++                                context.getColor(
++                                    com.android.internal.R.color.materialColorSurfaceContainerHigh
+                                 )
+                             )
+                         }
+@@ -102,9 +100,8 @@ constructor(
+                         if (isSupported) {
+                             SurfaceEffectColors.surfaceEffect1(context)
+                         } else {
+-                            Utils.getColorAttrDefaultColor(
+-                                context,
+-                                com.android.internal.R.attr.colorSurface,
++                            context.getColor(
++                                com.android.internal.R.color.materialColorSurfaceContainerHigh
+                             )
+                         }
+                     }
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/DeviceEntryForegroundViewModel.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/DeviceEntryForegroundViewModel.kt
+index 5121b2ec822d..cc2184a73f86 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/DeviceEntryForegroundViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/DeviceEntryForegroundViewModel.kt
+@@ -63,7 +63,7 @@ constructor(
+ 
+     private fun getColor(usingBackgroundProtection: Boolean): Int {
+         return if (usingBackgroundProtection) {
+-            Utils.getColorAttrDefaultColor(context, android.R.attr.textColorPrimary)
++            context.getColor(com.android.internal.R.color.materialColorOnSurface)
+         } else {
+             Utils.getColorAttrDefaultColor(context, R.attr.wallpaperTextColorAccent)
+         }
