@@ -1,0 +1,1507 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add classic status bar icons and network labels
+
+Android 11 to 14's filled signal, Wi-Fi and battery icons, and the old 4G and 5G labels.
+
+---
+
+diff --git a/config/common.mk b/config/common.mk
+index 1b5c106a9cb3e09eb375f5d74c756e5dd13ab8d1..343c3a3df9f7c31524ca844e2c933a41ec7b1f79 100644
+--- a/config/common.mk
++++ b/config/common.mk
+@@ -279,7 +279,9 @@ PRODUCT_PACKAGE_OVERLAYS += \
+     vendor/lineage/overlay/no-rro
+ 
+ PRODUCT_PACKAGES += \
++    ClassicNetworkLabelsOverlay \
+     ClassicNotificationsOverlay \
++    ClassicStatusIconsOverlay \
+     DocumentsUIOverlay \
+     LineageFrameworksOverlay \
+     LollipopCardsOverlay \
+diff --git a/overlay/rro_packages/ClassicNetworkLabelsOverlay/Android.bp b/overlay/rro_packages/ClassicNetworkLabelsOverlay/Android.bp
+new file mode 100644
+index 0000000000000000000000000000000000000000..ae20b1a40bb55e0bc32e74d56019e5127dc4aec4
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNetworkLabelsOverlay/Android.bp
+@@ -0,0 +1,9 @@
++//
++// SPDX-FileCopyrightText: 2026 fruitzail
++// SPDX-License-Identifier: Apache-2.0
++//
++
++runtime_resource_overlay {
++    name: "ClassicNetworkLabelsOverlay",
++    product_specific: true,
++}
+diff --git a/overlay/rro_packages/ClassicNetworkLabelsOverlay/AndroidManifest.xml b/overlay/rro_packages/ClassicNetworkLabelsOverlay/AndroidManifest.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..f7c473e56cbd9e3ca8b096af9543feeb323c400e
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNetworkLabelsOverlay/AndroidManifest.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<manifest xmlns:android="http://schemas.android.com/apk/res/android"
++    package="android.overlay.classic.networklabels">
++
++    <!-- Switched on the Pokedex page in Settings. -->
++    <overlay
++        android:isStatic="false"
++        android:priority="1"
++        android:targetPackage="com.android.systemui" />
++
++    <application
++        android:hasCode="false"
++        android:label="Classic network labels" />
++</manifest>
+diff --git a/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_1x_mobiledata_updated.xml b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_1x_mobiledata_updated.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..62823d326e517599770e894371057f64d2b331eb
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_1x_mobiledata_updated.xml
+@@ -0,0 +1,21 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="15.053dp"
++    android:height="12dp"
++    android:viewportWidth="13.09"
++    android:viewportHeight="10.435">
++    <group
++        android:translateX="-0.46"
++        android:translateY="-3.045">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M3.77,13.48H2.55V5.05L0.46,5.98V4.84l3.12-1.36h0.19V13.48z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M10.14,7.34l1.87-3.81h1.47L10.9,8.46l2.65,5.02h-1.48l-1.91-3.88l-1.92,3.88H6.74L9.4,8.46l-2.6-4.94h1.46L10.14,7.34z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_3g_mobiledata_updated.xml b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_3g_mobiledata_updated.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..bb13a5ec7898c078c57bee74f3024b4609b19648
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_3g_mobiledata_updated.xml
+@@ -0,0 +1,21 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="18.628dp"
++    android:height="12dp"
++    android:viewportWidth="16.96"
++    android:viewportHeight="10.925">
++    <group
++        android:translateX="-2"
++        android:translateY="-2.295">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M5.29,13.22c-0.57,0 -1.09,-0.11 -1.57,-0.34c-0.47,-0.22 -0.85,-0.54 -1.16,-0.95C2.25,11.52 2.07,11.01 2,10.42l1.47,-0.34c0.07,0.51 0.27,0.92 0.59,1.23c0.32,0.31 0.73,0.46 1.23,0.46c0.52,0 0.94,-0.15 1.26,-0.46c0.33,-0.31 0.49,-0.71 0.49,-1.22c0,-0.51 -0.18,-0.92 -0.53,-1.22c-0.35,-0.31 -0.8,-0.46 -1.36,-0.46H4.37V7.06h0.73c0.47,0 0.86,-0.13 1.18,-0.38c0.32,-0.26 0.48,-0.63 0.48,-1.11c0,-0.42 -0.14,-0.77 -0.41,-1.04C6.08,4.27 5.7,4.14 5.21,4.14c-0.43,0 -0.79,0.13 -1.08,0.38C3.85,4.76 3.67,5.08 3.6,5.48L2.17,5.3C2.23,4.81 2.4,4.38 2.67,4c0.27,-0.38 0.62,-0.69 1.05,-0.91c0.44,-0.22 0.94,-0.34 1.5,-0.34c0.62,0 1.15,0.12 1.6,0.35c0.45,0.23 0.79,0.55 1.04,0.95C8.1,4.46 8.23,4.9 8.23,5.4C8.23,6 8.1,6.48 7.84,6.81C7.58,7.14 7.29,7.4 6.97,7.6v0.08c0.46,0.2 0.84,0.5 1.13,0.91c0.3,0.4 0.45,0.93 0.45,1.58c0,0.58 -0.14,1.1 -0.42,1.55c-0.27,0.46 -0.65,0.82 -1.15,1.09C6.5,13.09 5.93,13.22 5.29,13.22z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M14.44,13.22c-0.88,0 -1.66,-0.21 -2.34,-0.64c-0.67,-0.44 -1.2,-1.05 -1.6,-1.83c-0.38,-0.79 -0.57,-1.71 -0.57,-2.76c0,-1.05 0.21,-1.96 0.62,-2.74c0.41,-0.79 0.97,-1.4 1.67,-1.83c0.7,-0.44 1.5,-0.66 2.39,-0.66c1.09,0 2.01,0.25 2.74,0.76c0.75,0.5 1.22,1.21 1.41,2.11L17.3,6.01c-0.17,-0.56 -0.48,-1 -0.94,-1.32c-0.45,-0.33 -1.03,-0.49 -1.75,-0.49c-0.57,0 -1.09,0.14 -1.57,0.43c-0.48,0.29 -0.85,0.71 -1.13,1.27s-0.42,1.25 -0.42,2.07c0,0.81 0.14,1.5 0.41,2.07c0.28,0.56 0.65,0.98 1.11,1.27c0.47,0.29 0.98,0.43 1.54,0.43c0.57,0 1.06,-0.11 1.47,-0.34c0.42,-0.23 0.75,-0.55 0.99,-0.94c0.25,-0.4 0.41,-0.85 0.46,-1.36h-2.88V7.79h4.37c0,0.87 0,1.74 0,2.6c0,0.87 0,1.74 0,2.6h-1.41v-1.4h-0.08c-0.28,0.49 -0.67,0.88 -1.18,1.18C15.78,13.07 15.17,13.22 14.44,13.22z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_4g_lte_mobiledata_updated.xml b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_4g_lte_mobiledata_updated.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..0dc5a6b388bb8b175a713c8912b500d61cbf62d9
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_4g_lte_mobiledata_updated.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="48.137dp"
++    android:height="12dp"
++    android:viewportWidth="36.691"
++    android:viewportHeight="9.147">
++    <group
++        android:translateX="-5.637"
++        android:translateY="-6.97">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M10.7871,12.959H11.8477V14.1016H10.7871V16H9.3633V14.1016H5.6777L5.6367,13.2344L9.3164,7.4688H10.7871V12.959ZM7.1309,12.959H9.3633V9.3965L9.2578,9.584L7.1309,12.959ZM19.5586,14.8926C19.25,15.2949 18.8223,15.5996 18.2754,15.8066C17.7285,16.0137 17.1074,16.1172 16.4121,16.1172C15.6973,16.1172 15.0645,15.9551 14.5137,15.6309C13.9629,15.3066 13.5371,14.8438 13.2363,14.2422C12.9395,13.6367 12.7852,12.9316 12.7734,12.127V11.459C12.7734,10.1699 13.082,9.1641 13.6992,8.4414C14.3164,7.7148 15.1777,7.3516 16.2832,7.3516C17.2324,7.3516 17.9863,7.5859 18.5449,8.0547C19.1035,8.5234 19.4395,9.1992 19.5527,10.082H18.0996C17.9355,9.0547 17.3398,8.541 16.3125,8.541C15.6484,8.541 15.1426,8.7813 14.7949,9.2617C14.4512,9.7383 14.2734,10.4395 14.2617,11.3652V12.0215C14.2617,12.9434 14.4551,13.6602 14.8418,14.1719C15.2324,14.6797 15.7734,14.9336 16.4648,14.9336C17.2227,14.9336 17.7617,14.7617 18.082,14.418V12.748H16.3242V11.623H19.5586V14.8926ZM25.6582,14.8164H29.5312V16H24.1758V7.4688H25.6582V14.8164ZM35.625,8.6641H32.9648V16H31.4941V8.6641H28.8574V7.4688H35.625V8.6641ZM41.7363,12.1914H38.2324V14.8164H42.3281V16H36.75V7.4688H42.2871V8.6641H38.2324V11.0195H41.7363V12.1914Z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_4g_lte_plus_mobiledata_updated.xml b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_4g_lte_plus_mobiledata_updated.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..fe111615998e0ca717a96789b048b418fda509da
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_4g_lte_plus_mobiledata_updated.xml
+@@ -0,0 +1,21 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="57.743dp"
++    android:height="12dp"
++    android:viewportWidth="44.013"
++    android:viewportHeight="9.147">
++    <group
++        android:translateX="-5.637"
++        android:translateY="-6.97">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M10.7871,12.959H11.8477V14.1016H10.7871V16H9.3633V14.1016H5.6777L5.6367,13.2344L9.3164,7.4688H10.7871V12.959ZM7.1309,12.959H9.3633V9.3965L9.2578,9.584L7.1309,12.959ZM19.5586,14.8926C19.25,15.2949 18.8223,15.5996 18.2754,15.8066C17.7285,16.0137 17.1074,16.1172 16.4121,16.1172C15.6973,16.1172 15.0645,15.9551 14.5137,15.6309C13.9629,15.3066 13.5371,14.8438 13.2363,14.2422C12.9395,13.6367 12.7852,12.9316 12.7734,12.127V11.459C12.7734,10.1699 13.082,9.1641 13.6992,8.4414C14.3164,7.7148 15.1777,7.3516 16.2832,7.3516C17.2324,7.3516 17.9863,7.5859 18.5449,8.0547C19.1035,8.5234 19.4395,9.1992 19.5527,10.082H18.0996C17.9355,9.0547 17.3398,8.541 16.3125,8.541C15.6484,8.541 15.1426,8.7813 14.7949,9.2617C14.4512,9.7383 14.2734,10.4395 14.2617,11.3652V12.0215C14.2617,12.9434 14.4551,13.6602 14.8418,14.1719C15.2324,14.6797 15.7734,14.9336 16.4648,14.9336C17.2227,14.9336 17.7617,14.7617 18.082,14.418V12.748H16.3242V11.623H19.5586V14.8926ZM25.6582,14.8164H29.5312V16H24.1758V7.4688H25.6582V14.8164ZM35.625,8.6641H32.9648V16H31.4941V8.6641H28.8574V7.4688H35.625V8.6641ZM41.7363,12.1914H38.2324V14.8164H42.3281V16H36.75V7.4688H42.2871V8.6641H38.2324V11.0195H41.7363V12.1914Z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M 47.3 9.74L 47.3 7.39L 46 7.39L 46 9.74L 43.65 9.74L 43.65 11.04L 46 11.04L 46 13.39L 47.3 13.39L 47.3 11.04L 49.65 11.04L 49.65 9.74Z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_4g_mobiledata_updated.xml b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_4g_mobiledata_updated.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..d5451739dff151fd3c5d31a41db66382b5566009
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_4g_mobiledata_updated.xml
+@@ -0,0 +1,21 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="19.251dp"
++    android:height="12dp"
++    android:viewportWidth="17.51"
++    android:viewportHeight="10.915">
++    <group
++        android:translateX="-2"
++        android:translateY="-2.305">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M2,10.98V9.81l4.28,-6.83h1.6v6.59h1.19v1.41H7.88V13H6.4v-2.02H2zM3.68,9.57H6.4V5.33H6.31L3.68,9.57z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M15,13.22c-0.88,0 -1.66,-0.21 -2.34,-0.64c-0.67,-0.44 -1.2,-1.05 -1.6,-1.83c-0.38,-0.79 -0.57,-1.71 -0.57,-2.76c0,-1.05 0.21,-1.96 0.62,-2.74c0.41,-0.79 0.97,-1.4 1.67,-1.83c0.7,-0.44 1.5,-0.66 2.39,-0.66c1.09,0 2.01,0.25 2.74,0.76c0.75,0.5 1.22,1.21 1.41,2.11l-1.47,0.39c-0.17,-0.56 -0.48,-1 -0.94,-1.32c-0.45,-0.33 -1.03,-0.49 -1.75,-0.49c-0.57,0 -1.09,0.14 -1.57,0.43c-0.48,0.29 -0.85,0.71 -1.13,1.27c-0.28,0.56 -0.42,1.25 -0.42,2.07c0,0.81 0.14,1.5 0.41,2.07c0.28,0.56 0.65,0.98 1.11,1.27c0.47,0.29 0.98,0.43 1.54,0.43c0.57,0 1.06,-0.11 1.47,-0.34c0.42,-0.23 0.75,-0.55 0.99,-0.94c0.25,-0.4 0.41,-0.85 0.46,-1.36h-2.88V7.79h4.37c0,0.87 0,1.74 0,2.6c0,0.87 0,1.74 0,2.6h-1.41v-1.4h-0.08c-0.28,0.49 -0.67,0.88 -1.18,1.18C16.34,13.07 15.73,13.22 15,13.22z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_4g_plus_mobiledata_updated.xml b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_4g_plus_mobiledata_updated.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..bec55ff1f55a5bfe90949ddb2635d24fdd780ba6
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_4g_plus_mobiledata_updated.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="25.287dp"
++    android:height="12dp"
++    android:viewportWidth="23"
++    android:viewportHeight="10.915">
++    <group
++        android:translateX="-2"
++        android:translateY="-2.305">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M2,10.98V9.81l4.28,-6.83h1.6v6.59h1.19v1.41H7.88V13H6.4v-2.02H2zM3.68,9.57H6.4V5.33H6.31L3.68,9.57z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M15,13.22c-0.88,0 -1.66,-0.21 -2.34,-0.64c-0.67,-0.44 -1.2,-1.05 -1.6,-1.83c-0.38,-0.79 -0.57,-1.71 -0.57,-2.76c0,-1.05 0.21,-1.96 0.62,-2.74c0.41,-0.79 0.97,-1.4 1.67,-1.83c0.7,-0.44 1.5,-0.66 2.39,-0.66c1.09,0 2.01,0.25 2.74,0.76c0.75,0.5 1.22,1.21 1.41,2.11l-1.47,0.39c-0.17,-0.56 -0.48,-1 -0.94,-1.32c-0.45,-0.33 -1.03,-0.49 -1.75,-0.49c-0.57,0 -1.09,0.14 -1.57,0.43c-0.48,0.29 -0.85,0.71 -1.13,1.27c-0.28,0.56 -0.42,1.25 -0.42,2.07c0,0.81 0.14,1.5 0.41,2.07c0.28,0.56 0.65,0.98 1.11,1.27c0.47,0.29 0.98,0.43 1.54,0.43c0.57,0 1.06,-0.11 1.47,-0.34c0.42,-0.23 0.75,-0.55 0.99,-0.94c0.25,-0.4 0.41,-0.85 0.46,-1.36h-2.88V7.79h4.37c0,0.87 0,1.74 0,2.6c0,0.87 0,1.74 0,2.6h-1.41v-1.4h-0.08c-0.28,0.49 -0.67,0.88 -1.18,1.18C16.34,13.07 15.73,13.22 15,13.22z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M22.08,2.98h1.25v1.67h1.67v1.25h-1.67v1.67h-1.25V5.9H20.41V4.65h1.67z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_5g_e_mobiledata_updated.xml b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_5g_e_mobiledata_updated.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..da6f2986380723c3b3a7215397a1bff56c2fa127
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_5g_e_mobiledata_updated.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="22.563dp"
++    android:height="12dp"
++    android:viewportWidth="20.15"
++    android:viewportHeight="10.717">
++    <group
++        android:translateX="-0.66"
++        android:translateY="-2.933">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M 6.72 3.52 L 6.54 4.69 L 3.34 4.69 L 2.63 7.41 C 3.011 7.143 3.465 7 3.93 7 C 4.5 6.986 5.041 7.251 5.38 7.71 C 5.756 8.249 5.952 8.893 5.94 9.55 C 5.98 10.276 5.864 11.002 5.6 11.68 C 5.385 12.267 5.007 12.78 4.51 13.16 C 4.043 13.499 3.476 13.671 2.9 13.65 C 2.271 13.653 1.675 13.369 1.28 12.88 C 0.854 12.302 0.636 11.597 0.66 10.88 L 1.76 10.88 C 1.81 12 2.21 12.57 3 12.58 C 3.592 12.589 4.132 12.243 4.37 11.7 C 4.708 11.044 4.85 10.305 4.78 9.57 C 4.767 9.209 4.645 8.86 4.43 8.57 C 4.239 8.309 3.934 8.156 3.61 8.16 C 3.404 8.138 3.196 8.162 3 8.23 C 2.748 8.358 2.518 8.527 2.32 8.73 L 1.31 8.46 L 2.51 3.52 L 6.72 3.52 Z M 11.7 3.39 C 12.459 3.353 13.195 3.662 13.7 4.23 C 14.185 4.864 14.42 5.654 14.36 6.45 L 13.1 6.45 C 13.131 5.938 12.998 5.43 12.72 5 C 12.455 4.679 12.056 4.498 11.64 4.51 C 11.025 4.456 10.42 4.688 10 5.14 C 9.491 5.811 9.179 6.611 9.1 7.45 L 8.75 9.54 L 8.75 10.57 C 8.82 11.86 9.36 12.52 10.36 12.57 C 10.701 12.593 11.043 12.538 11.36 12.41 C 11.661 12.281 11.943 12.113 12.2 11.91 L 12.62 9.62 L 10.77 9.62 L 11 8.52 L 14 8.52 L 13.36 12.23 C 13.176 12.483 12.953 12.706 12.7 12.89 C 11.995 13.398 11.138 13.652 10.27 13.61 C 9.507 13.634 8.773 13.315 8.27 12.74 C 7.748 12.085 7.475 11.267 7.5 10.43 C 7.47 10.097 7.47 9.763 7.5 9.43 L 7.8 7.43 C 7.927 6.332 8.36 5.293 9.05 4.43 C 9.725 3.692 10.703 3.308 11.7 3.39 Z M 20.81 7.21 L 20.62 8.29 L 18.32 8.29 L 18.06 9.8 L 20.06 9.8 L 19.83 10.84 L 17.88 10.84 L 17.59 12.54 L 19.9 12.54 L 19.71 13.61 L 16.14 13.61 L 17.25 7.21 L 20.81 7.21 Z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_5g_mobiledata_updated.xml b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_5g_mobiledata_updated.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..06b129313e0afffa6d194f6ec72634713ed2377a
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_5g_mobiledata_updated.xml
+@@ -0,0 +1,21 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="18.712dp"
++    android:height="12dp"
++    android:viewportWidth="17.02"
++    android:viewportHeight="10.915">
++    <group
++        android:translateX="-2"
++        android:translateY="-2.305">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M5.3,13.22c-0.57,0 -1.1,-0.11 -1.58,-0.34c-0.48,-0.22 -0.87,-0.55 -1.18,-0.98C2.24,11.47 2.06,10.93 2,10.3l1.48,-0.2c0.07,0.5 0.25,0.92 0.56,1.25c0.32,0.32 0.74,0.48 1.26,0.48c0.57,0 1.02,-0.18 1.34,-0.55c0.33,-0.37 0.49,-0.87 0.49,-1.48c0,-0.61 -0.16,-1.09 -0.49,-1.46C6.32,7.96 5.88,7.78 5.32,7.78C5,7.78 4.7,7.85 4.42,8C4.15,8.14 3.93,8.33 3.76,8.56L2.28,7.92l0.6,-4.94h5.26v1.36H4.1L3.72,7.02l0.08,0.03C4,6.87 4.25,6.73 4.55,6.62c0.3,-0.12 0.63,-0.18 1.01,-0.18c0.6,0 1.13,0.14 1.6,0.41C7.62,7.11 7.98,7.5 8.24,8c0.27,0.5 0.41,1.1 0.41,1.79c0,0.66 -0.14,1.26 -0.43,1.78c-0.28,0.51 -0.67,0.92 -1.18,1.22C6.55,13.08 5.97,13.22 5.3,13.22z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M14.51,13.22c-0.88,0 -1.66,-0.21 -2.34,-0.64c-0.67,-0.44 -1.2,-1.05 -1.6,-1.83C10.19,9.95 10,9.03 10,7.99c0,-1.05 0.21,-1.96 0.62,-2.74c0.41,-0.79 0.97,-1.4 1.67,-1.83c0.7,-0.44 1.5,-0.66 2.39,-0.66c1.09,0 2.01,0.25 2.74,0.76c0.75,0.5 1.22,1.21 1.41,2.11l-1.47,0.39c-0.17,-0.56 -0.48,-1 -0.94,-1.32c-0.45,-0.33 -1.03,-0.49 -1.75,-0.49c-0.57,0 -1.09,0.14 -1.57,0.43c-0.48,0.29 -0.85,0.71 -1.13,1.27s-0.42,1.25 -0.42,2.07c0,0.81 0.14,1.5 0.41,2.07c0.28,0.56 0.65,0.98 1.11,1.27c0.47,0.29 0.98,0.43 1.54,0.43c0.57,0 1.06,-0.11 1.47,-0.34c0.42,-0.23 0.75,-0.55 0.99,-0.94c0.25,-0.4 0.41,-0.85 0.46,-1.36h-2.88V7.79h4.37c0,0.87 0,1.74 0,2.6c0,0.87 0,1.74 0,2.6H17.6v-1.4h-0.08c-0.28,0.49 -0.67,0.88 -1.18,1.18C15.85,13.07 15.24,13.22 14.51,13.22z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_5g_plus_mobiledata_default_updated.xml b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_5g_plus_mobiledata_default_updated.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..5360b92e67d2cc2fc85a75667956c326a924ac15
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_5g_plus_mobiledata_default_updated.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24.748dp"
++    android:height="12dp"
++    android:viewportWidth="22.51"
++    android:viewportHeight="10.915">
++    <group
++        android:translateX="-2"
++        android:translateY="-2.305">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M5.3,13.22c-0.57,0 -1.1,-0.11 -1.58,-0.34c-0.48,-0.22 -0.87,-0.55 -1.18,-0.98C2.24,11.47 2.06,10.93 2,10.3l1.48,-0.2c0.07,0.5 0.25,0.92 0.56,1.25c0.32,0.32 0.74,0.48 1.26,0.48c0.57,0 1.02,-0.18 1.34,-0.55c0.33,-0.37 0.49,-0.87 0.49,-1.48c0,-0.61 -0.16,-1.09 -0.49,-1.46C6.32,7.96 5.88,7.78 5.32,7.78C5,7.78 4.7,7.85 4.42,8C4.15,8.14 3.93,8.33 3.76,8.56L2.28,7.92l0.6,-4.94h5.26v1.36H4.1L3.72,7.02l0.08,0.03C4,6.87 4.25,6.73 4.55,6.62c0.3,-0.12 0.63,-0.18 1.01,-0.18c0.6,0 1.13,0.14 1.6,0.41C7.62,7.11 7.98,7.5 8.24,8c0.27,0.5 0.41,1.1 0.41,1.79c0,0.66 -0.14,1.26 -0.43,1.78c-0.28,0.51 -0.67,0.92 -1.18,1.22C6.55,13.08 5.97,13.22 5.3,13.22z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M14.51,13.22c-0.88,0 -1.66,-0.21 -2.34,-0.64c-0.67,-0.44 -1.2,-1.05 -1.6,-1.83C10.19,9.95 10,9.03 10,7.99c0,-1.05 0.21,-1.96 0.62,-2.74c0.41,-0.79 0.97,-1.4 1.67,-1.83c0.7,-0.44 1.5,-0.66 2.39,-0.66c1.09,0 2.01,0.25 2.74,0.76c0.75,0.5 1.22,1.21 1.41,2.11l-1.47,0.39c-0.17,-0.56 -0.48,-1 -0.94,-1.32c-0.45,-0.33 -1.03,-0.49 -1.75,-0.49c-0.57,0 -1.09,0.14 -1.57,0.43c-0.48,0.29 -0.85,0.71 -1.13,1.27s-0.42,1.25 -0.42,2.07c0,0.81 0.14,1.5 0.41,2.07c0.28,0.56 0.65,0.98 1.11,1.27c0.47,0.29 0.98,0.43 1.54,0.43c0.57,0 1.06,-0.11 1.47,-0.34c0.42,-0.23 0.75,-0.55 0.99,-0.94c0.25,-0.4 0.41,-0.85 0.46,-1.36h-2.88V7.79h4.37c0,0.87 0,1.74 0,2.6c0,0.87 0,1.74 0,2.6H17.6v-1.4h-0.08c-0.28,0.49 -0.67,0.88 -1.18,1.18C15.85,13.07 15.24,13.22 14.51,13.22z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M21.59,2.98h1.25v1.67h1.67v1.25h-1.67v1.67h-1.25V5.9H19.92V4.65h1.67z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_5g_plus_mobiledata_updated.xml b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_5g_plus_mobiledata_updated.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..5360b92e67d2cc2fc85a75667956c326a924ac15
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_5g_plus_mobiledata_updated.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24.748dp"
++    android:height="12dp"
++    android:viewportWidth="22.51"
++    android:viewportHeight="10.915">
++    <group
++        android:translateX="-2"
++        android:translateY="-2.305">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M5.3,13.22c-0.57,0 -1.1,-0.11 -1.58,-0.34c-0.48,-0.22 -0.87,-0.55 -1.18,-0.98C2.24,11.47 2.06,10.93 2,10.3l1.48,-0.2c0.07,0.5 0.25,0.92 0.56,1.25c0.32,0.32 0.74,0.48 1.26,0.48c0.57,0 1.02,-0.18 1.34,-0.55c0.33,-0.37 0.49,-0.87 0.49,-1.48c0,-0.61 -0.16,-1.09 -0.49,-1.46C6.32,7.96 5.88,7.78 5.32,7.78C5,7.78 4.7,7.85 4.42,8C4.15,8.14 3.93,8.33 3.76,8.56L2.28,7.92l0.6,-4.94h5.26v1.36H4.1L3.72,7.02l0.08,0.03C4,6.87 4.25,6.73 4.55,6.62c0.3,-0.12 0.63,-0.18 1.01,-0.18c0.6,0 1.13,0.14 1.6,0.41C7.62,7.11 7.98,7.5 8.24,8c0.27,0.5 0.41,1.1 0.41,1.79c0,0.66 -0.14,1.26 -0.43,1.78c-0.28,0.51 -0.67,0.92 -1.18,1.22C6.55,13.08 5.97,13.22 5.3,13.22z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M14.51,13.22c-0.88,0 -1.66,-0.21 -2.34,-0.64c-0.67,-0.44 -1.2,-1.05 -1.6,-1.83C10.19,9.95 10,9.03 10,7.99c0,-1.05 0.21,-1.96 0.62,-2.74c0.41,-0.79 0.97,-1.4 1.67,-1.83c0.7,-0.44 1.5,-0.66 2.39,-0.66c1.09,0 2.01,0.25 2.74,0.76c0.75,0.5 1.22,1.21 1.41,2.11l-1.47,0.39c-0.17,-0.56 -0.48,-1 -0.94,-1.32c-0.45,-0.33 -1.03,-0.49 -1.75,-0.49c-0.57,0 -1.09,0.14 -1.57,0.43c-0.48,0.29 -0.85,0.71 -1.13,1.27s-0.42,1.25 -0.42,2.07c0,0.81 0.14,1.5 0.41,2.07c0.28,0.56 0.65,0.98 1.11,1.27c0.47,0.29 0.98,0.43 1.54,0.43c0.57,0 1.06,-0.11 1.47,-0.34c0.42,-0.23 0.75,-0.55 0.99,-0.94c0.25,-0.4 0.41,-0.85 0.46,-1.36h-2.88V7.79h4.37c0,0.87 0,1.74 0,2.6c0,0.87 0,1.74 0,2.6H17.6v-1.4h-0.08c-0.28,0.49 -0.67,0.88 -1.18,1.18C15.85,13.07 15.24,13.22 14.51,13.22z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M21.59,2.98h1.25v1.67h1.67v1.25h-1.67v1.67h-1.25V5.9H19.92V4.65h1.67z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_e_mobiledata_updated.xml b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_e_mobiledata_updated.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..17f1f8e4d112537b19f76514ff25f5524728751d
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_e_mobiledata_updated.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="6.177dp"
++    android:height="12dp"
++    android:viewportWidth="5.35"
++    android:viewportHeight="10.393">
++    <group
++        android:translateX="-0.32"
++        android:translateY="-3.087">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M5.1,8.88H1.57v3.53h4.1v1.07H0.32V3.52h5.28V4.6H1.57V7.8H5.1V8.88z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_g_mobiledata_updated.xml b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_g_mobiledata_updated.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..8a37809afa9080e9f60f947c9cfc0d728b17bace
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_g_mobiledata_updated.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="7.269dp"
++    android:height="12dp"
++    android:viewportWidth="6.46"
++    android:viewportHeight="10.664">
++    <group
++        android:translateX="-0.28"
++        android:translateY="-2.946">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M6.73,12.24l-0.22,0.27c-0.63,0.73-1.55,1.1-2.76,1.1c-1.08,0-1.92-0.36-2.53-1.07c-0.61-0.71-0.93-1.72-0.94-3.02V7.56 c0-1.39,0.28-2.44,0.84-3.13S2.5,3.39,3.62,3.39c0.95,0,1.69,0.26,2.23,0.79s0.83,1.28,0.89,2.26H5.48 c-0.05-0.62-0.22-1.1-0.52-1.45S4.22,4.46,3.62,4.46c-0.72,0-1.24,0.23-1.57,0.7S1.54,6.37,1.53,7.4v2.03c0,1,0.19,1.77,0.57,2.31 c0.38,0.54,0.93,0.8,1.65,0.8c0.67,0,1.19-0.16,1.54-0.49l0.18-0.17V9.59H3.66V8.52h3.07V12.24z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_h_mobiledata_updated.xml b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_h_mobiledata_updated.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..21b2db2a10873627c189707499563f6d11a86949
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_h_mobiledata_updated.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="7.528dp"
++    android:height="12dp"
++    android:viewportWidth="6.52"
++    android:viewportHeight="10.393">
++    <group
++        android:translateX="-0.24"
++        android:translateY="-3.087">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M6.76,13.48H5.5v-4.6H1.49v4.6H0.24V3.52h1.25V7.8H5.5V3.52h1.26V13.48z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_h_plus_mobiledata_updated.xml b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_h_plus_mobiledata_updated.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..60b2c62d468d560dceae1e9004ec5f029cb2faf8
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_h_plus_mobiledata_updated.xml
+@@ -0,0 +1,21 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="15.979dp"
++    android:height="12dp"
++    android:viewportWidth="14.02"
++    android:viewportHeight="10.529">
++    <group
++        android:translateX="-0.49"
++        android:translateY="-2.951">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M7.01,13.48H5.75v-4.6H1.74v4.6H0.49V3.52h1.25V7.8h4.01V3.52h1.26V13.48z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M 12.16 5.74 L 12.16 3.39 L 10.86 3.39 L 10.86 5.74 L 8.51 5.74 L 8.51 7.04 L 10.86 7.04 L 10.86 9.39 L 12.16 9.39 L 12.16 7.04 L 14.51 7.04 L 14.51 5.74 Z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_lte_mobiledata_updated.xml b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_lte_mobiledata_updated.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..82e80d76945da81a060f4070e23a9e10916d65ab
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_lte_mobiledata_updated.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24.986dp"
++    android:height="12dp"
++    android:viewportWidth="21.77"
++    android:viewportHeight="10.456">
++    <group
++        android:translateX="-2"
++        android:translateY="-2.544">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M2,13V2.98h1.53v8.57H8.3V13H2z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M11.24,13V4.43H8.19V2.98h7.63v1.46h-3.05V13H11.24z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M17.41,13V2.98h6.36v1.46h-4.83v2.65h4.4v1.46h-4.4v3.01h4.83V13H17.41z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_lte_plus_mobiledata_updated.xml b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_lte_plus_mobiledata_updated.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..4c6642c1f5304b843d4a864f66d92dc2f00ad8ed
+--- /dev/null
++++ b/overlay/rro_packages/ClassicNetworkLabelsOverlay/res/drawable/ic_lte_plus_mobiledata_updated.xml
+@@ -0,0 +1,27 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="31.286dp"
++    android:height="12dp"
++    android:viewportWidth="27.26"
++    android:viewportHeight="10.456">
++    <group
++        android:translateX="-2"
++        android:translateY="-2.544">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M2,13V2.98h1.53v8.57H8.3V13H2z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M11.24,13V4.43H8.19V2.98h7.63v1.46h-3.05V13H11.24z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M17.41,13V2.98h6.36v1.46h-4.83v2.65h4.4v1.46h-4.4v3.01h4.83V13H17.41z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M26.34,2.98h1.25v1.67h1.67v1.25h-1.67v1.67h-1.25V5.9H24.67V4.65h1.67z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/Android.bp b/overlay/rro_packages/ClassicStatusIconsOverlay/Android.bp
+new file mode 100644
+index 0000000000000000000000000000000000000000..0ee4feaa3f849fe6eb6c0d33c7ba0a179b68fa54
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/Android.bp
+@@ -0,0 +1,9 @@
++//
++// SPDX-FileCopyrightText: 2026 fruitzail
++// SPDX-License-Identifier: Apache-2.0
++//
++
++runtime_resource_overlay {
++    name: "ClassicStatusIconsOverlay",
++    product_specific: true,
++}
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/AndroidManifest.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/AndroidManifest.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..58f1e607997c32f8ff9100c607c13ed5f286c416
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/AndroidManifest.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<manifest xmlns:android="http://schemas.android.com/apk/res/android"
++    package="android.overlay.classic.statusicons">
++
++    <!-- Switched on the Pokedex page in Settings. -->
++    <overlay
++        android:isStatic="false"
++        android:priority="1"
++        android:targetPackage="com.android.systemui" />
++
++    <application
++        android:hasCode="false"
++        android:label="Classic status bar icons" />
++</manifest>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_0_4_bar.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_0_4_bar.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..73da3b7034bd97a5feab0b410531584ee2f98260
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_0_4_bar.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,7v13H7L20,7 M22,2L2,22h20V2L22,2z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_0_4_bar_error.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_0_4_bar_error.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..36540fc06afbd1b4c544f81a9525b18a0d0993ef
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_0_4_bar_error.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <group>
++            <clip-path android:pathData="M0,0H24V7H17V24H0z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,7v13H7L20,7 M22,2L2,22h20V2L22,2z" />
++        </group>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,10h2v8h-2z M20,20h2v2h-2z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_0_5_bar.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_0_5_bar.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..73da3b7034bd97a5feab0b410531584ee2f98260
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_0_5_bar.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,7v13H7L20,7 M22,2L2,22h20V2L22,2z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_0_5_bar_error.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_0_5_bar_error.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..36540fc06afbd1b4c544f81a9525b18a0d0993ef
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_0_5_bar_error.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <group>
++            <clip-path android:pathData="M0,0H24V7H17V24H0z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,7v13H7L20,7 M22,2L2,22h20V2L22,2z" />
++        </group>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,10h2v8h-2z M20,20h2v2h-2z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_1_4_bar.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_1_4_bar.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..cb4ff34ca642827ca02651068fed54d12e8c4429
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_1_4_bar.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,7v13H7L20,7 M22,2L2,22h20V2L22,2z" />
++        <clip-path android:name="triangle" android:pathData="M21,5 V21 H5 z">
++            <path
++                android:name="ic_signal_cellular_1_4_bar"
++                android:fillColor="#FF000000"
++                android:pathData="M0,0 H11 V24 H0 z" />
++        </clip-path>
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_1_4_bar_error.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_1_4_bar_error.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..6e4dfc25fdf68ad48f165219a78c2fce05ed670c
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_1_4_bar_error.xml
+@@ -0,0 +1,30 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <group>
++            <clip-path android:pathData="M0,0H24V7H17V24H0z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,7v13H7L20,7 M22,2L2,22h20V2L22,2z" />
++        <clip-path android:name="triangle" android:pathData="M21,5 V21 H5 z">
++            <path
++                android:name="ic_signal_cellular_1_4_bar"
++                android:fillColor="#FF000000"
++                android:pathData="M0,0 H11 V24 H0 z" />
++        </clip-path>
++        </group>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,10h2v8h-2z M20,20h2v2h-2z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_1_5_bar.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_1_5_bar.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..a1d402558fdc070043e17af9eb3a1fbc572a2ed5
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_1_5_bar.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,7V20H7L20,7m2-5L2,22H22V2Z" />
++        <clip-path android:name="triangle" android:pathData="M21,5 V21 H5 z">
++            <path
++                android:name="ic_signal_cellular_1_5_bar"
++                android:fillColor="#FF000000"
++                android:pathData="M0,0 H12 V24 H0 z" />
++        </clip-path>
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_1_5_bar_error.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_1_5_bar_error.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..e4f269e6f1d7faf8f08481675f389e445d8bfbad
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_1_5_bar_error.xml
+@@ -0,0 +1,30 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <group>
++            <clip-path android:pathData="M0,0H24V7H17V24H0z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,7V20H7L20,7m2-5L2,22H22V2Z" />
++        <clip-path android:name="triangle" android:pathData="M21,5 V21 H5 z">
++            <path
++                android:name="ic_signal_cellular_1_5_bar"
++                android:fillColor="#FF000000"
++                android:pathData="M0,0 H12 V24 H0 z" />
++        </clip-path>
++        </group>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,10h2v8h-2z M20,20h2v2h-2z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_2_4_bar.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_2_4_bar.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..09a151de7eed077ea28e0b096e1eef7d3452ef03
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_2_4_bar.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,7v13H7L20,7 M22,2L2,22h20V2L22,2z" />
++        <clip-path android:name="triangle" android:pathData="M21,5 V21 H5 z">
++            <path
++                android:name="ic_signal_cellular_2_4_bar"
++                android:fillColor="#FF000000"
++                android:pathData="M0,0 H14 V24 H0 z" />
++        </clip-path>
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_2_4_bar_error.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_2_4_bar_error.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..23cd452117746b8757a62a0c88780238d6958769
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_2_4_bar_error.xml
+@@ -0,0 +1,30 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <group>
++            <clip-path android:pathData="M0,0H24V7H17V24H0z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,7v13H7L20,7 M22,2L2,22h20V2L22,2z" />
++        <clip-path android:name="triangle" android:pathData="M21,5 V21 H5 z">
++            <path
++                android:name="ic_signal_cellular_2_4_bar"
++                android:fillColor="#FF000000"
++                android:pathData="M0,0 H14 V24 H0 z" />
++        </clip-path>
++        </group>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,10h2v8h-2z M20,20h2v2h-2z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_2_5_bar.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_2_5_bar.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..a14cc897b0e8c285c4f5aad90f98479899e56b7c
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_2_5_bar.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,7V20H7L20,7m2-5L2,22H22V2Z" />
++        <clip-path android:name="triangle" android:pathData="M21,5 V21 H5 z">
++            <path
++                android:name="ic_signal_cellular_2_5_bar"
++                android:fillColor="#FF000000"
++                android:pathData="M0,0 H14 V24 H0 z" />
++        </clip-path>
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_2_5_bar_error.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_2_5_bar_error.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..eaa9c0c8ed7de4e1bab7cb57452eddfdead3ba8f
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_2_5_bar_error.xml
+@@ -0,0 +1,30 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <group>
++            <clip-path android:pathData="M0,0H24V7H17V24H0z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,7V20H7L20,7m2-5L2,22H22V2Z" />
++        <clip-path android:name="triangle" android:pathData="M21,5 V21 H5 z">
++            <path
++                android:name="ic_signal_cellular_2_5_bar"
++                android:fillColor="#FF000000"
++                android:pathData="M0,0 H14 V24 H0 z" />
++        </clip-path>
++        </group>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,10h2v8h-2z M20,20h2v2h-2z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_3_4_bar.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_3_4_bar.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..a6b3b0c1921f3ce832d030a5b5e1ea9d2f990c85
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_3_4_bar.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,7v13H7L20,7 M22,2L2,22h20V2L22,2z" />
++        <clip-path android:name="triangle" android:pathData="M21,5 V21 H5 z">
++            <path
++                android:name="ic_signal_cellular_3_4_bar"
++                android:fillColor="#FF000000"
++                android:pathData="M0,0 H17 V24 H0 z" />
++        </clip-path>
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_3_4_bar_error.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_3_4_bar_error.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..a96ff989d473307e0579e4bb7d2838893beb853a
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_3_4_bar_error.xml
+@@ -0,0 +1,30 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <group>
++            <clip-path android:pathData="M0,0H24V7H17V24H0z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,7v13H7L20,7 M22,2L2,22h20V2L22,2z" />
++        <clip-path android:name="triangle" android:pathData="M21,5 V21 H5 z">
++            <path
++                android:name="ic_signal_cellular_3_4_bar"
++                android:fillColor="#FF000000"
++                android:pathData="M0,0 H17 V24 H0 z" />
++        </clip-path>
++        </group>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,10h2v8h-2z M20,20h2v2h-2z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_3_5_bar.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_3_5_bar.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..d9cbfd71e9856d98e1ce0beeb8b07fd2da0c6a02
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_3_5_bar.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,7V20H7L20,7m2-5L2,22H22V2Z" />
++        <clip-path android:name="triangle" android:pathData="M21,5 V21 H5 z">
++            <path
++                android:name="ic_signal_cellular_3_5_bar"
++                android:fillColor="#FF000000"
++                android:pathData="M0,0 H16 V24 H0 z" />
++        </clip-path>
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_3_5_bar_error.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_3_5_bar_error.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..8a58b53301b4f18bdaa1bb3d282719fab336a8b0
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_3_5_bar_error.xml
+@@ -0,0 +1,30 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <group>
++            <clip-path android:pathData="M0,0H24V7H17V24H0z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,7V20H7L20,7m2-5L2,22H22V2Z" />
++        <clip-path android:name="triangle" android:pathData="M21,5 V21 H5 z">
++            <path
++                android:name="ic_signal_cellular_3_5_bar"
++                android:fillColor="#FF000000"
++                android:pathData="M0,0 H16 V24 H0 z" />
++        </clip-path>
++        </group>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,10h2v8h-2z M20,20h2v2h-2z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_4_4_bar.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_4_4_bar.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..24b384a974f08fc86887f82f1a6e2d1e529d390b
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_4_4_bar.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M22,2L2,22h20V2L22,2z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_4_4_bar_error.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_4_4_bar_error.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..e3faa8b241832095cf1e1973177ad298f187746d
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_4_4_bar_error.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <group>
++            <clip-path android:pathData="M0,0H24V7H17V24H0z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M22,2L2,22h20V2L22,2z" />
++        </group>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,10h2v8h-2z M20,20h2v2h-2z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_4_5_bar.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_4_5_bar.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..8fb948d9b5c82b8d6307112cf51a4d3a2cf2171a
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_4_5_bar.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,7V20H7L20,7m2-5L2,22H22V2Z" />
++        <clip-path android:name="triangle" android:pathData="M21,5 V21 H5 z">
++            <path
++                android:name="ic_signal_cellular_4_5_bar"
++                android:fillColor="#FF000000"
++                android:pathData="M0,0 H18 V24 H0 z" />
++        </clip-path>
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_4_5_bar_error.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_4_5_bar_error.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..3bab8ecd517ff07a51d019c8a9bbaaf5da14e872
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_4_5_bar_error.xml
+@@ -0,0 +1,30 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <group>
++            <clip-path android:pathData="M0,0H24V7H17V24H0z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,7V20H7L20,7m2-5L2,22H22V2Z" />
++        <clip-path android:name="triangle" android:pathData="M21,5 V21 H5 z">
++            <path
++                android:name="ic_signal_cellular_4_5_bar"
++                android:fillColor="#FF000000"
++                android:pathData="M0,0 H18 V24 H0 z" />
++        </clip-path>
++        </group>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,10h2v8h-2z M20,20h2v2h-2z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_5_5_bar.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_5_5_bar.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..24b384a974f08fc86887f82f1a6e2d1e529d390b
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_5_5_bar.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M22,2L2,22h20V2L22,2z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_5_5_bar_error.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_5_5_bar_error.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..e3faa8b241832095cf1e1973177ad298f187746d
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_mobile_5_5_bar_error.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="12dp"
++    android:height="12dp"
++    android:viewportWidth="20"
++    android:viewportHeight="20">
++    <group
++        android:translateX="-2"
++        android:translateY="-2">
++        <group>
++            <clip-path android:pathData="M0,0H24V7H17V24H0z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M22,2L2,22h20V2L22,2z" />
++        </group>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20,10h2v8h-2z M20,20h2v2h-2z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_0.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_0.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..0236c80fec09aa27c6eb6febda571767ced081ff
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_0.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="14.4dp"
++    android:height="12dp"
++    android:viewportWidth="24"
++    android:viewportHeight="20">
++    <group
++        android:translateX="0"
++        android:translateY="-2">
++      <path
++          android:fillColor="#FF000000"
++          android:pathData="M12,4c3.42,0,6.73,1.27,9.3,3.53L12,18.85L2.7,7.53C5.27,5.27,8.58,4,12,4 M12,2C7.25,2,2.97,4.08,0,7.39L12,22L24,7.39 C21.03,4.08,16.75,2,12,2L12,2z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_0_error.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_0_error.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..edd3282a58082418fd2d17848f5d52cbc6249677
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_0_error.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="14.4dp"
++    android:height="12dp"
++    android:viewportWidth="24"
++    android:viewportHeight="20">
++    <group
++        android:translateX="0"
++        android:translateY="-2">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20.66,7C18.19,5.07 15.14,4 12,4C8.58,4 5.27,5.27 2.7,7.53L12,18.85l6,-7.3v3.15L12,22L0,7.39C2.97,4.08 7.25,2 12,2c4.56,0 8.69,1.92 11.64,5H20.66z"/>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M22,10h-2v8h2V10z"/>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M22,20h-2v2h2V20z"/>
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_1.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_1.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..3db0b09a7c0919462abe78e2356f7e450191d934
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_1.xml
+@@ -0,0 +1,21 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="14.4dp"
++    android:height="12dp"
++    android:viewportWidth="24"
++    android:viewportHeight="20">
++    <group
++        android:translateX="0"
++        android:translateY="-2">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M12,2.01c-4.75,0-9.03,2.08-12,5.39L12,22L24,7.4C21.03,4.09,16.75,2.01,12,2.01z M12,18.86L2.7,7.54 C5.27,5.28,8.58,4.01,12,4.01s6.73,1.27,9.3,3.53L12,18.86z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M16.42,16.63L12,22l-4.42-5.37c0.15-0.74,0.48-1.43,0.95-1.99C9.35,13.64,10.6,13,12,13s2.65,0.64,3.47,1.64 C15.94,15.2,16.27,15.89,16.42,16.63z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_1_error.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_1_error.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..f349173dcc0089d4604db0e23bdd083e0ccd53f1
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_1_error.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="14.4dp"
++    android:height="12dp"
++    android:viewportWidth="24"
++    android:viewportHeight="20">
++    <group
++        android:translateX="0"
++        android:translateY="-2">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M23.62,7C20.65,3.93 16.6,2 12,2C7.2,2 3,4.1 0,7.4L12,22l6,-7.3v-3.19l-2.13,2.59C14.74,13.4 13.39,13 12,13s-2.74,0.4 -3.87,1.1L2.7,7.5C5.3,5.3 8.6,4 12,4c3.13,0 6.18,1.1 8.68,3H23.62z"/>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M22,10h-2v8h2V10z"/>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M22,20h-2v2h2V20z"/>
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_2.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_2.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..07e256825d2f02a42b781a6e4d21d6ba4b5f4146
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_2.xml
+@@ -0,0 +1,21 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="14.4dp"
++    android:height="12dp"
++    android:viewportWidth="24"
++    android:viewportHeight="20">
++    <group
++        android:translateX="0"
++        android:translateY="-2">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M12,2C7.25,2,2.97,4.08,0,7.39L12,22L24,7.39C21.03,4.08,16.75,2,12,2z M12,18.85L2.7,7.53C5.27,5.27,8.58,4,12,4 s6.73,1.27,9.3,3.53L12,18.85z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M18.61,13.95L12,22l-6.61-8.05c0.33-0.61,0.74-1.17,1.22-1.66c1.36-1.42,3.27-2.3,5.39-2.3s4.03,0.88,5.39,2.3 C17.87,12.78,18.28,13.34,18.61,13.95z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_2_error.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_2_error.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..842ef0cf0d71fdd00b826127ae1e6c3beaf86982
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_2_error.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="14.4dp"
++    android:height="12dp"
++    android:viewportWidth="24"
++    android:viewportHeight="20">
++    <group
++        android:translateX="0"
++        android:translateY="-2">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M23.62,7C20.65,3.93 16.6,2 12,2C7.2,2 3,4.1 0,7.4L12,22l6,-7.3v-3.19l-0.27,0.33C16.12,10.67 14.09,10 12,10c-2.09,0 -4.12,0.67 -5.73,1.84L2.7,7.5C5.3,5.3 8.6,4 12,4c3.13,0 6.18,1.1 8.68,3H23.62z"/>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M22,10h-2v8h2V10z"/>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M22,20h-2v2h2V20z"/>
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_3.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_3.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..6d4f51a02d3d2ec6fe9aa4cd90d97497cf9ee30c
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_3.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="14.4dp"
++    android:height="12dp"
++    android:viewportWidth="24"
++    android:viewportHeight="20">
++    <group
++        android:translateX="0"
++        android:translateY="-2">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M24,7.39L12,22L0,7.39C2.97,4.08,7.25,2,12,2S21.03,4.08,24,7.39z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_3_error.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_3_error.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..3e8dba795e9867d0fcd6c222589496ecb44f5f73
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_3_error.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="14.4dp"
++    android:height="12dp"
++    android:viewportWidth="24"
++    android:viewportHeight="20">
++    <group
++        android:translateX="0"
++        android:translateY="-2">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M0,7.4C3,4.1 7.2,2 12,2c4.6,0 8.65,1.93 11.62,5H18v7.7L12,22L0,7.4z"/>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M22,10h-2v8h2V10z"/>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M22,20h-2v2h2V20z"/>
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_level_3.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_level_3.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..80268630e2bda7abf44db656987076ee634cbe95
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_level_3.xml
+@@ -0,0 +1,21 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="14.4dp"
++    android:height="12dp"
++    android:viewportWidth="24"
++    android:viewportHeight="20">
++    <group
++        android:translateX="0"
++        android:translateY="-2">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M12,2C7.25,2,2.97,4.08,0,7.39L12,22L24,7.39C21.03,4.08,16.75,2,12,2z M12,18.85L2.7,7.53C5.27,5.27,8.58,4,12,4 s6.73,1.27,9.3,3.53L12,18.85z" />
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M20.7,11.41L12,22L3.3,11.41c0.38-0.52,0.8-0.99,1.26-1.43C6.49,8.13,9.1,6.99,12,6.99s5.51,1.13,7.44,2.99 C19.9,10.41,20.33,10.89,20.7,11.41z" />
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_level_3_error.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_level_3_error.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..86be247fddff056c8ed5af447d2ebd85652e55a1
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/drawable/ic_wifi_level_3_error.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The Android Open Source Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="14.4dp"
++    android:height="12dp"
++    android:viewportWidth="24"
++    android:viewportHeight="20">
++    <group
++        android:translateX="0"
++        android:translateY="-2">
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M0,7.4L12,22l6,-7.3V8.57C16.21,7.56 14.14,7 12,7C9.2,7 6.53,7.96 4.45,9.62L2.7,7.5C5.3,5.3 8.6,4 12,4c3.13,0 6.18,1.1 8.68,3h2.95C20.65,3.93 16.6,2 12,2C7.2,2 3,4.1 0,7.4z"/>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M22,10h-2v8h2V10z"/>
++        <path
++            android:fillColor="#FF000000"
++            android:pathData="M22,20h-2v2h2V20z"/>
++    </group>
++</vector>
+diff --git a/overlay/rro_packages/ClassicStatusIconsOverlay/res/values/config.xml b/overlay/rro_packages/ClassicStatusIconsOverlay/res/values/config.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..77fb578081f3eb3e329d857049499989dd733328
+--- /dev/null
++++ b/overlay/rro_packages/ClassicStatusIconsOverlay/res/values/config.xml
+@@ -0,0 +1,8 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <bool name="config_classicStatusBarIcons">true</bool>
++</resources>

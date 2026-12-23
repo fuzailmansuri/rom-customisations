@@ -1,0 +1,259 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add classic status bar icons and network labels
+
+Android 11 to 14's filled signal, Wi-Fi and battery icons, and the old 4G and 5G labels.
+
+---
+
+diff --git a/packages/SettingsLib/res/values/wifi_level_drawables.xml b/packages/SettingsLib/res/values/wifi_level_drawables.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..96514fbfc03c14b7c230add89188f31111d7c92a
+--- /dev/null
++++ b/packages/SettingsLib/res/values/wifi_level_drawables.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <!-- The new icons draw level 3 like level 2. A name of its own lets an icon overlay with a
++         drawing for every level tell them apart. -->
++    <drawable name="ic_wifi_level_3">@drawable/ic_wifi_2</drawable>
++    <drawable name="ic_wifi_level_3_error">@drawable/ic_wifi_2_error</drawable>
++</resources>
+diff --git a/packages/SettingsLib/src/com/android/settingslib/wifi/WifiUtils.kt b/packages/SettingsLib/src/com/android/settingslib/wifi/WifiUtils.kt
+index b4167e11d45518acca5ede7475ab534ed39420c6..e8f40d7b5e6de383e9c2643b35f3815fe96898b6 100644
+--- a/packages/SettingsLib/src/com/android/settingslib/wifi/WifiUtils.kt
++++ b/packages/SettingsLib/src/com/android/settingslib/wifi/WifiUtils.kt
+@@ -126,7 +126,7 @@ open class WifiUtils {
+                     R.drawable.ic_wifi_0,
+                     R.drawable.ic_wifi_1,
+                     R.drawable.ic_wifi_2,
+-                    R.drawable.ic_wifi_2,
++                    R.drawable.ic_wifi_level_3,
+                     R.drawable.ic_wifi_3,
+                 )
+             } else {
+@@ -149,7 +149,7 @@ open class WifiUtils {
+                     R.drawable.ic_wifi_0_error,
+                     R.drawable.ic_wifi_1_error,
+                     R.drawable.ic_wifi_2_error,
+-                    R.drawable.ic_wifi_2_error,
++                    R.drawable.ic_wifi_level_3_error,
+                     R.drawable.ic_wifi_3_error,
+                 )
+             } else {
+diff --git a/packages/SystemUI/res/values/config.xml b/packages/SystemUI/res/values/config.xml
+index 140bb805af522ea0a29cbc1ff4e754227d67f5fc..e21db9569d089d489efe2aedca14c7165ebb04a6 100644
+--- a/packages/SystemUI/res/values/config.xml
++++ b/packages/SystemUI/res/values/config.xml
+@@ -1255,4 +1255,8 @@
+     Indicates whether to use the Alerts channel for storage notifications.
+     -->
+     <bool name="config_storageNotificationsUseAlertsChannel">false</bool>
++
++    <!-- The filled signal, Wi-Fi and battery icons of Android 11 to 14. ClassicStatusIconsOverlay
++         turns this on together with the drawings themselves. -->
++    <bool name="config_classicStatusBarIcons">false</bool>
+ </resources>
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/domain/interactor/StatusBarIconRefreshInteractor.kt b/packages/SystemUI/src/com/android/systemui/statusbar/domain/interactor/StatusBarIconRefreshInteractor.kt
+index 69a33b9d3a0ed2dc34f46e3e3992be9c85cb2588..36be8857e9991a83e294ff86c0be46f2c8d14bdd 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/domain/interactor/StatusBarIconRefreshInteractor.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/domain/interactor/StatusBarIconRefreshInteractor.kt
+@@ -50,6 +50,11 @@ constructor(
+             override fun onDensityOrFontScaleChanged() {
+                 statusBarIconController.refreshIconGroups(displayId)
+             }
++
++            // Icon overlays were switched: the views still hold the drawings from before.
++            override fun onThemeChanged() {
++                statusBarIconController.refreshIconGroups(displayId)
++            }
+         }
+ 
+     override fun start() {
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/BatteryWithPercent.kt b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/BatteryWithPercent.kt
+index dc510ba6dd7f9c8205866ef141f20578188ecd63..24138f1febe9d53addb949136c90d7fa15544c16 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/BatteryWithPercent.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/BatteryWithPercent.kt
+@@ -67,6 +67,13 @@ fun BatteryWithPercent(
+             )
+         }
+ 
++    // The classic battery has no room inside, so a percentage set to show there goes beside it.
++    val percentBeside =
++        showPercent ||
++            (classicStatusBarIcons() &&
++                viewModel.batteryIconStyle == BatteryRepository.ICON_STYLE_DEFAULT &&
++                viewModel.isBatteryPercentInsideIconSettingEnabled)
++
+     var bounds by remember { mutableStateOf(Rect()) }
+ 
+     val colorProducer = {
+@@ -94,7 +101,7 @@ fun BatteryWithPercent(
+             )
+         }
+ 
+-        if (showPercent) {
++        if (percentBeside) {
+             viewModel.batteryPercent?.let {
+                 BasicText(
+                     text = it,
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/ClassicBattery.kt b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/ClassicBattery.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..dc2e26bb4ee4690654618020d5282372dfad0a36
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/ClassicBattery.kt
+@@ -0,0 +1,87 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.statusbar.pipeline.battery.ui.composable
++
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.layout.aspectRatio
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.ReadOnlyComposable
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.BlendMode
++import androidx.compose.ui.graphics.CompositingStrategy
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.graphics.PathFillType
++import androidx.compose.ui.graphics.addSvg
++import androidx.compose.ui.graphics.drawscope.scale
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.res.booleanResource
++import com.android.systemui.res.R
++import com.android.systemui.statusbar.pipeline.battery.shared.ui.BatteryColors
++import com.android.systemui.statusbar.pipeline.battery.shared.ui.BatteryGlyph
++
++/** Whether the filled icons of Android 11 to 14 are on; an overlay sets this with the icons. */
++@Composable
++@ReadOnlyComposable
++fun classicStatusBarIcons(): Boolean = booleanResource(R.bool.config_classicStatusBarIcons)
++
++/** The upright battery of Android 11 to 14, as tall as the battery it stands in for. */
++@Composable
++fun ClassicBattery(
++    attribution: BatteryGlyph?,
++    levelProvider: () -> Int?,
++    colorsProvider: () -> BatteryColors,
++    modifier: Modifier = Modifier,
++    contentDescription: String = "",
++) {
++    Canvas(
++        modifier =
++            modifier.aspectRatio(WIDTH / HEIGHT, matchHeightConstraintsFirst = true).graphicsLayer {
++                // The mark inside is cut out of the charge, which needs a layer of its own.
++                compositingStrategy = CompositingStrategy.Offscreen
++            },
++        contentDescription = contentDescription,
++    ) {
++        val colors = colorsProvider()
++        // Charging had no colour of its own; low battery and battery saver did.
++        val charging = attribution == BatteryGlyph.Bolt || attribution == BatteryGlyph.Defend
++        val color = if (charging) colors.attribution else colors.fill
++        scale(size.height / HEIGHT, pivot = Offset.Zero) {
++            drawPath(frame, color)
++            val charge = CHARGE_HEIGHT * (levelProvider() ?: 0).coerceIn(0, 100) / 100f
++            drawRect(
++                color,
++                topLeft = Offset(CHARGE_LEFT, CHARGE_BOTTOM - charge),
++                size = Size(CHARGE_WIDTH, charge),
++            )
++            when {
++                charging -> bolt
++                attribution == BatteryGlyph.Plus -> plus
++                else -> null
++            }?.let { drawPath(it, color, blendMode = BlendMode.Xor) }
++        }
++    }
++}
++
++// The shapes and measures of config_batterymeter*Path in the framework.
++private const val WIDTH = 12f
++private const val HEIGHT = 20f
++private const val CHARGE_LEFT = 2f
++private const val CHARGE_WIDTH = 8f
++private const val CHARGE_BOTTOM = 18f
++private const val CHARGE_HEIGHT = 14f
++
++private fun svg(data: String) = Path().apply { addSvg(data) }
++
++private val frame =
++    svg(
++            "M3.5,2V0H8.5V2H10.67C11.4,2 12,2.6 12,3.33V18.67C12,19.4 11.4,20 10.67,20H1.33" +
++                "C0.6,20 0,19.4 0,18.67V3.33C0,2.6 0.6,2 1.33,2ZM2,4V18H10V4Z"
++        )
++        .apply { fillType = PathFillType.EvenOdd }
++private val bolt = svg("M5,17.5V12H3L7,4.5V10H9L5,17.5Z")
++private val plus = svg("M9,10H7V8H5V10H3V12H5V14H7V12H9Z")
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/UnifiedBattery.kt b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/UnifiedBattery.kt
+index a050bca95609a83d4e75a6b4a2a8128b90a4abd1..f0f1de6a4a37329a2493eac95b3c9da6ffdec0d3 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/UnifiedBattery.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/UnifiedBattery.kt
+@@ -215,6 +215,10 @@ fun BatteryLayout(
+     modifier: Modifier,
+     contentDescription: String = "",
+ ) {
++    if (classicStatusBarIcons() && iconStyleProvider() == BatteryRepository.ICON_STYLE_DEFAULT) {
++        ClassicBattery(attribution, levelProvider, colorsProvider, modifier, contentDescription)
++        return
++    }
+     Layout(
+         content = {
+             val iconStyle = iconStyleProvider()
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/mobile/domain/interactor/MobileIconsInteractor.kt b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/mobile/domain/interactor/MobileIconsInteractor.kt
+index 97c5622216262bd0e23d880c57a6bf971d2255bc..01bcee1a9f5a13e479d65c511d09302196671396 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/mobile/domain/interactor/MobileIconsInteractor.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/mobile/domain/interactor/MobileIconsInteractor.kt
+@@ -17,6 +17,11 @@
+ package com.android.systemui.statusbar.pipeline.mobile.domain.interactor
+ 
+ import android.content.Context
++import kotlinx.coroutines.channels.awaitClose
++import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
++import com.android.systemui.res.R
++import android.content.res.Configuration
++import android.content.ComponentCallbacks
+ import android.telephony.CarrierConfigManager
+ import android.telephony.SubscriptionManager
+ import android.telephony.SubscriptionManager.PROFILE_CLASS_PROVISIONING
+@@ -323,10 +328,28 @@ constructor(
+             }
+             .stateIn(scope, SharingStarted.WhileSubscribed(), emptyList())
+ 
++    /** Classic signal triangles stand side by side; only the new bars can be stacked. */
++    private val classicIcons: Flow<Boolean> =
++        conflatedCallbackFlow {
++                fun update() {
++                    trySend(context.resources.getBoolean(R.bool.config_classicStatusBarIcons))
++                }
++                val callbacks =
++                    object : ComponentCallbacks {
++                        override fun onConfigurationChanged(newConfig: Configuration) = update()
++
++                        @Deprecated("Deprecated in Java") override fun onLowMemory() {}
++                    }
++                context.registerComponentCallbacks(callbacks)
++                update()
++                awaitClose { context.unregisterComponentCallbacks(callbacks) }
++            }
++            .distinctUntilChanged()
++
+     override val isStackable =
+         if (NewStatusBarIcons.isEnabled) {
+-            icons.flatMapLatest { icons ->
+-                if (icons.isEmpty()) {
++            combine(icons, classicIcons, ::Pair).flatMapLatest { (icons, classic) ->
++                if (icons.isEmpty() || classic) {
+                     flowOf(false)
+                 } else {
+                     combine(icons.map { it.signalLevelIcon }) { signalLevelIcons ->

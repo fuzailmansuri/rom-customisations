@@ -1,0 +1,90 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Add classic status bar icons and network labels
+
+Android 11 to 14's filled signal, Wi-Fi and battery icons, and the old 4G and 5G labels.
+
+---
+
+diff --git a/res/values/pokedex_settings_strings.xml b/res/values/pokedex_settings_strings.xml
+index 13f02dd818abb977f4178829ea6f2e3450bfefb5..b44ee97217147a6488b33e6c6a7d4a66655e07e0 100644
+--- a/res/values/pokedex_settings_strings.xml
++++ b/res/values/pokedex_settings_strings.xml
+@@ -10,6 +10,10 @@
+     <string name="pokedex_system_category_title">System</string>
+     <string name="pokedex_classic_notifications_title">Classic notifications</string>
+     <string name="pokedex_classic_notifications_summary">Smaller icons and the system font, as in Android 13</string>
++    <string name="pokedex_classic_status_icons_title">Classic status bar icons</string>
++    <string name="pokedex_classic_status_icons_summary">Filled signal, Wi\u2011Fi and battery, as in Android 11 to 14</string>
++    <string name="pokedex_classic_network_labels_title">Classic network labels</string>
++    <string name="pokedex_classic_network_labels_summary">The 4G and 5G letters of Android 14, sized for the new status bar</string>
+     <!-- The panels of the split shade, "separate" under Settings > Notifications. The values are
+          those of OverlayShade in SystemUI. -->
+     <string name="pokedex_shade_full_page_title">Full-page panels in the split shade</string>
+diff --git a/res/xml/pokedex_settings.xml b/res/xml/pokedex_settings.xml
+index 0927de039795cd9b3c511e5987cf48e2b6795422..1e8af218879caee3a67d151ae018c14c442c6fc5 100644
+--- a/res/xml/pokedex_settings.xml
++++ b/res/xml/pokedex_settings.xml
+@@ -46,6 +46,19 @@
+             android:summary="@string/pokedex_classic_notifications_summary"
+             settings:controller="com.android.settings.pokedex.ClassicNotificationsPreferenceController" />
+ 
++        <SwitchPreferenceCompat
++            android:key="classic_status_icons"
++            android:title="@string/pokedex_classic_status_icons_title"
++            android:summary="@string/pokedex_classic_status_icons_summary"
++            settings:controller="com.android.settings.pokedex.ClassicStatusIconsPreferenceController" />
++
++        <SwitchPreferenceCompat
++            android:key="classic_network_labels"
++            android:title="@string/pokedex_classic_network_labels_title"
++            android:summary="@string/pokedex_classic_network_labels_summary"
++            settings:controller="com.android.settings.pokedex.ClassicNetworkLabelsPreferenceController" />
++    </PreferenceCategory>
++
+     <PreferenceCategory
+         android:key="pokedex_lollipop_category"
+         android:title="@string/pokedex_lollipop_category_title">
+diff --git a/src/com/android/settings/pokedex/ClassicNetworkLabelsPreferenceController.java b/src/com/android/settings/pokedex/ClassicNetworkLabelsPreferenceController.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..6f73d48f1b5b5ea6b15f97259c72e7bec25ad21c
+--- /dev/null
++++ b/src/com/android/settings/pokedex/ClassicNetworkLabelsPreferenceController.java
+@@ -0,0 +1,15 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.pokedex;
++
++import android.content.Context;
++
++/** Brings back the 4G and 5G letters of Android 14. */
++public class ClassicNetworkLabelsPreferenceController extends OverlayPreferenceController {
++    public ClassicNetworkLabelsPreferenceController(Context context, String key) {
++        super(context, key, "android.overlay.classic.networklabels");
++    }
++}
+diff --git a/src/com/android/settings/pokedex/ClassicStatusIconsPreferenceController.java b/src/com/android/settings/pokedex/ClassicStatusIconsPreferenceController.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..9716e7e5e157a27a9a06d3ceaef002fb9de2abb8
+--- /dev/null
++++ b/src/com/android/settings/pokedex/ClassicStatusIconsPreferenceController.java
+@@ -0,0 +1,15 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.pokedex;
++
++import android.content.Context;
++
++/** Gives signal, Wi-Fi and battery their filled Android 11 to 14 look. */
++public class ClassicStatusIconsPreferenceController extends OverlayPreferenceController {
++    public ClassicStatusIconsPreferenceController(Context context, String key) {
++        super(context, key, "android.overlay.classic.statusicons");
++    }
++}
