@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: 306bobby-android <306bobby-android@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Choose the system emoji
+
+Fonts come from the list crDroid publishes, and only when picked.
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: Pranav Vashi <neobuddy89@gmail.com>
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/6f90b0b2ce9dced12d5ba1cde8e079d9b208b863
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/211861a4f040
+---
+
+diff --git a/prebuilt/common/etc/init/init.lineage-system_ext.rc b/prebuilt/common/etc/init/init.lineage-system_ext.rc
+index 3565ecc104474bc90f25b8081b4604dc391e6128..30fb1319dacfb1d22d3ff78cf0a08afccf626da2 100644
+--- a/prebuilt/common/etc/init/init.lineage-system_ext.rc
++++ b/prebuilt/common/etc/init/init.lineage-system_ext.rc
+@@ -2,6 +2,10 @@
+ on init
+     export TERMINFO /system_ext/etc/terminfo
+ 
++on post-fs-data
++    # Custom emoji font, written by FontManagerService
++    mkdir /data/fonts/emoji 0771 system system
++
+ # bugreport is triggered by holding down volume down, volume up and power
+ service lineage-bugreport /system/bin/dumpstate -d -p -z
+     socket dumpstate stream 0660 shell log

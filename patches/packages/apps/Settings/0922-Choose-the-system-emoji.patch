@@ -1,0 +1,386 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: 306bobby-android <306bobby-android@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Choose the system emoji
+
+Fonts come from the list crDroid publishes, and only when picked.
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: Pranav Vashi <neobuddy89@gmail.com>
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/6f90b0b2ce9dced12d5ba1cde8e079d9b208b863
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/211861a4f040
+---
+
+diff --git a/res/values/pokedex_settings_strings.xml b/res/values/pokedex_settings_strings.xml
+index 7430395a1af751db25f40b4de2f68c2b8ed7b8b7..a6ff3e5f8d9371f2cc3e99b25fe13679a1f52703 100644
+--- a/res/values/pokedex_settings_strings.xml
++++ b/res/values/pokedex_settings_strings.xml
+@@ -30,6 +30,16 @@
+     <string name="pokedex_lock_glance_weather_summary">Turn on the weather here first</string>
+     <string name="pokedex_home_glance_title">At A Glance on the home screen</string>
+     <string name="pokedex_home_glance_summary">Date, weather and the song playing, in the top row. Opens the home settings</string>
++    <string name="pokedex_emoji_title">System emoji</string>
++    <string name="pokedex_emoji_default">Android\u2019s own. Tap to download others or use a font file</string>
++    <string name="pokedex_emoji_pick">Choose a font file</string>
++    <string name="pokedex_emoji_reset">Use Android\u2019s emoji</string>
++    <string name="pokedex_emoji_working">Working\u2026</string>
++    <string name="pokedex_emoji_restart">Done. Restart the phone to see it in every app</string>
++    <string name="pokedex_emoji_failed">Could not download or use that emoji font</string>
++    <string name="pokedex_emoji_offline">Could not load the emoji list. You can still choose a file</string>
++    <string name="pokedex_emoji_download"><xliff:g id="name" example="Twemoji">%1$s</xliff:g> (<xliff:g id="size" example="4 MB">%2$s</xliff:g>)</string>
++    <string name="pokedex_emoji_downloading">Downloading, <xliff:g id="percent" example="40">%1$d</xliff:g>%%</string>
+     <!-- The panels of the split shade, "separate" under Settings > Notifications. The values are
+          those of OverlayShade in SystemUI. -->
+     <string name="pokedex_shade_full_page_title">Full-page panels in the split shade</string>
+diff --git a/res/xml/pokedex_settings.xml b/res/xml/pokedex_settings.xml
+index 028dacd9b9af6f9f5caeb2a6d9fad854a1bc3715..d2eeaeda1c99c32a2a6b6a63dd8e5a1104b21cbb 100644
+--- a/res/xml/pokedex_settings.xml
++++ b/res/xml/pokedex_settings.xml
+@@ -98,6 +98,11 @@
+             </intent>
+         </Preference>
+ 
++        <Preference
++            android:key="system_emoji"
++            android:title="@string/pokedex_emoji_title"
++            android:summary="@string/pokedex_emoji_default" />
++
+         <com.android.settings.display.island.SystemSettingListPreference
+             android:key="shade_full_page"
+             android:title="@string/pokedex_shade_full_page_title"
+diff --git a/src/com/android/settings/pokedex/EmojiCatalog.java b/src/com/android/settings/pokedex/EmojiCatalog.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..322e7b0b4707aa311cc6e0b7b9da16cd70d07b70
+--- /dev/null
++++ b/src/com/android/settings/pokedex/EmojiCatalog.java
+@@ -0,0 +1,134 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.pokedex;
++
++import android.content.Context;
++import android.util.Log;
++
++import org.json.JSONArray;
++import org.json.JSONException;
++import org.json.JSONObject;
++
++import java.io.ByteArrayOutputStream;
++import java.io.File;
++import java.io.FileOutputStream;
++import java.io.IOException;
++import java.io.InputStream;
++import java.io.OutputStream;
++import java.net.HttpURLConnection;
++import java.net.URL;
++import java.nio.charset.StandardCharsets;
++import java.security.DigestOutputStream;
++import java.security.MessageDigest;
++import java.security.NoSuchAlgorithmException;
++import java.util.ArrayList;
++import java.util.HexFormat;
++import java.util.List;
++import java.util.Locale;
++import java.util.function.IntConsumer;
++
++/**
++ * The emoji fonts crDroid publishes. Only the list is fetched up front, and a font only when the
++ * user picks it. Every call blocks on the network.
++ */
++final class EmojiCatalog {
++    private static final String TAG = "EmojiCatalog";
++    private static final String BASE_URL =
++            "https://raw.githubusercontent.com/crdroidandroid/android_vendor_themes/17.0/emoji/";
++    private static final String INDEX = "emoji.json";
++    private static final int SUPPORTED_VERSION = 1;
++    private static final int TIMEOUT_MS = 15_000;
++    private static final long MAX_INDEX_BYTES = 64 * 1024;
++    // The most FontManagerService takes.
++    private static final long MAX_FONT_BYTES = 128L * 1024 * 1024;
++
++    record Entry(String name, String file, long size, String sha256) {}
++
++    private EmojiCatalog() {}
++
++    static List<Entry> load() throws IOException {
++        final ByteArrayOutputStream index = new ByteArrayOutputStream();
++        fetch(INDEX, index, MAX_INDEX_BYTES, bytes -> {});
++        final List<Entry> entries = new ArrayList<>();
++        try {
++            final JSONObject json = new JSONObject(index.toString(StandardCharsets.UTF_8));
++            if (json.getInt("version") > SUPPORTED_VERSION) {
++                throw new IOException("Unknown list version");
++            }
++            final JSONArray list = json.getJSONArray("emoji");
++            for (int i = 0; i < list.length(); i++) {
++                final JSONObject item = list.getJSONObject(i);
++                final Entry entry = new Entry(item.getString("name"), item.getString("file"),
++                        item.getLong("size"), item.getString("sha256").toLowerCase(Locale.ROOT));
++                if (isValid(entry)) {
++                    entries.add(entry);
++                } else {
++                    Log.w(TAG, "Skipping bad entry " + entry);
++                }
++            }
++        } catch (JSONException e) {
++            throw new IOException("Unreadable list", e);
++        }
++        return entries;
++    }
++
++    private static boolean isValid(Entry entry) {
++        return !entry.name().isBlank()
++                && entry.file().matches("[A-Za-z0-9_-]+\\.ttf")
++                && entry.size() > 0 && entry.size() <= MAX_FONT_BYTES
++                && entry.sha256().matches("[0-9a-f]{64}");
++    }
++
++    /** Returns the checked font, which the caller must delete. */
++    static File download(Context context, Entry entry, IntConsumer onPercent) throws IOException {
++        final File file = File.createTempFile("emoji", ".ttf", context.getCacheDir());
++        boolean success = false;
++        try {
++            final MessageDigest digest = MessageDigest.getInstance("SHA-256");
++            try (OutputStream out =
++                    new DigestOutputStream(new FileOutputStream(file), digest)) {
++                fetch(entry.file(), out, entry.size(),
++                        bytes -> onPercent.accept((int) (bytes * 100L / entry.size())));
++            }
++            if (file.length() != entry.size()
++                    || !HexFormat.of().formatHex(digest.digest()).equals(entry.sha256())) {
++                throw new IOException("Download does not match the list: " + entry.file());
++            }
++            success = true;
++            return file;
++        } catch (NoSuchAlgorithmException e) {
++            throw new IOException(e);
++        } finally {
++            if (!success) file.delete();
++        }
++    }
++
++    private static void fetch(String name, OutputStream out, long limit, IntConsumer onBytes)
++            throws IOException {
++        final HttpURLConnection connection =
++                (HttpURLConnection) new URL(BASE_URL + name).openConnection();
++        connection.setConnectTimeout(TIMEOUT_MS);
++        connection.setReadTimeout(TIMEOUT_MS);
++        try {
++            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
++                throw new IOException("HTTP " + connection.getResponseCode() + " for " + name);
++            }
++            try (InputStream in = connection.getInputStream()) {
++                final byte[] buffer = new byte[64 * 1024];
++                long total = 0;
++                int read;
++                while ((read = in.read(buffer)) > 0) {
++                    total += read;
++                    if (total > limit) throw new IOException(name + " is larger than expected");
++                    out.write(buffer, 0, read);
++                    onBytes.accept((int) total);
++                }
++            }
++        } finally {
++            connection.disconnect();
++        }
++    }
++}
+diff --git a/src/com/android/settings/pokedex/SystemEmojiController.java b/src/com/android/settings/pokedex/SystemEmojiController.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..3ab9be2af6208b911a36f616a28805ef3a25506e
+--- /dev/null
++++ b/src/com/android/settings/pokedex/SystemEmojiController.java
+@@ -0,0 +1,189 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.pokedex;
++
++import android.app.AlertDialog;
++import android.content.ActivityNotFoundException;
++import android.content.Context;
++import android.graphics.fonts.FontManager;
++import android.net.Uri;
++import android.os.ParcelFileDescriptor;
++import android.text.format.Formatter;
++import android.util.Log;
++import android.widget.Toast;
++
++import androidx.activity.result.ActivityResultLauncher;
++import androidx.activity.result.contract.ActivityResultContracts;
++import androidx.fragment.app.Fragment;
++import androidx.preference.Preference;
++
++import com.android.settings.R;
++import com.android.settingslib.utils.ThreadUtils;
++
++import java.io.File;
++import java.io.IOException;
++import java.util.ArrayList;
++import java.util.List;
++
++/** Lets the user replace the emoji of the whole system with a downloaded font or their own. */
++class SystemEmojiController {
++    private static final String TAG = "SystemEmojiController";
++    // Many file providers report fonts as plain binary files.
++    private static final String[] FONT_TYPES = {
++            "font/*", "application/x-font-ttf", "application/octet-stream",
++    };
++
++    private final Fragment mFragment;
++    private final Context mContext;
++    private final FontManager mFontManager;
++    private final ActivityResultLauncher<String[]> mPicker;
++    private Preference mPreference;
++    private boolean mCustom;
++
++    /** Must be created before the fragment starts, as it registers for the picked file. */
++    SystemEmojiController(Fragment fragment) {
++        mFragment = fragment;
++        mContext = fragment.requireContext().getApplicationContext();
++        mFontManager = mContext.getSystemService(FontManager.class);
++        mPicker = fragment.registerForActivityResult(
++                new ActivityResultContracts.OpenDocument(), uri -> {
++                    if (uri != null) change(() -> install(uri));
++                });
++    }
++
++    void attach(Preference preference) {
++        mPreference = preference;
++        preference.setOnPreferenceClickListener(p -> {
++            loadChoices();
++            return true;
++        });
++        refresh();
++    }
++
++    private void loadChoices() {
++        setBusy(mContext.getText(R.string.pokedex_emoji_working));
++        ThreadUtils.postOnBackgroundThread(() -> {
++            List<EmojiCatalog.Entry> entries;
++            try {
++                entries = EmojiCatalog.load();
++            } catch (IOException e) {
++                Log.w(TAG, "Cannot load the emoji list", e);
++                entries = null;
++            }
++            final List<EmojiCatalog.Entry> loaded = entries;
++            ThreadUtils.postOnMainThread(() -> {
++                mPreference.setEnabled(true);
++                refresh();
++                if (mFragment.isResumed()) showChoices(loaded);
++            });
++        });
++    }
++
++    /** @param entries the fonts to download, or null when offline */
++    private void showChoices(List<EmojiCatalog.Entry> entries) {
++        final List<CharSequence> labels = new ArrayList<>();
++        final List<Runnable> actions = new ArrayList<>();
++        if (mCustom) {
++            labels.add(mContext.getText(R.string.pokedex_emoji_reset));
++            actions.add(() -> change(mFontManager::clearCustomEmoji));
++        }
++        if (entries != null) {
++            for (EmojiCatalog.Entry entry : entries) {
++                labels.add(mContext.getString(R.string.pokedex_emoji_download, entry.name(),
++                        Formatter.formatShortFileSize(mContext, entry.size())));
++                actions.add(() -> change(() -> download(entry)));
++            }
++        }
++        labels.add(mContext.getText(R.string.pokedex_emoji_pick));
++        actions.add(this::pickFont);
++
++        if (entries == null) {
++            Toast.makeText(mContext, R.string.pokedex_emoji_offline, Toast.LENGTH_LONG).show();
++        }
++        new AlertDialog.Builder(mFragment.requireContext())
++                .setTitle(R.string.pokedex_emoji_title)
++                .setItems(labels.toArray(new CharSequence[0]),
++                        (dialog, which) -> actions.get(which).run())
++                .setNegativeButton(android.R.string.cancel, null)
++                .show();
++    }
++
++    private int download(EmojiCatalog.Entry entry) {
++        final int[] shown = {-1};
++        File font = null;
++        try {
++            font = EmojiCatalog.download(mContext, entry, percent -> {
++                if (percent == shown[0]) return;
++                shown[0] = percent;
++                ThreadUtils.postOnMainThread(() -> mPreference.setSummary(
++                        mContext.getString(R.string.pokedex_emoji_downloading, percent)));
++            });
++            try (ParcelFileDescriptor fd = ParcelFileDescriptor.open(
++                    font, ParcelFileDescriptor.MODE_READ_ONLY)) {
++                return mFontManager.installCustomEmoji(fd);
++            }
++        } catch (IOException e) {
++            Log.w(TAG, "Cannot download " + entry.name(), e);
++            return FontManager.RESULT_ERROR_FAILED_TO_OPEN_FONT_FILE;
++        } finally {
++            if (font != null) font.delete();
++        }
++    }
++
++    private void pickFont() {
++        try {
++            mPicker.launch(FONT_TYPES);
++        } catch (ActivityNotFoundException e) {
++            Toast.makeText(mContext, R.string.pokedex_emoji_failed, Toast.LENGTH_LONG).show();
++        }
++    }
++
++    private int install(Uri uri) {
++        try (ParcelFileDescriptor font =
++                mContext.getContentResolver().openFileDescriptor(uri, "r")) {
++            return font == null ? FontManager.RESULT_ERROR_FAILED_TO_OPEN_FONT_FILE
++                    : mFontManager.installCustomEmoji(font);
++        } catch (IOException | SecurityException e) {
++            Log.w(TAG, "Cannot read the picked font", e);
++            return FontManager.RESULT_ERROR_FAILED_TO_OPEN_FONT_FILE;
++        }
++    }
++
++    private interface Change {
++        int run();
++    }
++
++    /** Copying and checking a font can take seconds, so it stays off the main thread. */
++    private void change(Change change) {
++        setBusy(mContext.getText(R.string.pokedex_emoji_working));
++        ThreadUtils.postOnBackgroundThread(() -> {
++            final int result = change.run();
++            ThreadUtils.postOnMainThread(() -> {
++                mPreference.setEnabled(true);
++                Toast.makeText(mContext, result == FontManager.RESULT_SUCCESS
++                        ? R.string.pokedex_emoji_restart : R.string.pokedex_emoji_failed,
++                        Toast.LENGTH_LONG).show();
++                refresh();
++            });
++        });
++    }
++
++    private void setBusy(CharSequence summary) {
++        mPreference.setEnabled(false);
++        mPreference.setSummary(summary);
++    }
++
++    private void refresh() {
++        ThreadUtils.postOnBackgroundThread(() -> {
++            final String name = mFontManager.getCustomEmojiName();
++            ThreadUtils.postOnMainThread(() -> {
++                mCustom = name != null;
++                mPreference.setSummary(mCustom
++                        ? name : mContext.getText(R.string.pokedex_emoji_default));
++            });
++        });
++    }
++}

@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: 306bobby-android <306bobby-android@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Choose the system emoji
+
+Fonts come from the list crDroid publishes, and only when picked.
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: Pranav Vashi <neobuddy89@gmail.com>
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/6f90b0b2ce9dced12d5ba1cde8e079d9b208b863
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/211861a4f040
+---
+
+diff --git a/common/private/file_contexts b/common/private/file_contexts
+index d4c34e9f1a0a81025c3444654733cc6935a5a95f..7f2d95f72eb1be5583240cd2b186a931eb32c84d 100644
+--- a/common/private/file_contexts
++++ b/common/private/file_contexts
+@@ -4,6 +4,9 @@
+ /system/bin/mkfs\.f2fs                  u:object_r:mkfs_exec:s0
+ /system/bin/mkfs\.ntfs                  u:object_r:mkfs_exec:s0
+ 
++# Custom emoji font
++/data/fonts/emoji(/.*)?                 u:object_r:font_data_file:s0
++
+ # OTA packages
+ /data/lineageos_updates(/.*)?           u:object_r:ota_package_file:s0
+ 
