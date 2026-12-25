@@ -1,0 +1,1733 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Saikiran <bjsaikiran@gmail.com>
+Date: Sun, 20 Dec 2026 12:48:38 +0000
+Subject: [PATCH 04/11] Add the Dynamic Island settings
+
+With a live preview.
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: Ghosuto <clash.raja10@gmail.com>
+Co-authored-by: grepfox <grepfox@tutamail.com>
+Source: https://github.com/Project-PenguinOS/packages_apps_Settings/tree/celerity
+
+---
+ res/layout/dynamic_island_preview.xml         |  17 +
+ res/values/dynamic_island_arrays.xml          |  58 ++
+ res/values/dynamic_island_strings.xml         | 131 +++
+ res/xml/dynamic_island_settings.xml           | 386 +++++++++
+ .../display/DynamicIslandSettings.java        |  78 ++
+ .../island/IslandPreviewPreference.java       |  31 +
+ .../display/island/IslandPreviewView.java     | 778 ++++++++++++++++++
+ .../island/SystemSettingListPreference.java   |  23 +
+ .../SystemSettingMainSwitchPreference.java    |  24 +
+ .../SystemSettingSeekBarPreference.java       |  21 +
+ .../island/SystemSettingSwitchPreference.java |  24 +
+ .../island/SystemSettingsDataStore.java       |  50 ++
+ 12 files changed, 1621 insertions(+)
+ create mode 100644 res/layout/dynamic_island_preview.xml
+ create mode 100644 res/values/dynamic_island_arrays.xml
+ create mode 100644 res/values/dynamic_island_strings.xml
+ create mode 100644 res/xml/dynamic_island_settings.xml
+ create mode 100644 src/com/android/settings/display/DynamicIslandSettings.java
+ create mode 100644 src/com/android/settings/display/island/IslandPreviewPreference.java
+ create mode 100644 src/com/android/settings/display/island/IslandPreviewView.java
+ create mode 100644 src/com/android/settings/display/island/SystemSettingListPreference.java
+ create mode 100644 src/com/android/settings/display/island/SystemSettingMainSwitchPreference.java
+ create mode 100644 src/com/android/settings/display/island/SystemSettingSeekBarPreference.java
+ create mode 100644 src/com/android/settings/display/island/SystemSettingSwitchPreference.java
+ create mode 100644 src/com/android/settings/display/island/SystemSettingsDataStore.java
+
+diff --git a/res/layout/dynamic_island_preview.xml b/res/layout/dynamic_island_preview.xml
+new file mode 100644
+index 00000000000..2cacdfe41fd
+--- /dev/null
++++ b/res/layout/dynamic_island_preview.xml
+@@ -0,0 +1,17 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
++    android:layout_width="match_parent"
++    android:layout_height="wrap_content"
++    android:paddingHorizontal="?android:attr/listPreferredItemPaddingStart"
++    android:paddingVertical="8dp">
++
++    <com.android.settings.display.island.IslandPreviewView
++        android:id="@+id/island_preview"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:layout_gravity="center_horizontal" />
++</FrameLayout>
+diff --git a/res/values/dynamic_island_arrays.xml b/res/values/dynamic_island_arrays.xml
+new file mode 100644
+index 00000000000..6aeff74a2ac
+--- /dev/null
++++ b/res/values/dynamic_island_arrays.xml
+@@ -0,0 +1,58 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: The PenguinOS Project
++     SPDX-FileCopyrightText: Lunaris AOSP
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <string-array name="dynamic_island_card_style_entries">
++        <item>@string/dynamic_island_card_style_cos</item>
++        <item>@string/dynamic_island_card_style_ios</item>
++    </string-array>
++    <string-array name="dynamic_island_card_style_values" translatable="false">
++        <item>0</item>
++        <item>1</item>
++    </string-array>
++    <string-array name="dynamic_island_music_colors_entries">
++        <item>@string/dynamic_island_music_colors_off</item>
++        <item>@string/dynamic_island_music_colors_glow</item>
++        <item>@string/dynamic_island_music_colors_flow</item>
++        <item>@string/dynamic_island_music_colors_cover</item>
++        <item>@string/dynamic_island_music_colors_blobs</item>
++        <item>@string/dynamic_island_music_colors_blobs_blue</item>
++    </string-array>
++    <string-array name="dynamic_island_music_colors_values" translatable="false">
++        <item>0</item>
++        <item>1</item>
++        <item>2</item>
++        <item>3</item>
++        <item>4</item>
++        <item>5</item>
++    </string-array>
++    <string-array name="dynamic_island_popup_color_mode_entries">
++        <item>@string/dynamic_island_popup_color_mode_entry_default</item>
++        <item>@string/dynamic_island_popup_color_mode_entry_blur</item>
++        <item>@string/dynamic_island_popup_color_mode_entry_solid_black</item>
++    </string-array>
++    <string-array name="dynamic_island_popup_color_mode_values" translatable="false">
++        <item>0</item>
++        <item>1</item>
++        <item>2</item>
++    </string-array>
++    <string-array name="media_seekbar_style_entries">
++        <item>@string/media_seekbar_style_default</item>
++        <item>@string/media_seekbar_style_waveform</item>
++        <item>@string/media_seekbar_style_glowing</item>
++        <item>@string/media_seekbar_style_gradient_wave</item>
++        <item>@string/media_seekbar_style_cos</item>
++        <item>@string/media_seekbar_style_comet_trail</item>
++    </string-array>
++    <string-array name="media_seekbar_style_values" translatable="false">
++        <item>0</item>
++        <item>1</item>
++        <item>2</item>
++        <item>3</item>
++        <item>4</item>
++        <item>5</item>
++    </string-array>
++</resources>
+diff --git a/res/values/dynamic_island_strings.xml b/res/values/dynamic_island_strings.xml
+new file mode 100644
+index 00000000000..69370ad4ccb
+--- /dev/null
++++ b/res/values/dynamic_island_strings.xml
+@@ -0,0 +1,131 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: The PenguinOS Project
++     SPDX-FileCopyrightText: Lunaris AOSP
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <string name="dynamic_island_title">Dynamic Island</string>
++    <string name="dynamic_island_summary">Show media, alarms and other activity in a pill around the camera cutout</string>
++    <string name="dynamic_island_customization_title">Dynamic Island Customization</string>
++    <string name="dynamic_island_card_style_title">Card style</string>
++    <string name="dynamic_island_card_style_cos">ColorOS (glass, artwork glow)</string>
++    <string name="dynamic_island_card_style_ios">iOS (pitch black)</string>
++    <string name="dynamic_island_music_colors_title">Music colors</string>
++    <string name="dynamic_island_music_colors_off">Off</string>
++    <string name="dynamic_island_music_colors_glow">Soft glow</string>
++    <string name="dynamic_island_music_colors_flow">Flowing colors</string>
++    <string name="dynamic_island_music_colors_cover">Blurred cover</string>
++    <string name="dynamic_island_music_colors_blobs">Living blobs, song colors</string>
++    <string name="dynamic_island_music_colors_blobs_blue">Living blobs, blue and violet</string>
++    <string name="dynamic_island_music_glow_title">Music glow</string>
++    <string name="dynamic_island_music_glow_summary">Light in the song\'s colors around the island while music plays</string>
++    <string name="dynamic_island_music_motion_title">Move with the music</string>
++    <string name="dynamic_island_music_motion_summary">Bass swells the music colors, voices and melody speed them up, treble makes them shimmer</string>
++    <string name="dynamic_island_music_motion_strength_title">Movement strength</string>
++    <string name="dynamic_island_popup_color_mode_title">Popup background</string>
++    <string name="dynamic_island_popup_color_mode_summary">Choose how expanded popups look: default, blurred wallpaper, or solid black</string>
++    <string name="dynamic_island_popup_color_mode_entry_default">Default</string>
++    <string name="dynamic_island_popup_color_mode_entry_blur">Blur</string>
++    <string name="dynamic_island_popup_color_mode_entry_solid_black">Solid black</string>
++    <string name="dynamic_island_features_title">Features</string>
++    <string name="dynamic_island_media_controls_title">Media controls</string>
++    <string name="dynamic_island_media_controls_summary">Show playback controls and artwork in the island</string>
++    <string name="dynamic_island_screen_recording_title">Screen recording</string>
++    <string name="dynamic_island_screen_recording_summary">Show the timer and controls in the island. When off, Android shows its own chip</string>
++    <string name="dynamic_island_alarms_title">Alarms</string>
++    <string name="dynamic_island_alarms_summary">Show your next alarm or active alarm notification in the island</string>
++    <string name="dynamic_island_flashlight_title">Flashlight</string>
++    <string name="dynamic_island_flashlight_summary">Show flashlight status in the island when it is enabled</string>
++    <string name="dynamic_island_stopwatch_title">Stopwatch</string>
++    <string name="dynamic_island_stopwatch_summary">Show stopwatch progress and controls in the island</string>
++    <string name="dynamic_island_live_updates_title">Live updates</string>
++    <string name="dynamic_island_live_updates_summary">Show apps\u2019 live updates, like timers, navigation and deliveries, in the island instead of the status bar</string>
++    <string name="dynamic_island_live_scores_title">Live scores</string>
++    <string name="dynamic_island_live_scores_summary">Show live scores for sports in the island for apps that give live score notification.</string>
++    <string name="dynamic_island_lyrics_title">Show lyrics</string>
++    <string name="dynamic_island_lyrics_summary">Show lyrics for supported apps in a card below the music card in the island</string>
++    <string name="dynamic_island_footer_title">About Dynamic Island</string>
++    <string name="dynamic_island_intro">Turn on Dynamic island and choose the features you want in the centered chip.</string>
++    <string name="dynamic_island_events_title">System events</string>
++    <string name="dynamic_island_lockscreen_title">Show on lock screen</string>
++    <string name="dynamic_island_lockscreen_summary">Keep the island on the lock screen</string>
++    <string name="dynamic_island_cards_title">Cards</string>
++    <string name="dynamic_island_engine_category_title">Island</string>
++    <string name="dynamic_island_penguin_width_title">Island width</string>
++    <string name="dynamic_island_penguin_width_summary">Make the Penguin island narrower or wider. Its content stays at the edges.</string>
++    <string name="dynamic_island_fluid_motion_title">Fluid island motion</string>
++    <string name="dynamic_island_fluid_motion_summary">Cards stretch out of the island and back into it with a springy, blurred morph.</string>
++    <string name="dynamic_island_ios_height_title">iOS island height</string>
++    <string name="dynamic_island_ios_height_summary">Make the island as tall as the iPhone\'s, scaled to the screen width.</string>
++    <string name="dynamic_island_covered_icons_dot_title">Dot for hidden icons</string>
++    <string name="dynamic_island_covered_icons_dot_summary">Show a dot beside the island when it covers status bar icons.</string>
++    <string name="dynamic_island_companion_bubble_title">Side bubble for extra activity</string>
++    <string name="dynamic_island_companion_bubble_summary">Show a small round bubble beside the pill when two or more activities are running.</string>
++    <string name="dynamic_island_haptics_title">Haptic feedback</string>
++    <string name="dynamic_island_haptics_summary">Subtle vibration feedback when pressing, expanding, or swiping the island.</string>
++    <string name="dynamic_island_cos_glass_title">ColorOS glass cards</string>
++    <string name="dynamic_island_cos_glass_summary">Open cards as ColorOS 17 style frosted glass live cards</string>
++    <string name="dynamic_island_card_top_offset_title">Top offset</string>
++    <string name="dynamic_island_card_side_margin_title">Left and right margin</string>
++    <string name="dynamic_island_card_padding_title">Inner padding</string>
++    <string name="dynamic_island_card_padding_summary">Extra space inside the cards</string>
++    <string name="dynamic_island_stack_cards_title">Stack cards</string>
++    <string name="dynamic_island_stack_cards_summary">Pile up everything that is live, calls first. Tap or pull down to see all cards.</string>
++    <string name="dynamic_island_swipe_dismiss_title">Swipe to dismiss</string>
++    <string name="dynamic_island_swipe_dismiss_summary">Swipe a card sideways to take it off the island. Nothing is stopped, and calls stay.</string>
++    <string name="dynamic_island_redesigned_media_title">Redesigned media card</string>
++    <string name="dynamic_island_redesigned_media_summary">Show the playing app and its extra buttons, like favourite and shuffle</string>
++    <string name="dynamic_island_battery_title">Charging</string>
++    <string name="dynamic_island_battery_summary">Show charging details when a charger is connected</string>
++    <string name="dynamic_island_charging_glow_title">Charging glow</string>
++    <string name="dynamic_island_charging_glow_summary">Green light around the island while the battery fills</string>
++    <string name="dynamic_island_unlock_title">Unlock</string>
++    <string name="dynamic_island_unlock_summary">Show a moment when the phone is unlocked with biometrics</string>
++    <string name="dynamic_island_bluetooth_title">Bluetooth devices</string>
++    <string name="dynamic_island_bluetooth_summary">Show connected headphones and their battery</string>
++    <string name="dynamic_island_calls_title">Calls</string>
++    <string name="dynamic_island_calls_summary">Show calls in the island. When off, Android shows its own pop-up</string>
++    <string name="dynamic_island_notifications_title">Notifications</string>
++    <string name="dynamic_island_notifications_summary">Show new notifications in the island. When off, Android shows its own pop-up</string>
++    <string name="dynamic_island_ongoing_activities_title">Ongoing activities</string>
++    <string name="dynamic_island_ongoing_activities_summary">Show promoted ongoing notifications</string>
++    <string name="dynamic_island_hotspot_title">Hotspot</string>
++    <string name="dynamic_island_hotspot_summary">Show when the hotspot is on and who is connected</string>
++    <string name="dynamic_island_vpn_title">VPN</string>
++    <string name="dynamic_island_vpn_summary">Show when a VPN connects</string>
++    <string name="dynamic_island_ringer_title">Sound mode</string>
++    <string name="dynamic_island_ringer_summary">Show changes between ring, vibrate and silent</string>
++    <string name="dynamic_island_clipboard_title">Clipboard</string>
++    <string name="dynamic_island_clipboard_summary">Show copied text</string>
++    <string name="dynamic_island_timer_title">Timers</string>
++    <string name="dynamic_island_timer_summary">Show running timers</string>
++    <string name="dynamic_island_audio_recording_title">Audio recording</string>
++    <string name="dynamic_island_audio_recording_summary">Show when an app records audio</string>
++    <string name="dynamic_island_now_playing_title">Now playing</string>
++    <string name="dynamic_island_now_playing_summary">Show songs recognised by Now Playing</string>
++    <string name="dynamic_island_recent_apps_title">Recent apps</string>
++    <string name="dynamic_island_recent_apps_summary">Show the app you switched from</string>
++    <string name="media_seekbar_style_title">Media seekbar style</string>
++    <string name="media_seekbar_style_default">Default</string>
++    <string name="media_seekbar_style_waveform">Waveform</string>
++    <string name="media_seekbar_style_glowing">Glowing</string>
++    <string name="media_seekbar_style_gradient_wave">Gradient wave</string>
++    <string name="media_seekbar_style_cos">COS</string>
++    <string name="media_seekbar_style_comet_trail">Comet trail</string>
++    <!-- Examples in the preview at the top of the Dynamic Island page. -->
++    <string name="dynamic_island_preview_description">Preview of the Dynamic Island. Tap for the next example.</string>
++    <string name="dynamic_island_preview_time">17:45</string>
++    <string name="dynamic_island_preview_battery" formatted="false">82%</string>
++    <string name="dynamic_island_preview_app">Messages</string>
++    <string name="dynamic_island_preview_now">now</string>
++    <string name="dynamic_island_preview_name">Ana</string>
++    <string name="dynamic_island_preview_message">I\u2019m outside, are you coming down?</string>
++    <string name="dynamic_island_preview_read">Mark as read</string>
++    <string name="dynamic_island_preview_reply">Reply</string>
++    <string name="dynamic_island_preview_calling">Incoming call</string>
++    <string name="dynamic_island_preview_song">Paper Lanterns</string>
++    <string name="dynamic_island_preview_artist">The Night Office</string>
++    <string name="dynamic_island_preview_timer">4:32</string>
++    <string name="dynamic_island_preview_timer_label">Timer</string>
++</resources>
+diff --git a/res/xml/dynamic_island_settings.xml b/res/xml/dynamic_island_settings.xml
+new file mode 100644
+index 00000000000..be7eb096485
+--- /dev/null
++++ b/res/xml/dynamic_island_settings.xml
+@@ -0,0 +1,386 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: The LineageOS Project
++     SPDX-FileCopyrightText: Lunaris AOSP
++     SPDX-License-Identifier: Apache-2.0
++-->
++<PreferenceScreen
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:app="http://schemas.android.com/apk/res-auto"
++    android:key="dynamic_island_settings"
++    android:title="@string/dynamic_island_title">
++
++    <com.android.settings.display.island.IslandPreviewPreference
++        android:key="dynamic_island_preview" />
++
++    <com.android.settings.display.island.SystemSettingMainSwitchPreference
++        android:key="status_bar_show_dynamic_island"
++        android:title="@string/dynamic_island_title"
++        android:defaultValue="false" />
++
++    <PreferenceCategory
++        android:key="dynamic_island_engine_category"
++        android:title="@string/dynamic_island_engine_category_title">
++
++        <com.android.settings.display.island.SystemSettingSeekBarPreference
++            android:key="status_bar_dynamic_island_penguin_width_scale"
++            android:title="@string/dynamic_island_penguin_width_title"
++            android:summary="@string/dynamic_island_penguin_width_summary"
++            app:min="70"
++            android:max="140"
++            android:defaultValue="100"
++            android:dependency="status_bar_show_dynamic_island" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_fluid_motion"
++            android:title="@string/dynamic_island_fluid_motion_title"
++            android:summary="@string/dynamic_island_fluid_motion_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="true" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_ios_height"
++            android:title="@string/dynamic_island_ios_height_title"
++            android:summary="@string/dynamic_island_ios_height_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="true" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_covered_icons_dot"
++            android:title="@string/dynamic_island_covered_icons_dot_title"
++            android:summary="@string/dynamic_island_covered_icons_dot_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="true" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_companion_bubble"
++            android:title="@string/dynamic_island_companion_bubble_title"
++            android:summary="@string/dynamic_island_companion_bubble_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="true" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_haptics"
++            android:title="@string/dynamic_island_haptics_title"
++            android:summary="@string/dynamic_island_haptics_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="true" />
++
++    </PreferenceCategory>
++
++    <PreferenceCategory
++        android:key="dynamic_island_customization_category"
++        android:title="@string/dynamic_island_customization_title">
++
++        <com.android.settings.display.island.SystemSettingListPreference
++            android:key="status_bar_dynamic_island_card_style"
++            android:title="@string/dynamic_island_card_style_title"
++            android:summary="%s"
++            android:entries="@array/dynamic_island_card_style_entries"
++            android:entryValues="@array/dynamic_island_card_style_values"
++            android:defaultValue="0"
++            android:dependency="status_bar_show_dynamic_island" />
++
++        <com.android.settings.display.island.SystemSettingListPreference
++            android:key="status_bar_dynamic_island_popup_color_mode"
++            android:title="@string/dynamic_island_popup_color_mode_title"
++            android:summary="@string/dynamic_island_popup_color_mode_summary"
++            android:entries="@array/dynamic_island_popup_color_mode_entries"
++            android:entryValues="@array/dynamic_island_popup_color_mode_values"
++            android:defaultValue="0"
++            android:dependency="status_bar_show_dynamic_island" />
++
++        <com.android.settings.display.island.SystemSettingListPreference
++            android:key="status_bar_dynamic_island_music_colors"
++            android:title="@string/dynamic_island_music_colors_title"
++            android:summary="%s"
++            android:entries="@array/dynamic_island_music_colors_entries"
++            android:entryValues="@array/dynamic_island_music_colors_values"
++            android:defaultValue="0"
++            android:dependency="status_bar_show_dynamic_island" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_music_glow"
++            android:title="@string/dynamic_island_music_glow_title"
++            android:summary="@string/dynamic_island_music_glow_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_music_motion"
++            android:title="@string/dynamic_island_music_motion_title"
++            android:summary="@string/dynamic_island_music_motion_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSeekBarPreference
++            android:key="status_bar_dynamic_island_music_motion_strength"
++            android:title="@string/dynamic_island_music_motion_strength_title"
++            app:min="10"
++            android:max="100"
++            android:defaultValue="60"
++            android:dependency="status_bar_dynamic_island_music_motion" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_cos_glass"
++            android:title="@string/dynamic_island_cos_glass_title"
++            android:summary="@string/dynamic_island_cos_glass_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="true" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_lockscreen"
++            android:title="@string/dynamic_island_lockscreen_title"
++            android:summary="@string/dynamic_island_lockscreen_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="true" />
++
++    </PreferenceCategory>
++
++    <PreferenceCategory
++        android:key="dynamic_island_cards_category"
++        android:title="@string/dynamic_island_cards_title">
++
++        <com.android.settings.display.island.SystemSettingSeekBarPreference
++            android:key="status_bar_dynamic_island_card_top_offset"
++            android:title="@string/dynamic_island_card_top_offset_title"
++            app:min="-24"
++            android:max="100"
++            android:defaultValue="0"
++            android:dependency="status_bar_show_dynamic_island" />
++
++        <com.android.settings.display.island.SystemSettingSeekBarPreference
++            android:key="status_bar_dynamic_island_card_side_margin"
++            android:title="@string/dynamic_island_card_side_margin_title"
++            app:min="0"
++            android:max="48"
++            android:defaultValue="8"
++            android:dependency="status_bar_show_dynamic_island" />
++
++        <com.android.settings.display.island.SystemSettingSeekBarPreference
++            android:key="status_bar_dynamic_island_card_padding"
++            android:title="@string/dynamic_island_card_padding_title"
++            android:summary="@string/dynamic_island_card_padding_summary"
++            app:min="0"
++            android:max="24"
++            android:defaultValue="0"
++            android:dependency="status_bar_show_dynamic_island" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_stack_cards"
++            android:title="@string/dynamic_island_stack_cards_title"
++            android:summary="@string/dynamic_island_stack_cards_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_swipe_dismiss"
++            android:title="@string/dynamic_island_swipe_dismiss_title"
++            android:summary="@string/dynamic_island_swipe_dismiss_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_redesigned_media"
++            android:title="@string/dynamic_island_redesigned_media_title"
++            android:summary="@string/dynamic_island_redesigned_media_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="true" />
++
++        <com.android.settings.display.island.SystemSettingListPreference
++            android:key="media_waveform_seekbar"
++            android:title="@string/media_seekbar_style_title"
++            android:summary="%s"
++            android:entries="@array/media_seekbar_style_entries"
++            android:entryValues="@array/media_seekbar_style_values"
++            android:defaultValue="0"
++            android:dependency="status_bar_show_dynamic_island" />
++
++    </PreferenceCategory>
++
++    <PreferenceCategory
++        android:key="dynamic_island_features_category"
++        android:title="@string/dynamic_island_features_title">
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_media_controls"
++            android:title="@string/dynamic_island_media_controls_title"
++            android:summary="@string/dynamic_island_media_controls_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="true" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_screen_recording"
++            android:title="@string/dynamic_island_screen_recording_title"
++            android:summary="@string/dynamic_island_screen_recording_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_alarms"
++            android:title="@string/dynamic_island_alarms_title"
++            android:summary="@string/dynamic_island_alarms_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="true" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_flashlight"
++            android:title="@string/dynamic_island_flashlight_title"
++            android:summary="@string/dynamic_island_flashlight_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="true" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_stopwatch"
++            android:title="@string/dynamic_island_stopwatch_title"
++            android:summary="@string/dynamic_island_stopwatch_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="true" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_live_updates"
++            android:title="@string/dynamic_island_live_updates_title"
++            android:summary="@string/dynamic_island_live_updates_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="true" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_live_scores"
++            android:title="@string/dynamic_island_live_scores_title"
++            android:summary="@string/dynamic_island_live_scores_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="true" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_lyrics"
++            android:title="@string/dynamic_island_lyrics_title"
++            android:summary="@string/dynamic_island_lyrics_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++    </PreferenceCategory>
++
++    <PreferenceCategory
++        android:key="dynamic_island_events_category"
++        android:title="@string/dynamic_island_events_title">
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_battery"
++            android:title="@string/dynamic_island_battery_title"
++            android:summary="@string/dynamic_island_battery_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_charging_glow"
++            android:title="@string/dynamic_island_charging_glow_title"
++            android:summary="@string/dynamic_island_charging_glow_summary"
++            android:dependency="status_bar_dynamic_island_battery"
++            android:defaultValue="true" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_unlock"
++            android:title="@string/dynamic_island_unlock_title"
++            android:summary="@string/dynamic_island_unlock_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_bluetooth"
++            android:title="@string/dynamic_island_bluetooth_title"
++            android:summary="@string/dynamic_island_bluetooth_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_calls"
++            android:title="@string/dynamic_island_calls_title"
++            android:summary="@string/dynamic_island_calls_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_notifications"
++            android:title="@string/dynamic_island_notifications_title"
++            android:summary="@string/dynamic_island_notifications_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_ongoing_activities"
++            android:title="@string/dynamic_island_ongoing_activities_title"
++            android:summary="@string/dynamic_island_ongoing_activities_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_hotspot"
++            android:title="@string/dynamic_island_hotspot_title"
++            android:summary="@string/dynamic_island_hotspot_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_vpn"
++            android:title="@string/dynamic_island_vpn_title"
++            android:summary="@string/dynamic_island_vpn_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_ringer"
++            android:title="@string/dynamic_island_ringer_title"
++            android:summary="@string/dynamic_island_ringer_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_clipboard"
++            android:title="@string/dynamic_island_clipboard_title"
++            android:summary="@string/dynamic_island_clipboard_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_timer"
++            android:title="@string/dynamic_island_timer_title"
++            android:summary="@string/dynamic_island_timer_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_audio_recording"
++            android:title="@string/dynamic_island_audio_recording_title"
++            android:summary="@string/dynamic_island_audio_recording_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_now_playing"
++            android:title="@string/dynamic_island_now_playing_title"
++            android:summary="@string/dynamic_island_now_playing_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="status_bar_dynamic_island_recent_apps"
++            android:title="@string/dynamic_island_recent_apps_title"
++            android:summary="@string/dynamic_island_recent_apps_summary"
++            android:dependency="status_bar_show_dynamic_island"
++            android:defaultValue="false" />
++
++    </PreferenceCategory>
++
++    <PreferenceCategory
++        android:key="dynamic_island_footer_category"
++        android:title="@string/dynamic_island_footer_title">
++
++        <com.android.settingslib.widget.FooterPreference
++            android:key="dynamic_island_footer"
++            android:title="@string/dynamic_island_intro"
++            android:icon="@drawable/ic_info_outline_24dp"
++            android:selectable="false" />
++
++    </PreferenceCategory>
++
++</PreferenceScreen>
+diff --git a/src/com/android/settings/display/DynamicIslandSettings.java b/src/com/android/settings/display/DynamicIslandSettings.java
+new file mode 100644
+index 00000000000..49488fe1b50
+--- /dev/null
++++ b/src/com/android/settings/display/DynamicIslandSettings.java
+@@ -0,0 +1,78 @@
++/*
++ * Copyright (C) 2024-2026 Lunaris AOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.app.settings.SettingsEnums;
++import android.os.Bundle;
++import android.provider.Settings;
++
++import androidx.preference.Preference;
++
++import com.android.settings.R;
++import com.android.settings.SettingsPreferenceFragment;
++
++public class DynamicIslandSettings extends SettingsPreferenceFragment {
++
++    private static final String KEY_CARD_STYLE = "status_bar_dynamic_island_card_style";
++    private static final String KEY_POPUP_COLOR = "status_bar_dynamic_island_popup_color_mode";
++    private static final String KEY_COS_GLASS = "status_bar_dynamic_island_cos_glass";
++    private static final int CARD_STYLE_IOS = 1;
++
++    @Override
++    public void onCreate(Bundle icicle) {
++        super.onCreate(icicle);
++        addPreferencesFromResource(R.xml.dynamic_island_settings);
++
++        // The iOS card style draws every card pitch black: no background colour, no glass.
++        updateCardStyleOptions(
++                Settings.System.getInt(getContentResolver(), KEY_CARD_STYLE, 0));
++        Preference cardStyle = findPreference(KEY_CARD_STYLE);
++        if (cardStyle != null) {
++            Preference.OnPreferenceChangeListener previous =
++                    cardStyle.getOnPreferenceChangeListener();
++            cardStyle.setOnPreferenceChangeListener((preference, newValue) -> {
++                if (previous != null && !previous.onPreferenceChange(preference, newValue)) {
++                    return false;
++                }
++                try {
++                    updateCardStyleOptions(Integer.parseInt(String.valueOf(newValue)));
++                } catch (NumberFormatException e) {
++                    updateCardStyleOptions(0);
++                }
++                return true;
++            });
++        }
++    }
++
++    private void updateCardStyleOptions(int style) {
++        final boolean ios = style == CARD_STYLE_IOS;
++        setVisible(KEY_COS_GLASS, !ios);
++        setVisible(KEY_POPUP_COLOR, !ios);
++    }
++
++    private void setVisible(String key, boolean visible) {
++        Preference preference = findPreference(key);
++        if (preference != null) {
++            preference.setVisible(visible);
++        }
++    }
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.SETTINGS_SYSTEM_CATEGORY;
++    }
++}
+diff --git a/src/com/android/settings/display/island/IslandPreviewPreference.java b/src/com/android/settings/display/island/IslandPreviewPreference.java
+new file mode 100644
+index 00000000000..034ff1f0133
+--- /dev/null
++++ b/src/com/android/settings/display/island/IslandPreviewPreference.java
+@@ -0,0 +1,31 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.display.island;
++
++import android.content.Context;
++import android.util.AttributeSet;
++
++import androidx.preference.Preference;
++import androidx.preference.PreferenceViewHolder;
++
++import com.android.settings.R;
++
++/** Shows the Dynamic Island as it looks with the options picked on this page. */
++public class IslandPreviewPreference extends Preference {
++    public IslandPreviewPreference(Context context, AttributeSet attrs) {
++        super(context, attrs);
++        setLayoutResource(R.layout.dynamic_island_preview);
++        setSelectable(false);
++        setPersistent(false);
++    }
++
++    @Override
++    public void onBindViewHolder(PreferenceViewHolder holder) {
++        super.onBindViewHolder(holder);
++        holder.setDividerAllowedAbove(false);
++        holder.setDividerAllowedBelow(false);
++    }
++}
+diff --git a/src/com/android/settings/display/island/IslandPreviewView.java b/src/com/android/settings/display/island/IslandPreviewView.java
+new file mode 100644
+index 00000000000..6f183961f72
+--- /dev/null
++++ b/src/com/android/settings/display/island/IslandPreviewView.java
+@@ -0,0 +1,778 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.display.island;
++
++import android.animation.ValueAnimator;
++import android.content.Context;
++import android.database.ContentObserver;
++import android.graphics.Canvas;
++import android.graphics.Color;
++import android.graphics.LinearGradient;
++import android.graphics.Outline;
++import android.graphics.Paint;
++import android.graphics.Path;
++import android.graphics.RadialGradient;
++import android.graphics.Shader;
++import android.graphics.Typeface;
++import android.net.Uri;
++import android.os.Handler;
++import android.os.Looper;
++import android.provider.Settings;
++import android.text.Layout;
++import android.text.StaticLayout;
++import android.text.TextDirectionHeuristics;
++import android.text.TextPaint;
++import android.text.TextUtils;
++import android.util.AttributeSet;
++import android.util.TypedValue;
++import android.view.View;
++import android.view.ViewOutlineProvider;
++
++import com.android.settings.R;
++
++/**
++ * The top of a phone with the island on it, which opens and closes for a few examples. Its sizes,
++ * colors and springs are those of the island in SystemUI: IslandMotion, CosIsland, PopupSurface and
++ * MessageIslandCard. A tap shows the next example.
++ */
++public class IslandPreviewView extends View {
++    private static final String KEY_ON = "status_bar_show_dynamic_island";
++    private static final String PREFIX = "status_bar_dynamic_island_";
++    private static final String MUSIC_PREFIX = PREFIX + "music_";
++
++    private static final int MESSAGE = 0;
++    private static final int CALL = 1;
++    private static final int MUSIC = 2;
++    private static final int TIMER = 3;
++    private static final int EXAMPLES = 4;
++
++    private static final int STYLE_IOS = 1;
++    private static final int COLOR_MODE_BLUR = 1;
++    private static final int COLOR_MODE_BLACK = 2;
++    private static final int MUSIC_COLORS_OFF = 0;
++    private static final int MUSIC_COLORS_BLUE = 5;
++
++    private static final int GREEN = 0xFF30D158;
++    private static final int RED = 0xFFFF453A;
++    private static final int AMBER = 0xFFF5B84B;
++    private static final int CHAT = 0xFF6CC8F5;
++    private static final int[] COVER = {0xFFE0785A, 0xFFA8455A, 0xFF5B3A8C};
++    private static final int[] BLUE = {0xFF4F8DFF, 0xFF8A6BFF, 0xFF33B8D9};
++
++    private static final int FADE_STOPS = 8;
++
++    private static final long CLOSED_MS = 1100;
++    private static final long OPEN_MS = 2800;
++    /** The music bars and colors move in steps, as they do in the status bar. */
++    private static final long MUSIC_STEP_MS = 40;
++
++    private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++    private final TextPaint mText = new TextPaint(Paint.ANTI_ALIAS_FLAG);
++    private final Path mPath = new Path();
++    private final Path mArrow = new Path();
++    private final Handler mHandler = new Handler(Looper.getMainLooper());
++    private final Runnable mTurn = this::turn;
++    private final Runnable mMusicStep = this::invalidate;
++    private final ContentObserver mObserver = new ContentObserver(mHandler) {
++        @Override
++        public void onChange(boolean selfChange, Uri uri) {
++            final String key = uri == null ? null : uri.getLastPathSegment();
++            if (key == null || !(key.startsWith(PREFIX) || key.equals(KEY_ON))) return;
++            readSettings();
++            if (key.startsWith(MUSIC_PREFIX)) show(MUSIC);
++            requestLayout();
++            invalidate();
++        }
++    };
++    private boolean mOn;
++    private boolean mGlass;
++    private boolean mBlack;
++    private boolean mHeavy;
++    private boolean mIosHeight;
++    private boolean mMusicMotion;
++    private int mMusicColors;
++    private float mWidthScale;
++    private float mTopOffset;
++    private float mSideMargin;
++    private float mCardPadding;
++
++    private int mExample = MESSAGE;
++    private boolean mOpen;
++    /** False until the first example has been opened. */
++    private boolean mShownOnce;
++    /** 0 is the pill and 1 the card. It overshoots a little, as a spring does. */
++    private float mPosition;
++    private float mVelocity;
++    private float mPillWidth;
++    private long mLastFrame;
++
++    private Shader mWallpaper;
++    private StaticLayout mMessage;
++
++    public IslandPreviewView(Context context, AttributeSet attrs) {
++        super(context, attrs);
++        setOutlineProvider(new ViewOutlineProvider() {
++            @Override
++            public void getOutline(View view, Outline outline) {
++                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(28));
++            }
++        });
++        setClipToOutline(true);
++        setContentDescription(context.getString(R.string.dynamic_island_preview_description));
++        setOnClickListener(v -> show((mExample + 1) % EXAMPLES));
++        readSettings();
++    }
++
++    @Override
++    protected void onAttachedToWindow() {
++        super.onAttachedToWindow();
++        getContext().getContentResolver().registerContentObserver(
++                Settings.System.CONTENT_URI, true, mObserver);
++        readSettings();
++    }
++
++    @Override
++    protected void onDetachedFromWindow() {
++        getContext().getContentResolver().unregisterContentObserver(mObserver);
++        mHandler.removeCallbacksAndMessages(null);
++        super.onDetachedFromWindow();
++    }
++
++    /** Also called when the page is left or the screen goes off, so nothing runs unseen. */
++    @Override
++    public void onVisibilityAggregated(boolean isVisible) {
++        super.onVisibilityAggregated(isVisible);
++        mHandler.removeCallbacksAndMessages(null);
++        mLastFrame = 0;
++        if (!isVisible) return;
++        if (ValueAnimator.areAnimatorsEnabled()) {
++            mHandler.postDelayed(mTurn, CLOSED_MS);
++        } else {
++            settle();
++        }
++        invalidate();
++    }
++
++    private void turn() {
++        if (mOpen) {
++            mOpen = false;
++            mHandler.postDelayed(mTurn, CLOSED_MS);
++        } else {
++            if (mShownOnce) mExample = (mExample + 1) % EXAMPLES;
++            mShownOnce = true;
++            mOpen = true;
++            mHandler.postDelayed(mTurn, OPEN_MS);
++        }
++        invalidate();
++    }
++
++    private void show(int example) {
++        mExample = example;
++        mShownOnce = true;
++        mOpen = true;
++        mHandler.removeCallbacks(mTurn);
++        if (ValueAnimator.areAnimatorsEnabled()) {
++            mPosition = Math.min(mPosition, 0.35f);
++            mHandler.postDelayed(mTurn, OPEN_MS);
++        } else {
++            settle();
++        }
++        invalidate();
++    }
++
++    private void settle() {
++        mOpen = true;
++        mPosition = 1f;
++        mVelocity = 0f;
++    }
++
++    private int read(String key, int fallback) {
++        return Settings.System.getInt(getContext().getContentResolver(), key, fallback);
++    }
++
++    private void readSettings() {
++        final int mode = read(PREFIX + "popup_color_mode", 0);
++        mOn = read(KEY_ON, 0) != 0;
++        mBlack = read(PREFIX + "card_style", 0) == STYLE_IOS || mode == COLOR_MODE_BLACK;
++        mGlass = !mBlack && read(PREFIX + "cos_glass", 1) != 0;
++        mHeavy = mode == COLOR_MODE_BLUR;
++        mIosHeight = read(PREFIX + "ios_height", 1) != 0;
++        mMusicColors = read(MUSIC_PREFIX + "colors", MUSIC_COLORS_OFF);
++        mMusicMotion = read(MUSIC_PREFIX + "motion", 0) != 0;
++        mWidthScale = clamp(read(PREFIX + "penguin_width_scale", 100) / 100f, 0.7f, 1.4f);
++        mTopOffset = dp(clamp(read(PREFIX + "card_top_offset", 0), -24, 100));
++        mSideMargin = dp(clamp(read(PREFIX + "card_side_margin", 8), 0, 48));
++        mCardPadding = dp(clamp(read(PREFIX + "card_padding", 0), 0, 24));
++    }
++
++    @Override
++    protected void onMeasure(int widthSpec, int heightSpec) {
++        final int width = resolveSize((int) dp(400), widthSpec);
++        mMessage = null;
++        float tallest = 0;
++        for (int i = 0; i < EXAMPLES; i++) tallest = Math.max(tallest, cardHeight(i, width));
++        setMeasuredDimension(width,
++                (int) (dp(6) + Math.max(mTopOffset, 0) + tallest + dp(28)));
++    }
++
++    @Override
++    protected void onSizeChanged(int w, int h, int oldW, int oldH) {
++        mWallpaper = new LinearGradient(0, 0, w, h,
++                new int[] {
++                    getContext().getColor(android.R.color.system_accent1_300),
++                    getContext().getColor(android.R.color.system_accent3_300),
++                    getContext().getColor(android.R.color.system_accent2_500),
++                },
++                null, Shader.TileMode.CLAMP);
++        mMessage = null;
++    }
++
++    @Override
++    protected void onDraw(Canvas canvas) {
++        final boolean moving = move();
++        final float w = getWidth();
++        mPaint.setShader(mWallpaper);
++        mPaint.setAlpha(255);
++        canvas.drawPaint(mPaint);
++        mPaint.setShader(null);
++
++        final float pillHeight = pillHeight();
++        final float top = dp(6);
++        drawStatusBar(canvas, top + pillHeight / 2);
++        if (mOn) drawIsland(canvas, w, top, pillHeight);
++
++        // The camera sits on top of everything.
++        mPaint.setColor(Color.BLACK);
++        canvas.drawCircle(w / 2, top + pillHeight / 2, dp(10), mPaint);
++        mPaint.setColor(0xFF161A26);
++        canvas.drawCircle(w / 2, top + pillHeight / 2, dp(4.5f), mPaint);
++
++        mHandler.removeCallbacks(mMusicStep);
++        if (moving) {
++            postInvalidateOnAnimation();
++        } else if (mOn && mExample == MUSIC && isShown() && ValueAnimator.areAnimatorsEnabled()) {
++            mHandler.postDelayed(mMusicStep, MUSIC_STEP_MS);
++        }
++    }
++
++    /** Moves the spring on by one frame, and says whether it needs another. */
++    private boolean move() {
++        final long now = System.nanoTime();
++        final float seconds = mLastFrame == 0 ? 0f : Math.min((now - mLastFrame) / 1e9f, 0.05f);
++        final float target = mOpen ? 1f : 0f;
++        final float stiffness = mOpen ? 220f : 260f;
++        final float damping = 2f * (mOpen ? 0.80f : 0.94f) * (float) Math.sqrt(stiffness);
++        final float wide = pillWidth(mExample);
++        if (mPillWidth == 0f) mPillWidth = wide;
++        for (int i = 0; i < 4; i++) {
++            final float step = seconds / 4;
++            mVelocity += (stiffness * (target - mPosition) - damping * mVelocity) * step;
++            mPosition += mVelocity * step;
++        }
++        mPillWidth += (wide - mPillWidth) * (1f - (float) Math.exp(-seconds / 0.09f));
++        if (Math.abs(target - mPosition) < 0.002f && Math.abs(mVelocity) < 0.02f
++                && Math.abs(wide - mPillWidth) < 0.5f) {
++            mPosition = target;
++            mVelocity = 0f;
++            mPillWidth = wide;
++            mLastFrame = 0;
++            return false;
++        }
++        mLastFrame = now;
++        return true;
++    }
++
++    private void drawStatusBar(Canvas canvas, float middle) {
++        setText(14, 600, Color.WHITE);
++        final float base = middle - (mText.ascent() + mText.descent()) / 2;
++        drawText(canvas, getContext().getString(R.string.dynamic_island_preview_time),
++                dp(20), dp(90), base, false);
++        drawText(canvas, getContext().getString(R.string.dynamic_island_preview_battery),
++                getWidth() - dp(90), getWidth() - dp(20), base, true);
++    }
++
++    private void drawIsland(Canvas canvas, float w, float top, float pillHeight) {
++        final float open = clamp(mPosition, 0f, 1f);
++        final float cardWidth = cardWidth(getWidth());
++        final float cardHeight = cardHeight(mExample, getWidth());
++        final float width = mPillWidth + (cardWidth - mPillWidth) * mPosition;
++        final float height = pillHeight + (cardHeight - pillHeight) * mPosition;
++        final float left = (w - width) / 2;
++        final float y = top + mTopOffset * open;
++        final float radius = pillHeight / 2 + (dp(32) - pillHeight / 2) * open;
++
++        mPath.rewind();
++        mPath.addRoundRect(left, y, left + width, y + height, radius, radius, Path.Direction.CW);
++        canvas.save();
++        canvas.clipPath(mPath);
++        drawSurface(canvas, left, y, width, height, open);
++
++        final float pillAlpha = clamp(1f - mPosition * 3f, 0f, 1f);
++        if (pillAlpha > 0f) {
++            final int layer = canvas.saveLayerAlpha(
++                    left, y, left + width, y + height, (int) (pillAlpha * 255));
++            drawPill(canvas, (w - mPillWidth) / 2, y, mPillWidth, pillHeight);
++            canvas.restoreToCount(layer);
++        }
++        final float cardAlpha = clamp(mPosition * 1.8f - 0.6f, 0f, 1f);
++        if (cardAlpha > 0f) {
++            final int layer = canvas.saveLayerAlpha(
++                    left, y, left + width, y + height, (int) (cardAlpha * 255));
++            final float scale = 0.72f + 0.28f * mPosition;
++            canvas.scale(scale, scale, w / 2, y);
++            canvas.translate((w - cardWidth) / 2 + mCardPadding, y + mCardPadding);
++            drawCard(canvas, cardWidth - 2 * mCardPadding);
++            canvas.restoreToCount(layer);
++        }
++        canvas.restore();
++
++        if (mGlass && open > 0f) {
++            mPaint.setStyle(Paint.Style.STROKE);
++            mPaint.setStrokeWidth(dp(0.8f));
++            mPaint.setColor(white(0.22f * open));
++            canvas.drawPath(mPath, mPaint);
++            mPaint.setStyle(Paint.Style.FILL);
++        }
++    }
++
++    private void drawSurface(
++            Canvas canvas, float left, float y, float width, float height, float open) {
++        if (mBlack || open == 0f) {
++            canvas.drawColor(Color.BLACK);
++            return;
++        }
++        final float tint = mHeavy ? 0.70f : 0.60f;
++        canvas.drawColor(Color.argb(1f - (1f - tint) * open, 0f, 0f, 0f));
++        if (mExample == MUSIC) drawMusicColors(canvas, left, y, width, height, open);
++        // Black behind the camera, melting into the glass below.
++        final int[] colors = new int[FADE_STOPS + 1];
++        final float[] stops = new float[FADE_STOPS + 1];
++        final float solid = Math.min(dp(34), height * 0.30f) / height;
++        for (int i = 0; i <= FADE_STOPS; i++) {
++            final float t = (float) i / FADE_STOPS;
++            colors[i] = Color.argb(1f - 0.7f * t * t * (3f - 2f * t), 0f, 0f, 0f);
++            stops[i] = solid + (1f - solid) * t;
++        }
++        mPaint.setColor(Color.BLACK);
++        mPaint.setShader(new LinearGradient(
++                0, y, 0, y + height, colors, stops, Shader.TileMode.CLAMP));
++        canvas.drawRect(left, y, left + width, y + height, mPaint);
++        mPaint.setShader(null);
++    }
++
++    private void drawMusicColors(
++            Canvas canvas, float left, float y, float width, float height, float open) {
++        final int[] colors = mMusicColors == MUSIC_COLORS_BLUE ? BLUE : COVER;
++        final float strength = mMusicColors == MUSIC_COLORS_OFF ? 0.18f : 0.62f;
++        final float time = (System.nanoTime() / 1_000_000L % 1_000_000L) / 1000f;
++        final float beat = mMusicMotion ? 0.10f * (float) Math.sin(time * 5.2f) : 0f;
++        for (int i = 0; i < colors.length; i++) {
++            final float x = left + width * (0.18f + 0.32f * i
++                    + 0.10f * (float) Math.sin(time * (0.45f + 0.13f * i) + 2f * i));
++            final float middle = y + height * (0.92f + 0.08f * (float) Math.cos(time * 0.6f + i));
++            final float radius = width * (0.36f + beat * (i == 1 ? 1f : 0.6f));
++            mPaint.setColor(Color.BLACK);
++            mPaint.setShader(new RadialGradient(x, middle, radius,
++                    alpha(colors[i], strength * open), alpha(colors[i], 0f),
++                    Shader.TileMode.CLAMP));
++            canvas.drawCircle(x, middle, radius, mPaint);
++        }
++        mPaint.setShader(null);
++    }
++
++    private void drawPill(Canvas canvas, float left, float y, float width, float height) {
++        final float size = Math.max(dp(20), height * 0.6f);
++        final float pad = (height - size) / 2;
++        final float middle = y + height / 2;
++        final float icon = isRtl() ? left + width - pad - size / 2 : left + pad + size / 2;
++        final Context context = getContext();
++        String label = null;
++        int color = Color.WHITE;
++        switch (mExample) {
++            case MESSAGE -> {
++                drawFace(canvas, icon, middle, size / 2, 0xFF6D7CF0, true);
++                label = context.getString(R.string.dynamic_island_preview_name);
++            }
++            case CALL -> {
++                drawHandset(canvas, icon, middle, size * 0.75f, GREEN, 0f);
++                label = context.getString(R.string.dynamic_island_preview_name);
++                color = GREEN;
++            }
++            case MUSIC -> {
++                drawCover(canvas, icon - size / 2, middle - size / 2, size, size / 2);
++                drawBars(canvas, isRtl() ? left + dp(12) : left + width - dp(12) - dp(15), middle);
++            }
++            default -> {
++                drawClock(canvas, icon, middle, size * 0.36f);
++                label = context.getString(R.string.dynamic_island_preview_timer);
++                color = AMBER;
++            }
++        }
++        if (label == null) return;
++        setText(12, 600, color);
++        final float start = isRtl() ? getWidth() - (left + width) : left;
++        drawText(canvas, label, start + width / 2 + dp(12), start + width - dp(12),
++                middle - (mText.ascent() + mText.descent()) / 2, true, getWidth());
++    }
++
++    private float pillHeight() {
++        // An iPhone's island is 37.33 of the 393 points its screen is wide.
++        return mIosHeight ? clamp(dp(411) * (37.33f / 393f), dp(30), dp(44)) : dp(30);
++    }
++
++    private float pillWidth(int example) {
++        final float width = switch (example) {
++            case MESSAGE -> 146;
++            case CALL -> 150;
++            case MUSIC -> 118;
++            default -> 128;
++        };
++        return dp(width) * mWidthScale * (mIosHeight ? 1.15f : 1f);
++    }
++
++    private float cardWidth(int width) {
++        return Math.min(width - 2 * Math.max(mSideMargin, dp(4)), dp(420));
++    }
++
++    private float line(float size) {
++        mText.setTextSize(sp(size));
++        return mText.descent() - mText.ascent();
++    }
++
++    private float cardHeight(int example, int width) {
++        final float inside = switch (example) {
++            case MESSAGE -> {
++                final float text = line(12) + dp(2) + line(16) + dp(2) + message(width).getHeight();
++                yield 2 * dp(18) + Math.max(dp(48), text) + dp(14) + buttonHeight();
++            }
++            case CALL -> 2 * dp(18) + Math.max(dp(48), line(13) + line(18));
++            case MUSIC -> 2 * dp(18) + Math.max(dp(52), line(16) + line(13)) + dp(14) + dp(5)
++                    + dp(6) + line(12) + dp(8) + dp(36);
++            default -> 2 * dp(18) + Math.max(dp(56), line(13) + line(32));
++        };
++        return inside + 2 * mCardPadding;
++    }
++
++    private float buttonHeight() {
++        return Math.max(dp(40), line(14) + dp(16));
++    }
++
++    private StaticLayout message(int width) {
++        final int room = (int) Math.max(
++                cardWidth(width) - 2 * mCardPadding - 2 * dp(18) - dp(48) - dp(14), dp(40));
++        if (mMessage == null || mMessage.getWidth() != room) {
++            final TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
++            paint.setTextSize(sp(15));
++            paint.setColor(white(0.8f));
++            final String text = getContext().getString(R.string.dynamic_island_preview_message);
++            mMessage = StaticLayout.Builder.obtain(text, 0, text.length(), paint, room)
++                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
++                    .setTextDirection(TextDirectionHeuristics.LOCALE)
++                    .setMaxLines(3)
++                    .setEllipsize(TextUtils.TruncateAt.END)
++                    .build();
++        }
++        return mMessage;
++    }
++
++    /** Draws the card with its corner at 0, 0. Everything is laid out from the start edge. */
++    private void drawCard(Canvas canvas, float width) {
++        switch (mExample) {
++            case MESSAGE -> drawMessageCard(canvas, width);
++            case CALL -> drawCallCard(canvas, width);
++            case MUSIC -> drawMusicCard(canvas, width);
++            default -> drawTimerCard(canvas, width);
++        }
++    }
++
++    private void drawMessageCard(Canvas canvas, float width) {
++        final Context context = getContext();
++        final float pad = dp(18);
++        final float start = pad + dp(48) + dp(14);
++        final float end = width - pad;
++        drawFace(canvas, x(pad + dp(24), width), pad + dp(24), dp(24), 0xFF6D7CF0, true);
++
++        setText(12, 500, CHAT);
++        float y = pad - mText.ascent();
++        drawText(canvas, context.getString(R.string.dynamic_island_preview_app),
++                start, end - dp(60), y, false, width);
++        setText(12, 400, white(0.55f));
++        drawText(canvas, context.getString(R.string.dynamic_island_preview_now),
++                end - dp(56), end, y, true, width);
++        y = pad + line(12) + dp(2);
++        setText(16, 600, Color.WHITE);
++        drawText(canvas, context.getString(R.string.dynamic_island_preview_name),
++                start, end, y - mText.ascent(), false, width);
++        y += line(16) + dp(2);
++        final StaticLayout message = message(getWidth());
++        canvas.save();
++        canvas.translate(isRtl() ? width - start - message.getWidth() : start, y);
++        message.draw(canvas);
++        canvas.restore();
++        y = pad + Math.max(dp(48), y - pad + message.getHeight()) + dp(14);
++
++        final float button = (end - pad - dp(8)) / 2;
++        drawButton(canvas, context.getString(R.string.dynamic_island_preview_read),
++                pad, y, button, width, white(0.12f), Color.WHITE);
++        drawButton(canvas, context.getString(R.string.dynamic_island_preview_reply),
++                pad + button + dp(8), y, button, width, alpha(CHAT, 0.22f), Color.WHITE);
++    }
++
++    private void drawButton(Canvas canvas, String label, float start, float y, float size,
++            float width, int fill, int color) {
++        final float height = buttonHeight();
++        final float left = isRtl() ? width - start - size : start;
++        mPaint.setColor(fill);
++        canvas.drawRoundRect(left, y, left + size, y + height, dp(20), dp(20), mPaint);
++        setText(14, 600, color);
++        final CharSequence shown =
++                TextUtils.ellipsize(label, mText, size - dp(20), TextUtils.TruncateAt.END);
++        mText.setTextAlign(Paint.Align.CENTER);
++        canvas.drawText(shown.toString(), left + size / 2,
++                y + (height - mText.ascent() - mText.descent()) / 2, mText);
++    }
++
++    private void drawCallCard(Canvas canvas, float width) {
++        final float pad = dp(18);
++        final float height = Math.max(dp(48), line(13) + line(18));
++        final float middle = pad + height / 2;
++        drawFace(canvas, x(pad + dp(24), width), middle, dp(24), 0xFF77777F, false);
++        // As everywhere on this ROM, answering is on the left of declining in any language.
++        final float right = isRtl() ? pad + dp(24) + dp(62) : width - pad - dp(24);
++        mPaint.setColor(RED);
++        canvas.drawCircle(right, middle, dp(24), mPaint);
++        drawHandset(canvas, right, middle, dp(26), Color.WHITE, 135f);
++        mPaint.setColor(GREEN);
++        canvas.drawCircle(right - dp(62), middle, dp(24), mPaint);
++        drawHandset(canvas, right - dp(62), middle, dp(26), Color.WHITE, 0f);
++
++        final float start = pad + dp(48) + dp(14);
++        final float end = width - pad - dp(122);
++        float y = middle - (line(13) + line(18)) / 2;
++        setText(13, 400, white(0.65f));
++        drawText(canvas, getContext().getString(R.string.dynamic_island_preview_calling),
++                start, end, y - mText.ascent(), false, width);
++        y += line(13);
++        setText(18, 600, Color.WHITE);
++        drawText(canvas, getContext().getString(R.string.dynamic_island_preview_name),
++                start, end, y - mText.ascent(), false, width);
++    }
++
++    private void drawMusicCard(Canvas canvas, float width) {
++        final float pad = dp(18);
++        final float end = width - pad;
++        final float head = Math.max(dp(52), line(16) + line(13));
++        drawCover(canvas, x(pad + dp(26), width) - dp(26), pad + (head - dp(52)) / 2,
++                dp(52), dp(14));
++        final float start = pad + dp(52) + dp(14);
++        float y = pad + (head - line(16) - line(13)) / 2;
++        setText(16, 600, Color.WHITE);
++        drawText(canvas, getContext().getString(R.string.dynamic_island_preview_song),
++                start, end - dp(28), y - mText.ascent(), false, width);
++        y += line(16);
++        setText(13, 400, white(0.65f));
++        drawText(canvas, getContext().getString(R.string.dynamic_island_preview_artist),
++                start, end - dp(28), y - mText.ascent(), false, width);
++        drawBars(canvas, isRtl() ? pad : end - dp(15), pad + head / 2);
++
++        // Playback runs from left to right in every language.
++        y = pad + head + dp(14);
++        mPaint.setColor(white(0.18f));
++        canvas.drawRoundRect(pad, y, end, y + dp(5), dp(2.5f), dp(2.5f), mPaint);
++        mPaint.setColor(Color.WHITE);
++        canvas.drawRoundRect(
++                pad, y, pad + (end - pad) * 0.38f, y + dp(5), dp(2.5f), dp(2.5f), mPaint);
++        y += dp(5) + dp(6);
++        setText(12, 400, white(0.6f));
++        mText.setTextAlign(Paint.Align.LEFT);
++        canvas.drawText("1:24", pad, y - mText.ascent(), mText);
++        mText.setTextAlign(Paint.Align.RIGHT);
++        canvas.drawText("-2:17", end, y - mText.ascent(), mText);
++        y += line(12) + dp(8) + dp(18);
++
++        mPaint.setColor(Color.WHITE);
++        final float middle = width / 2;
++        canvas.drawRoundRect(middle - dp(10), y - dp(12), middle - dp(3), y + dp(12),
++                dp(2), dp(2), mPaint);
++        canvas.drawRoundRect(middle + dp(3), y - dp(12), middle + dp(10), y + dp(12),
++                dp(2), dp(2), mPaint);
++        drawSkip(canvas, middle - dp(68), y, -1);
++        drawSkip(canvas, middle + dp(68), y, 1);
++    }
++
++    private void drawSkip(Canvas canvas, float x, float y, int side) {
++        mArrow.rewind();
++        mArrow.moveTo(x - side * dp(9), y - dp(9));
++        mArrow.lineTo(x + side * dp(5), y);
++        mArrow.lineTo(x - side * dp(9), y + dp(9));
++        mArrow.close();
++        canvas.drawPath(mArrow, mPaint);
++        canvas.drawRect(x + (side > 0 ? dp(6) : -dp(9)), y - dp(9),
++                x + (side > 0 ? dp(9) : -dp(6)), y + dp(9), mPaint);
++    }
++
++    private void drawTimerCard(Canvas canvas, float width) {
++        final float pad = dp(18);
++        final float height = Math.max(dp(56), line(13) + line(32));
++        final float middle = pad + height / 2;
++        final float end = width - pad;
++        float y = middle - (line(13) + line(32)) / 2;
++        setText(13, 400, white(0.65f));
++        drawText(canvas, getContext().getString(R.string.dynamic_island_preview_timer_label),
++                pad, end - dp(140), y - mText.ascent(), false, width);
++        y += line(13);
++        setText(32, 600, AMBER);
++        drawText(canvas, getContext().getString(R.string.dynamic_island_preview_timer),
++                pad, end - dp(132), y - mText.ascent(), false, width);
++
++        final float close = x(end - dp(28), width);
++        final float pause = x(end - dp(28) - dp(66), width);
++        mPaint.setColor(alpha(AMBER, 0.2f));
++        canvas.drawCircle(pause, middle, dp(28), mPaint);
++        mPaint.setColor(AMBER);
++        canvas.drawRoundRect(pause - dp(7), middle - dp(8), pause - dp(2), middle + dp(8),
++                dp(1.5f), dp(1.5f), mPaint);
++        canvas.drawRoundRect(pause + dp(2), middle - dp(8), pause + dp(7), middle + dp(8),
++                dp(1.5f), dp(1.5f), mPaint);
++        mPaint.setColor(white(0.12f));
++        canvas.drawCircle(close, middle, dp(28), mPaint);
++        stroke(Color.WHITE, 2.4f);
++        canvas.drawLine(close - dp(6), middle - dp(6), close + dp(6), middle + dp(6), mPaint);
++        canvas.drawLine(close + dp(6), middle - dp(6), close - dp(6), middle + dp(6), mPaint);
++        mPaint.setStyle(Paint.Style.FILL);
++    }
++
++    /** The sender's initial, with the app in the corner. */
++    private void drawFace(Canvas canvas, float x, float y, float radius, int color, boolean app) {
++        mPaint.setColor(color);
++        canvas.drawCircle(x, y, radius, mPaint);
++        final String name = getContext().getString(R.string.dynamic_island_preview_name);
++        mText.setTypeface(Typeface.create(Typeface.DEFAULT, 600, false));
++        mText.setTextSize(radius * 0.8f);
++        mText.setColor(Color.WHITE);
++        mText.setTextAlign(Paint.Align.CENTER);
++        canvas.drawText(name, 0, name.offsetByCodePoints(0, 1), x,
++                y - (mText.ascent() + mText.descent()) / 2, mText);
++        if (!app) return;
++        final float badge = radius * 0.46f;
++        final float badgeX = x + (isRtl() ? -1 : 1) * (radius - badge);
++        final float badgeY = y + radius - badge;
++        mPaint.setColor(Color.BLACK);
++        canvas.drawCircle(badgeX, badgeY, badge, mPaint);
++        mPaint.setColor(CHAT);
++        canvas.drawCircle(badgeX, badgeY, badge * 0.82f, mPaint);
++        // A speech bubble.
++        mPaint.setColor(Color.WHITE);
++        canvas.drawRoundRect(badgeX - badge * 0.42f, badgeY - badge * 0.36f,
++                badgeX + badge * 0.42f, badgeY + badge * 0.24f, badge * 0.2f, badge * 0.2f, mPaint);
++        canvas.drawCircle(badgeX - badge * 0.2f, badgeY + badge * 0.26f, badge * 0.14f, mPaint);
++    }
++
++    private void drawCover(Canvas canvas, float left, float top, float size, float radius) {
++        mPaint.setColor(Color.BLACK);
++        mPaint.setShader(new LinearGradient(left, top, left + size, top + size,
++                COVER[1], COVER[2], Shader.TileMode.CLAMP));
++        canvas.drawRoundRect(left, top, left + size, top + size, radius, radius, mPaint);
++        mPaint.setShader(null);
++        mPaint.setColor(0xFFFFC08A);
++        canvas.drawCircle(left + size * 0.64f, top + size * 0.38f, size * 0.17f, mPaint);
++    }
++
++    private void drawBars(Canvas canvas, float left, float middle) {
++        final double time = System.nanoTime() / 1e9 % 1000;
++        mPaint.setColor(0xFFFFB199);
++        for (int i = 0; i < 4; i++) {
++            final float most = i == 0 || i == 3 ? 0.55f : 0.95f;
++            final float level = 0.2f + (most - 0.2f)
++                    * (0.5f + 0.5f * (float) Math.sin(time * (5 + i % 3) + i * 1.7));
++            final float half = dp(6.5f) * level;
++            final float x = left + i * dp(4.1f);
++            canvas.drawRoundRect(
++                    x, middle - half, x + dp(2.5f), middle + half, dp(1.25f), dp(1.25f), mPaint);
++        }
++    }
++
++    private void drawClock(Canvas canvas, float x, float y, float radius) {
++        stroke(AMBER, 2f);
++        canvas.drawCircle(x, y + dp(1), radius, mPaint);
++        canvas.drawLine(x, y + dp(1), x, y + dp(1) - radius * 0.55f, mPaint);
++        canvas.drawLine(x - dp(2), y - radius - dp(2), x + dp(2), y - radius - dp(2), mPaint);
++        mPaint.setStyle(Paint.Style.FILL);
++    }
++
++    private void drawHandset(
++            Canvas canvas, float x, float y, float size, int color, float angle) {
++        canvas.save();
++        canvas.rotate(angle, x, y);
++        canvas.translate(x - size / 2, y - size / 2);
++        canvas.scale(size / 24f, size / 24f);
++        mPaint.setColor(color);
++        canvas.drawPath(HANDSET, mPaint);
++        canvas.restore();
++    }
++
++    private static final Path HANDSET = android.util.PathParser.createPathFromPathData(
++            "M6.6,10.8a15,15 0,0 0,6.6 6.6l2.2,-2.2a1,1 0,0 1,1 -0.2c1.1,0.4 2.3,0.6 3.6,0.6"
++                    + "a1,1 0,0 1,1 1V20a1,1 0,0 1,-1 1A17,17 0,0 1,3 4a1,1 0,0 1,1 -1h3.5"
++                    + "a1,1 0,0 1,1 1c0,1.3 0.2,2.5 0.6,3.6a1,1 0,0 1,-0.3 1z");
++
++    private void stroke(int color, float width) {
++        mPaint.setStyle(Paint.Style.STROKE);
++        mPaint.setStrokeCap(Paint.Cap.ROUND);
++        mPaint.setStrokeWidth(dp(width));
++        mPaint.setColor(color);
++    }
++
++    private void setText(float size, int weight, int color) {
++        mText.setTypeface(Typeface.create(Typeface.DEFAULT, weight, false));
++        mText.setTextSize(sp(size));
++        mText.setColor(color);
++    }
++
++    private void drawText(Canvas canvas, String text, float start, float end, float baseline,
++            boolean atEnd) {
++        drawText(canvas, text, start, end, baseline, atEnd, getWidth());
++    }
++
++    /** Draws one line between start and end, which count from the right in RTL languages. */
++    private void drawText(Canvas canvas, String text, float start, float end, float baseline,
++            boolean atEnd, float width) {
++        final String shown = TextUtils.ellipsize(
++                text, mText, Math.max(end - start, 0), TextUtils.TruncateAt.END).toString();
++        mText.setTextAlign(atEnd != isRtl() ? Paint.Align.RIGHT : Paint.Align.LEFT);
++        canvas.drawText(shown, x(atEnd ? end : start, width), baseline, mText);
++    }
++
++    private float x(float fromStart, float width) {
++        return isRtl() ? width - fromStart : fromStart;
++    }
++
++    private boolean isRtl() {
++        return getLayoutDirection() == LAYOUT_DIRECTION_RTL;
++    }
++
++    private float dp(float value) {
++        return TypedValue.applyDimension(
++                TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics());
++    }
++
++    private float sp(float value) {
++        return TypedValue.applyDimension(
++                TypedValue.COMPLEX_UNIT_SP, value, getResources().getDisplayMetrics());
++    }
++
++    private static int white(float alpha) {
++        return Color.argb(alpha, 1f, 1f, 1f);
++    }
++
++    private static int alpha(int color, float alpha) {
++        return (color & 0xFFFFFF) | ((int) (clamp(alpha, 0f, 1f) * 255) << 24);
++    }
++
++    private static float clamp(float value, float min, float max) {
++        return Math.max(min, Math.min(max, value));
++    }
++}
+diff --git a/src/com/android/settings/display/island/SystemSettingListPreference.java b/src/com/android/settings/display/island/SystemSettingListPreference.java
+new file mode 100644
+index 00000000000..6158db411b8
+--- /dev/null
++++ b/src/com/android/settings/display/island/SystemSettingListPreference.java
+@@ -0,0 +1,23 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.display.island;
++
++import android.content.Context;
++import android.util.AttributeSet;
++
++import androidx.preference.ListPreference;
++
++public class SystemSettingListPreference extends ListPreference {
++    public SystemSettingListPreference(Context context, AttributeSet attrs) {
++        super(context, attrs);
++        setPreferenceDataStore(new SystemSettingsDataStore(context.getContentResolver()));
++    }
++
++    @Override
++    protected void onSetInitialValue(Object defaultValue) {
++        setValue(getPersistedString(defaultValue != null ? String.valueOf(defaultValue) : null));
++    }
++}
+diff --git a/src/com/android/settings/display/island/SystemSettingMainSwitchPreference.java b/src/com/android/settings/display/island/SystemSettingMainSwitchPreference.java
+new file mode 100644
+index 00000000000..e097ff3595e
+--- /dev/null
++++ b/src/com/android/settings/display/island/SystemSettingMainSwitchPreference.java
+@@ -0,0 +1,24 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.display.island;
++
++import android.content.Context;
++import android.util.AttributeSet;
++
++import com.android.settingslib.widget.MainSwitchPreference;
++
++public class SystemSettingMainSwitchPreference extends MainSwitchPreference {
++    public SystemSettingMainSwitchPreference(Context context, AttributeSet attrs) {
++        super(context, attrs);
++        setPreferenceDataStore(new SystemSettingsDataStore(context.getContentResolver()));
++    }
++
++    @Override
++    protected void onSetInitialValue(Object defaultValue) {
++        boolean def = defaultValue instanceof Boolean ? (Boolean) defaultValue : false;
++        setChecked(getPersistedBoolean(def));
++    }
++}
+diff --git a/src/com/android/settings/display/island/SystemSettingSeekBarPreference.java b/src/com/android/settings/display/island/SystemSettingSeekBarPreference.java
+new file mode 100644
+index 00000000000..4c450ae310a
+--- /dev/null
++++ b/src/com/android/settings/display/island/SystemSettingSeekBarPreference.java
+@@ -0,0 +1,21 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.display.island;
++
++import android.content.Context;
++import android.util.AttributeSet;
++
++import com.android.settingslib.widget.SliderPreference;
++
++public class SystemSettingSeekBarPreference extends SliderPreference {
++    public SystemSettingSeekBarPreference(Context context, AttributeSet attrs) {
++        super(context, attrs);
++        setPreferenceDataStore(new SystemSettingsDataStore(context.getContentResolver()));
++        setSliderIncrement(1);
++        setTickVisible(false);
++        setShowSliderValue(true);
++    }
++}
+diff --git a/src/com/android/settings/display/island/SystemSettingSwitchPreference.java b/src/com/android/settings/display/island/SystemSettingSwitchPreference.java
+new file mode 100644
+index 00000000000..7a42eea8944
+--- /dev/null
++++ b/src/com/android/settings/display/island/SystemSettingSwitchPreference.java
+@@ -0,0 +1,24 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.display.island;
++
++import android.content.Context;
++import android.util.AttributeSet;
++
++import androidx.preference.SwitchPreferenceCompat;
++
++public class SystemSettingSwitchPreference extends SwitchPreferenceCompat {
++    public SystemSettingSwitchPreference(Context context, AttributeSet attrs) {
++        super(context, attrs);
++        setPreferenceDataStore(new SystemSettingsDataStore(context.getContentResolver()));
++    }
++
++    @Override
++    protected void onSetInitialValue(Object defaultValue) {
++        boolean def = defaultValue instanceof Boolean ? (Boolean) defaultValue : false;
++        setChecked(getPersistedBoolean(def));
++    }
++}
+diff --git a/src/com/android/settings/display/island/SystemSettingsDataStore.java b/src/com/android/settings/display/island/SystemSettingsDataStore.java
+new file mode 100644
+index 00000000000..9712f0d672e
+--- /dev/null
++++ b/src/com/android/settings/display/island/SystemSettingsDataStore.java
+@@ -0,0 +1,50 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.display.island;
++
++import android.content.ContentResolver;
++import android.provider.Settings;
++
++import androidx.preference.PreferenceDataStore;
++
++final class SystemSettingsDataStore extends PreferenceDataStore {
++    private final ContentResolver mResolver;
++
++    SystemSettingsDataStore(ContentResolver resolver) {
++        mResolver = resolver;
++    }
++
++    @Override
++    public void putBoolean(String key, boolean value) {
++        Settings.System.putInt(mResolver, key, value ? 1 : 0);
++    }
++
++    @Override
++    public boolean getBoolean(String key, boolean defValue) {
++        return Settings.System.getInt(mResolver, key, defValue ? 1 : 0) != 0;
++    }
++
++    @Override
++    public void putInt(String key, int value) {
++        Settings.System.putInt(mResolver, key, value);
++    }
++
++    @Override
++    public int getInt(String key, int defValue) {
++        return Settings.System.getInt(mResolver, key, defValue);
++    }
++
++    @Override
++    public void putString(String key, String value) {
++        Settings.System.putString(mResolver, key, value);
++    }
++
++    @Override
++    public String getString(String key, String defValue) {
++        String value = Settings.System.getString(mResolver, key);
++        return value != null ? value : defValue;
++    }
++}
