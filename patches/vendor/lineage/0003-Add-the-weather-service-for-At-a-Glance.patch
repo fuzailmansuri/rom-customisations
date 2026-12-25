@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:12:41 +0530
+Subject: [PATCH 3/7] Add the weather service for At a Glance
+
+Change-Id: I30d438883659821e6c87a7ca9d6c73c6f819d619
+
+---
+ config/common_mobile.mk | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/config/common_mobile.mk b/config/common_mobile.mk
+index 83ad397..8f10a3b 100644
+--- a/config/common_mobile.mk
++++ b/config/common_mobile.mk
+@@ -19,7 +19,8 @@ PRODUCT_PACKAGES += \
+     Backgrounds \
+     Canvas \
+     Glimpse \
+-    LatinIME
++    LatinIME \
++    OmniJaws
+ 
+ ifeq ($(PRODUCT_TYPE), go)
+ PRODUCT_PACKAGES += \
