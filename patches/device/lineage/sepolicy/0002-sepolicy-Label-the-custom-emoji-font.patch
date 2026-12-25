@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:12:40 +0530
+Subject: [PATCH 2/2] sepolicy: Label the custom emoji font
+
+Change-Id: I052c3ef763a7fcace88ace49939721a18f99cf56
+
+---
+ common/private/file_contexts | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/common/private/file_contexts b/common/private/file_contexts
+index d4c34e9..7f2d95f 100644
+--- a/common/private/file_contexts
++++ b/common/private/file_contexts
+@@ -4,6 +4,9 @@
+ /system/bin/mkfs\.f2fs                  u:object_r:mkfs_exec:s0
+ /system/bin/mkfs\.ntfs                  u:object_r:mkfs_exec:s0
+ 
++# Custom emoji font
++/data/fonts/emoji(/.*)?                 u:object_r:font_data_file:s0
++
+ # OTA packages
+ /data/lineageos_updates(/.*)?           u:object_r:ota_package_file:s0
+ 

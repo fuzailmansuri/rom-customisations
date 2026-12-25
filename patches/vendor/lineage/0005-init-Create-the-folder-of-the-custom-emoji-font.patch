@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:12:41 +0530
+Subject: [PATCH 5/7] init: Create the folder of the custom emoji font
+
+Change-Id: Ie1c31c7f356a9395af74643435b8a0cada91ad4e
+
+---
+ prebuilt/common/etc/init/init.lineage-system_ext.rc | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/prebuilt/common/etc/init/init.lineage-system_ext.rc b/prebuilt/common/etc/init/init.lineage-system_ext.rc
+index 3565ecc..30fb131 100644
+--- a/prebuilt/common/etc/init/init.lineage-system_ext.rc
++++ b/prebuilt/common/etc/init/init.lineage-system_ext.rc
+@@ -2,6 +2,10 @@
+ on init
+     export TERMINFO /system_ext/etc/terminfo
+ 
++on post-fs-data
++    # Custom emoji font, written by FontManagerService
++    mkdir /data/fonts/emoji 0771 system system
++
+ # bugreport is triggered by holding down volume down, volume up and power
+ service lineage-bugreport /system/bin/dumpstate -d -p -z
+     socket dumpstate stream 0660 shell log
