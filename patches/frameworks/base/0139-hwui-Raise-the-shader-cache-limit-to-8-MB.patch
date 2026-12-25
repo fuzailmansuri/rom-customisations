@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:23:28 +0530
+Subject: [PATCH 139/149] hwui: Raise the shader cache limit to 8 MB
+
+---
+ libs/hwui/pipeline/skia/ShaderCache.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/libs/hwui/pipeline/skia/ShaderCache.cpp b/libs/hwui/pipeline/skia/ShaderCache.cpp
+index b9c17fd7a982..add480da4522 100644
+--- a/libs/hwui/pipeline/skia/ShaderCache.cpp
++++ b/libs/hwui/pipeline/skia/ShaderCache.cpp
+@@ -36,7 +36,7 @@ namespace skiapipeline {
+ 
+ // Cache size limits.
+ static const size_t maxKeySize = 1024;
+-static const size_t maxValueSize = 4 * 1024 * 1024;
++static const size_t maxValueSize = 8 * 1024 * 1024;
+ static const size_t maxTotalSize = 32 * 1024 * 1024;
+ static_assert(maxKeySize + maxValueSize < maxTotalSize);
+ 
