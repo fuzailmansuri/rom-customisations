@@ -1,0 +1,461 @@
+[
+ {
+  "id": "island",
+  "title": "Add the Dynamic Island",
+  "body": "From PenguinOS, with our own motion, continuous corners, companion bubble and haptics.",
+  "commits": [
+   [
+    "frameworks/base",
+    "^Add the Dynamic Island$"
+   ],
+   [
+    "packages/apps/Settings",
+    "^Add the Dynamic Island settings"
+   ]
+  ],
+  "local": [],
+  "authors": [
+   "Ghosuto <clash.raja10@gmail.com>",
+   "Saikiran <bjsaikiran@gmail.com>",
+   "grepfox <grepfox@tutamail.com>",
+   "redducc <sushmit718@gmail.com>",
+   "TwistedVision518 <pranavpraveen0@gmail.com>"
+  ],
+  "files": [],
+  "sources": [
+   "https://github.com/Project-PenguinOS/penguin_packages_apps_PenguinSystemUI/tree/celerity",
+   "https://github.com/Project-PenguinOS/packages_apps_Settings/tree/celerity"
+  ]
+ },
+ {
+  "id": "app",
+  "title": "Add the Chrome preview app",
+  "body": "A stand-alone app to try the Chrome Quick Settings look and island on any phone.",
+  "commits": [],
+  "local": [],
+  "authors": [],
+  "files": [
+   "chrome-app"
+  ],
+  "sources": []
+ },
+ {
+  "id": "qs13",
+  "title": "Add the Android 13 Quick Settings",
+  "body": "",
+  "commits": [
+   [
+    "frameworks/base",
+    "Android 13 Quick Settings"
+   ],
+   [
+    "packages/apps/Settings",
+    "Android 13 Quick Settings"
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "blur",
+  "title": "Add blur to more surfaces, with settings for its look",
+  "body": "",
+  "commits": [
+   [
+    "frameworks/base",
+    "look of the blur"
+   ],
+   [
+    "packages/apps/Settings",
+    "look of the blur"
+   ],
+   [
+    "packages/apps/Launcher3",
+    "Follow the blur|blur for homescreen popup"
+   ],
+   [
+    "frameworks/native",
+    "blur"
+   ],
+   [
+    "vendor/lineage",
+    "blur"
+   ]
+  ],
+  "local": [],
+  "authors": [
+   "Ghosuto"
+  ],
+  "files": [],
+  "sources": [
+   "https://github.com/Evolution-X/frameworks_base/tree/cnb"
+  ]
+ },
+ {
+  "id": "shade",
+  "title": "Use the single shade",
+  "body": "",
+  "commits": [
+   [
+    "frameworks/base",
+    "single shade"
+   ],
+   [
+    "vendor/lineage",
+    "scene_container"
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "colors",
+  "title": "Theme colors and adaptive display colors",
+  "body": "",
+  "commits": [
+   [
+    "frameworks/base",
+    "DisplayWhiteBalance"
+   ],
+   [
+    "packages/apps/Settings",
+    "theme color page"
+   ],
+   [
+    "vendor/lineage",
+    "Standard display colors"
+   ],
+   [
+    "device/nothing/asteroids",
+    "adaptive colors"
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "glance",
+  "title": "Add At a Glance to the lock and home screens",
+  "body": "Date, weather, what plays and the next event, without Google. The home screen part and the weather service are from crDroid.",
+  "commits": [
+   [
+    "frameworks/base",
+    "At a Glance"
+   ],
+   [
+    "packages/apps/Launcher3",
+    "At a Glance"
+   ],
+   [
+    "vendor/lineage",
+    "At a Glance"
+   ]
+  ],
+  "local": [
+   [
+    "packages/services/OmniJaws",
+    ".",
+    null
+   ]
+  ],
+  "authors": [],
+  "files": [],
+  "sources": [
+   "https://github.com/crdroidandroid/android_packages_apps_Launcher3/tree/17.0/src/com/android/launcher3/quickspace",
+   "https://github.com/crdroidandroid/android_packages_services_OmniJaws/commit/8a9dfeb9599e9fb75c1ded64692481f977e13459",
+   "https://github.com/crdroidandroid/android_packages_resources_apps/tree/17.0"
+  ],
+  "co": [
+   "Pranav Vashi <neobuddy89@gmail.com>"
+  ]
+ },
+ {
+  "id": "player",
+  "title": "SystemUI: Add a player at the bottom of the lock screen",
+  "body": "",
+  "commits": [
+   [
+    "frameworks/base",
+    "player at the bottom"
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "clocks",
+  "title": "Add the lock screen clocks of the Pixel",
+  "body": "The clock files themselves are not in this repository.",
+  "commits": [
+   [
+    "vendor/lineage",
+    "lock screen clocks"
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "emoji",
+  "title": "Choose the system emoji",
+  "body": "Fonts come from the list crDroid publishes, and only when picked.",
+  "commits": [
+   [
+    "frameworks/base",
+    "system emoji"
+   ],
+   [
+    "packages/apps/Settings",
+    "system emoji"
+   ],
+   [
+    "vendor/lineage",
+    "emoji"
+   ],
+   [
+    "device/lineage/sepolicy",
+    "emoji"
+   ]
+  ],
+  "local": [],
+  "authors": [
+   "306bobby-android <306bobby-android@users.noreply.github.com>"
+  ],
+  "files": [],
+  "sources": [
+   "https://github.com/crdroidandroid/android_frameworks_base/commit/6f90b0b2ce9dced12d5ba1cde8e079d9b208b863",
+   "https://github.com/crdroidandroid/android_frameworks_base/commit/211861a4f040"
+  ],
+  "co": [
+   "Pranav Vashi <neobuddy89@gmail.com>"
+  ]
+ },
+ {
+  "id": "privacy",
+  "title": "Add device spoofing for chosen apps",
+  "body": "",
+  "commits": [
+   [
+    "frameworks/base",
+    "spoofing|may not use Play|keep chosen apps"
+   ],
+   [
+    "packages/apps/Settings",
+    "spoofing"
+   ],
+   [
+    "device/lineage/sepolicy",
+    "hide the custom ROM"
+   ]
+  ],
+  "local": [],
+  "authors": [
+   "Ashwin Devi Srinivasan"
+  ],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "pokedex",
+  "title": "Settings: Put all ROM additions on one Pokedex page",
+  "body": "",
+  "commits": [
+   [
+    "packages/apps/Settings",
+    "Pokedex page"
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "dialer",
+  "title": "Dialer: Add new calling screens, an answering machine and call recording",
+  "body": "Also an option to look busy for one person.",
+  "commits": [
+   [
+    "packages/apps/Dialer",
+    "^(?!Add a new app icon)"
+   ],
+   [
+    "packages/services/Telecomm",
+    "."
+   ],
+   [
+    "frameworks/base",
+    "which side Answer"
+   ],
+   [
+    "vendor/lineage",
+    "call history"
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "icons",
+  "title": "Use one new set of app icons",
+  "body": "",
+  "commits": [
+   [
+    "packages/apps/.*",
+    "^Add a new app icon"
+   ],
+   [
+    "device/nothing/asteroids",
+    "Camera and Messaging icons"
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "launcher",
+  "title": "Launcher3: Add recents and home screen options",
+  "body": "Clear all with the memory in use, card scaling, app suggestions and the search bar.",
+  "commits": [
+   [
+    "packages/apps/Launcher3",
+    "Clear all button|recents cards|Suggest apps|Google search bar"
+   ],
+   [
+    "frameworks/base",
+    "read app usage"
+   ]
+  ],
+  "local": [],
+  "authors": [
+   "jhonboy121"
+  ],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "messaging",
+  "title": "Messaging: Use the GrapheneOS app",
+  "body": "",
+  "commits": [
+   [
+    "external/GrapheneMessaging",
+    "."
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": [],
+  "sources": [
+   "https://github.com/GrapheneOS/platform_external_Messaging"
+  ]
+ },
+ {
+  "id": "extras",
+  "title": "Choose the default apps and memory tuning",
+  "body": "",
+  "commits": [
+   [
+    "vendor/pixel/gms",
+    "^Choose the default apps"
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "ai",
+  "title": "Turn off Google AI services, the default assistant and usage extras",
+  "body": "",
+  "commits": [
+   [
+    "vendor/pixel/gms",
+    "^Turn off Google AI"
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "updates",
+  "title": "Match the stock build properties and notice updates by build date",
+  "body": "",
+  "commits": [
+   [
+    "",
+    "build date"
+   ],
+   [
+    "build/soong",
+    "ro.build.fingerprint"
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "shaders",
+  "title": "hwui: Raise the shader cache limit to 8 MB",
+  "body": "",
+  "commits": [
+   [
+    "frameworks/base",
+    "shader cache limit to 8 MB"
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "build",
+  "title": "Use less memory while Soong sets up the build",
+  "body": "",
+  "commits": [
+   [
+    "build/soong",
+    "less memory"
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": [],
+  "sources": []
+ },
+ {
+  "id": "crashes",
+  "title": "Fixes picked from other projects",
+  "body": "",
+  "commits": [
+   [
+    "",
+    "."
+   ]
+  ],
+  "local": [],
+  "authors": [],
+  "files": [],
+  "sources": []
+ }
+]
