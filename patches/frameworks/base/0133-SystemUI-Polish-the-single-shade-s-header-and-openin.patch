@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:23:27 +0530
+Subject: [PATCH 133/149] SystemUI: Polish the single shade's header and
+ opening
+
+---
+ .../ui/composable/transitions/ToSingleShadeTransition.kt     | 3 ++-
+ .../com/android/systemui/shade/ui/composable/ShadeHeader.kt  | 3 ++-
+ .../systemui/shade/ui/composable/ShadeHighlightChip.kt       | 5 ++++-
+ 3 files changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/scene/ui/composable/transitions/ToSingleShadeTransition.kt b/packages/SystemUI/compose/features/src/com/android/systemui/scene/ui/composable/transitions/ToSingleShadeTransition.kt
+index 258879f44eca..231c80cd07a2 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/scene/ui/composable/transitions/ToSingleShadeTransition.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/scene/ui/composable/transitions/ToSingleShadeTransition.kt
+@@ -57,7 +57,8 @@ fun TransitionBuilder.toSingleShadeTransition(
+         }
+     }
+ 
+-    fade(Shade.Elements.BackgroundScrim)
++    // Filled in before the tiles show, or the app behind is read through them when blur is off.
++    fractionRange(end = .33f) { fade(Shade.Elements.BackgroundScrim) }
+ 
+     if (!isLargeScreenPortrait) {
+         translate(Notifications.Elements.NotificationScrim, Edge.Top, false)
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeHeader.kt b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeHeader.kt
+index a0c521219b53..55b63876f668 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeHeader.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeHeader.kt
+@@ -215,7 +215,8 @@ fun ContentScope.CollapsedShadeHeader(
+                     textColor = textColor,
+                     modifier =
+                         Modifier.sysuiResTag("expanded_header_clock")
+-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
++                            // No minimum width: it left a gap between a short time and the date.
++                            .defaultMinSize(minHeight = 48.dp)
+                             .wrapContentSize(Alignment.CenterStart),
+                 )
+                 VariableDayDate(
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeHighlightChip.kt b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeHighlightChip.kt
+index 9a38cfbaf22e..745e89167c61 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeHighlightChip.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeHighlightChip.kt
+@@ -153,7 +153,10 @@ fun ShadeHighlightChip(
+             modifier =
+                 modifier
+                     .align(Alignment.CenterStart)
+-                    .clip(CircleShape)
++                    // Without a background there is no padding, and the battery's corner was cut.
++                    .thenIf(isClickable || backgroundColor != Color.Unspecified) {
++                        Modifier.clip(CircleShape)
++                    }
+                     .indication(
+                         interactionSource = interactionSource,
+                         indication = ripple(color = rippleColor),
