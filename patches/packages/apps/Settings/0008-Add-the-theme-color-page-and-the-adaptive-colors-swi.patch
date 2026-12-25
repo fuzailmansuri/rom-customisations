@@ -1,0 +1,626 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:23:32 +0530
+Subject: [PATCH 08/11] Add the theme color page and the adaptive colors switch
+
+---
+ Android.bp                                    |   1 +
+ res/layout/color_picker.xml                   |  16 ++
+ res/values/theme_color.xml                    |  41 +++++
+ res/xml/display_settings.xml                  |   4 +-
+ res/xml/theme_color.xml                       |  33 ++++
+ .../pokedex/ColorPickerPreference.java        |  42 +++++
+ .../settings/pokedex/ColorPickerView.java     | 149 ++++++++++++++++++
+ .../settings/pokedex/ThemeColorSettings.java  | 120 ++++++++++++++
+ .../android/settings/pokedex/ThemeColors.java | 132 ++++++++++++++++
+ 9 files changed, 536 insertions(+), 2 deletions(-)
+ create mode 100644 res/layout/color_picker.xml
+ create mode 100644 res/values/theme_color.xml
+ create mode 100644 res/xml/theme_color.xml
+ create mode 100644 src/com/android/settings/pokedex/ColorPickerPreference.java
+ create mode 100644 src/com/android/settings/pokedex/ColorPickerView.java
+ create mode 100644 src/com/android/settings/pokedex/ThemeColorSettings.java
+ create mode 100644 src/com/android/settings/pokedex/ThemeColors.java
+
+diff --git a/Android.bp b/Android.bp
+index 7f51f2e7c61..dcbf67b73d6 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -90,6 +90,7 @@ android_library {
+         "com.android.webapp.flags-aconfig-exported-java",
+         "com_android_server_accessibility_flags_lib",
+         "connectivity_flags_lib",
++        "monet",
+         "net-utils-framework-common",
+         "notification_flags_lib",
+         "securebox",
+diff --git a/res/layout/color_picker.xml b/res/layout/color_picker.xml
+new file mode 100644
+index 00000000000..87f8f6d5a30
+--- /dev/null
++++ b/res/layout/color_picker.xml
+@@ -0,0 +1,16 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
++    android:layout_width="match_parent"
++    android:layout_height="wrap_content"
++    android:paddingHorizontal="?android:attr/listPreferredItemPaddingStart"
++    android:paddingVertical="8dp">
++
++    <com.android.settings.pokedex.ColorPickerView
++        android:id="@+id/color_picker"
++        android:layout_width="match_parent"
++        android:layout_height="284dp" />
++</FrameLayout>
+diff --git a/res/values/theme_color.xml b/res/values/theme_color.xml
+new file mode 100644
+index 00000000000..a5bf6b9255d
+--- /dev/null
++++ b/res/values/theme_color.xml
+@@ -0,0 +1,41 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <string name="theme_color_title">Theme color</string>
++    <string name="theme_color_summary">Pick any color for Material 3 Expressive</string>
++    <string name="theme_color_picker_description">Color picker. To type a color instead, use Color code below</string>
++    <string name="theme_from_wallpaper_title">Use the wallpaper’s color</string>
++    <string name="theme_from_wallpaper_summary">Turns off when you pick a color</string>
++    <string name="theme_style_title">Style</string>
++    <string name="theme_style_tonal_spot">Calm</string>
++    <string name="theme_style_expressive">Expressive</string>
++    <string name="theme_style_vibrant">Vibrant</string>
++    <string name="theme_style_rainbow">Rainbow</string>
++    <string name="theme_style_fruit_salad">Fruit salad</string>
++    <string name="theme_style_spritz">Muted</string>
++    <string name="theme_style_monochromatic">Black and white</string>
++    <string name="theme_color_hex_title">Color code</string>
++    <string-array name="theme_style_entries" translatable="false">
++        <item>@string/theme_style_tonal_spot</item>
++        <item>@string/theme_style_expressive</item>
++        <item>@string/theme_style_vibrant</item>
++        <item>@string/theme_style_rainbow</item>
++        <item>@string/theme_style_fruit_salad</item>
++        <item>@string/theme_style_spritz</item>
++        <item>@string/theme_style_monochromatic</item>
++    </string-array>
++    <string-array name="theme_style_values" translatable="false">
++        <item>TONAL_SPOT</item>
++        <item>EXPRESSIVE</item>
++        <item>VIBRANT</item>
++        <item>RAINBOW</item>
++        <item>FRUIT_SALAD</item>
++        <item>SPRITZ</item>
++        <item>MONOCHROMATIC</item>
++    </string-array>
++    <string name="adaptive_colors_title">Adaptive colors</string>
++    <string name="adaptive_colors_summary">Warmer indoors and at night, neutral in daylight. Based on the light level and time of day</string>
++</resources>
+diff --git a/res/xml/display_settings.xml b/res/xml/display_settings.xml
+index 65fddf3ae9f..3b048eb123b 100644
+--- a/res/xml/display_settings.xml
++++ b/res/xml/display_settings.xml
+@@ -193,8 +193,8 @@
+ 
+         <SwitchPreferenceCompat
+             android:key="display_white_balance"
+-            android:title="@string/display_white_balance_title"
+-            android:summary="@string/display_white_balance_summary"
++            android:title="@string/adaptive_colors_title"
++            android:summary="@string/adaptive_colors_summary"
+             settings:controller="com.android.settings.display.DisplayWhiteBalancePreferenceController"/>
+ 
+         <ListPreference
+diff --git a/res/xml/theme_color.xml b/res/xml/theme_color.xml
+new file mode 100644
+index 00000000000..113ce51c08f
+--- /dev/null
++++ b/res/xml/theme_color.xml
+@@ -0,0 +1,33 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<PreferenceScreen
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    android:key="theme_color_settings"
++    android:title="@string/theme_color_title">
++
++    <com.android.settings.pokedex.ColorPickerPreference
++        android:key="theme_color_picker" />
++
++    <SwitchPreferenceCompat
++        android:key="theme_from_wallpaper"
++        android:title="@string/theme_from_wallpaper_title"
++        android:summary="@string/theme_from_wallpaper_summary"
++        android:persistent="false" />
++
++    <ListPreference
++        android:key="theme_style"
++        android:title="@string/theme_style_title"
++        android:summary="%s"
++        android:entries="@array/theme_style_entries"
++        android:entryValues="@array/theme_style_values"
++        android:persistent="false" />
++
++    <EditTextPreference
++        android:key="theme_color_hex"
++        android:title="@string/theme_color_hex_title"
++        android:dialogTitle="@string/theme_color_hex_title"
++        android:persistent="false" />
++</PreferenceScreen>
+diff --git a/src/com/android/settings/pokedex/ColorPickerPreference.java b/src/com/android/settings/pokedex/ColorPickerPreference.java
+new file mode 100644
+index 00000000000..4198b00ec6f
+--- /dev/null
++++ b/src/com/android/settings/pokedex/ColorPickerPreference.java
+@@ -0,0 +1,42 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.pokedex;
++
++import android.content.Context;
++import android.util.AttributeSet;
++
++import androidx.preference.PreferenceViewHolder;
++
++import com.android.settings.R;
++
++public class ColorPickerPreference extends PreviewPreference {
++    private ColorPickerView.Listener mListener;
++    private int mColor;
++    private int mStyle;
++
++    public ColorPickerPreference(Context context, AttributeSet attrs) {
++        super(context, attrs);
++        setLayoutResource(R.layout.color_picker);
++    }
++
++    void setListener(ColorPickerView.Listener listener) {
++        mListener = listener;
++    }
++
++    void show(int color, int style) {
++        mColor = color;
++        mStyle = style;
++        notifyChanged();
++    }
++
++    @Override
++    public void onBindViewHolder(PreferenceViewHolder holder) {
++        super.onBindViewHolder(holder);
++        final ColorPickerView picker = (ColorPickerView) holder.findViewById(R.id.color_picker);
++        picker.setListener(mListener);
++        picker.show(mColor, mStyle);
++    }
++}
+diff --git a/src/com/android/settings/pokedex/ColorPickerView.java b/src/com/android/settings/pokedex/ColorPickerView.java
+new file mode 100644
+index 00000000000..f8f5fac87b0
+--- /dev/null
++++ b/src/com/android/settings/pokedex/ColorPickerView.java
+@@ -0,0 +1,149 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.pokedex;
++
++import android.content.Context;
++import android.graphics.Canvas;
++import android.graphics.Color;
++import android.graphics.LinearGradient;
++import android.graphics.Paint;
++import android.graphics.RectF;
++import android.graphics.Shader;
++import android.util.AttributeSet;
++import android.view.MotionEvent;
++import android.view.View;
++
++import com.android.settings.R;
++import com.android.systemui.monet.ColorScheme;
++
++import com.google.ux.material.libmonet.dynamiccolor.DynamicScheme;
++
++/**
++ * A field of every hue, stronger toward the top, over the colors that Material makes of the one
++ * that is picked. How light a color is makes no difference to the theme, so it can't be chosen.
++ */
++public class ColorPickerView extends View {
++    interface Listener {
++        /** The finger was lifted off a color. */
++        void onColorPicked(int color);
++    }
++
++    private static final int HUES = 13;
++    private static final int SWATCHES = 6;
++
++    private final Paint mHue = new Paint(Paint.ANTI_ALIAS_FLAG);
++    private final Paint mFade = new Paint(Paint.ANTI_ALIAS_FLAG);
++    private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++    private final RectF mField = new RectF();
++    private final RectF mSwatch = new RectF();
++    private final float[] mHsv = {210f, .6f, 1f};
++    private final int[] mSwatches = new int[SWATCHES];
++    private final float mDensity = getResources().getDisplayMetrics().density;
++
++    private Listener mListener;
++    private int mStyle;
++
++    public ColorPickerView(Context context, AttributeSet attrs) {
++        super(context, attrs);
++        setContentDescription(context.getString(R.string.theme_color_picker_description));
++    }
++
++    void setListener(Listener listener) {
++        mListener = listener;
++    }
++
++    void show(int color, int style) {
++        final float[] hsv = new float[3];
++        Color.colorToHSV(color, hsv);
++        mHsv[0] = hsv[0];
++        mHsv[1] = hsv[1];
++        mStyle = style;
++        updateSwatches();
++    }
++
++    private int color() {
++        return Color.HSVToColor(mHsv);
++    }
++
++    private void updateSwatches() {
++        final DynamicScheme scheme = new ColorScheme(color(),
++                getResources().getConfiguration().isNightModeActive(), mStyle).getMaterialScheme();
++        mSwatches[0] = scheme.getPrimary();
++        mSwatches[1] = scheme.getPrimaryContainer();
++        mSwatches[2] = scheme.getSecondary();
++        mSwatches[3] = scheme.getSecondaryContainer();
++        mSwatches[4] = scheme.getTertiary();
++        mSwatches[5] = scheme.getTertiaryContainer();
++        invalidate();
++    }
++
++    @Override
++    protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
++        mField.set(0, 0, width, height - 64 * mDensity);
++        final int[] hues = new int[HUES];
++        for (int i = 0; i < HUES; i++) {
++            hues[i] = Color.HSVToColor(new float[] {i * 360f / (HUES - 1), 1f, 1f});
++        }
++        mHue.setShader(new LinearGradient(0, 0, width, 0, hues, null, Shader.TileMode.CLAMP));
++        mFade.setShader(new LinearGradient(0, 0, 0, mField.bottom, 0x00FFFFFF, 0xFFFFFFFF,
++                Shader.TileMode.CLAMP));
++    }
++
++    @Override
++    protected void onDraw(Canvas canvas) {
++        final float corner = 28 * mDensity;
++        canvas.drawRoundRect(mField, corner, corner, mHue);
++        canvas.drawRoundRect(mField, corner, corner, mFade);
++
++        final float radius = 14 * mDensity;
++        final float x = Math.clamp(mHsv[0] / 360f * mField.width(), radius,
++                Math.max(radius, mField.right - radius));
++        final float y = Math.clamp((1 - mHsv[1]) * mField.height(), radius,
++                Math.max(radius, mField.bottom - radius));
++        mPaint.setColor(0x40000000);
++        canvas.drawCircle(x, y, radius + 1.5f * mDensity, mPaint);
++        mPaint.setColor(Color.WHITE);
++        canvas.drawCircle(x, y, radius, mPaint);
++        mPaint.setColor(color());
++        canvas.drawCircle(x, y, radius - 3 * mDensity, mPaint);
++
++        final float gap = 8 * mDensity;
++        final float width = (getWidth() - gap * (SWATCHES - 1)) / SWATCHES;
++        for (int i = 0; i < SWATCHES; i++) {
++            final float left = i * (width + gap);
++            mSwatch.set(left, mField.bottom + 2 * gap, left + width, getHeight());
++            mPaint.setColor(mSwatches[i]);
++            canvas.drawRoundRect(mSwatch, 2 * gap, 2 * gap, mPaint);
++        }
++    }
++
++    @Override
++    public boolean onTouchEvent(MotionEvent event) {
++        switch (event.getActionMasked()) {
++            case MotionEvent.ACTION_DOWN:
++                if (!mField.contains(event.getX(), event.getY())) return false;
++                getParent().requestDisallowInterceptTouchEvent(true);
++                pick(event);
++                return true;
++            case MotionEvent.ACTION_MOVE:
++                pick(event);
++                return true;
++            case MotionEvent.ACTION_UP:
++                pick(event);
++                if (mListener != null) mListener.onColorPicked(color());
++                return true;
++            default:
++                return super.onTouchEvent(event);
++        }
++    }
++
++    private void pick(MotionEvent event) {
++        // 360 is the red of 0 again.
++        mHsv[0] = Math.clamp(event.getX() / mField.width(), 0f, 1f) * 359f;
++        mHsv[1] = 1 - Math.clamp(event.getY() / mField.height(), 0f, 1f);
++        updateSwatches();
++    }
++}
+diff --git a/src/com/android/settings/pokedex/ThemeColorSettings.java b/src/com/android/settings/pokedex/ThemeColorSettings.java
+new file mode 100644
+index 00000000000..3acc7338a07
+--- /dev/null
++++ b/src/com/android/settings/pokedex/ThemeColorSettings.java
+@@ -0,0 +1,120 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.pokedex;
++
++import android.app.settings.SettingsEnums;
++import android.content.theming.ThemeStyle;
++import android.graphics.Color;
++import android.os.Bundle;
++
++import androidx.preference.EditTextPreference;
++import androidx.preference.ListPreference;
++import androidx.preference.TwoStatePreference;
++
++import com.android.settings.R;
++import com.android.settings.dashboard.DashboardFragment;
++import com.android.settings.search.BaseSearchIndexProvider;
++import com.android.settingslib.search.SearchIndexable;
++
++import java.util.Locale;
++import java.util.regex.Pattern;
++
++/** Any color for Material 3 Expressive to make the theme from, instead of the wallpaper's. */
++@SearchIndexable
++public class ThemeColorSettings extends DashboardFragment {
++    private static final String TAG = "ThemeColorSettings";
++    private static final Pattern HEX = Pattern.compile("#?[0-9a-fA-F]{6}");
++
++    private ThemeColors mTheme;
++    private TwoStatePreference mFromWallpaper;
++    private ColorPickerPreference mPicker;
++    private EditTextPreference mHex;
++    private ListPreference mStyle;
++
++    @Override
++    public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
++        super.onCreatePreferences(savedInstanceState, rootKey);
++        mTheme = new ThemeColors(requireContext().getContentResolver());
++        mFromWallpaper = findPreference("theme_from_wallpaper");
++        mPicker = findPreference("theme_color_picker");
++        mHex = findPreference("theme_color_hex");
++        mStyle = findPreference("theme_style");
++
++        mFromWallpaper.setOnPreferenceChangeListener((preference, value) -> {
++            if ((Boolean) value) {
++                mTheme.setFromWallpaper();
++            } else {
++                mTheme.setColor(current());
++            }
++            show();
++            return true;
++        });
++        mPicker.setListener(this::apply);
++        mHex.setOnPreferenceChangeListener((preference, value) -> {
++            final String hex = ((String) value).trim();
++            if (!HEX.matcher(hex).matches()) return false;
++            apply(Color.parseColor(hex.startsWith("#") ? hex : "#" + hex));
++            return false;
++        });
++        mStyle.setOnPreferenceChangeListener((preference, value) -> {
++            mTheme.setStyle((String) value);
++            show();
++            return true;
++        });
++    }
++
++    @Override
++    public void onResume() {
++        super.onResume();
++        show();
++    }
++
++    private void apply(int color) {
++        mTheme.setColor(color);
++        show();
++    }
++
++    private int current() {
++        return mTheme.color(
++                requireContext().getColor(com.android.internal.R.color.materialColorPrimary));
++    }
++
++    private void show() {
++        final int color = current();
++        final String hex = String.format(Locale.ROOT, "#%06X", 0xFFFFFF & color);
++        mFromWallpaper.setChecked(mTheme.isFromWallpaper());
++        mPicker.show(color, styleOf(mTheme.style()));
++        mHex.setText(hex);
++        mHex.setSummary(hex);
++        mStyle.setValue(mTheme.style());
++    }
++
++    private static int styleOf(String name) {
++        try {
++            return ThemeStyle.valueOf(name);
++        } catch (IllegalArgumentException e) {
++            return ThemeStyle.TONAL_SPOT;
++        }
++    }
++
++    @Override
++    protected int getPreferenceScreenResId() {
++        return R.xml.theme_color;
++    }
++
++    @Override
++    protected String getLogTag() {
++        return TAG;
++    }
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.DISPLAY;
++    }
++
++    public static final BaseSearchIndexProvider SEARCH_INDEX_DATA_PROVIDER =
++            new BaseSearchIndexProvider(R.xml.theme_color);
++}
+diff --git a/src/com/android/settings/pokedex/ThemeColors.java b/src/com/android/settings/pokedex/ThemeColors.java
+new file mode 100644
+index 00000000000..8e023038f5a
+--- /dev/null
++++ b/src/com/android/settings/pokedex/ThemeColors.java
+@@ -0,0 +1,132 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.pokedex;
++
++import android.content.ContentResolver;
++import android.content.theming.ThemeStyle;
++import android.graphics.Color;
++import android.os.UserHandle;
++import android.provider.Settings;
++import android.text.TextUtils;
++import android.util.Log;
++
++import org.json.JSONException;
++import org.json.JSONObject;
++
++import java.util.Locale;
++
++/**
++ * The color and style that Android makes its theme from, kept where Wallpaper &amp; style keeps
++ * them, so that both always show the same.
++ */
++final class ThemeColors {
++    private static final String TAG = "ThemeColors";
++    private static final String PREFIX = "android.theme.customization.";
++    private static final String PALETTE = PREFIX + "system_palette";
++    private static final String ACCENT = PREFIX + "accent_color";
++    private static final String SEEDS = PREFIX + "seed_color_list";
++    private static final String STYLE = PREFIX + "theme_style";
++    private static final String SOURCE = PREFIX + "color_source";
++    private static final String INDEX = PREFIX + "color_index";
++    private static final String BOTH = PREFIX + "color_both";
++    private static final String TIMESTAMP = "_applied_timestamp";
++    private static final String PRESET = "preset";
++    private static final String HOME = "home_wallpaper";
++
++    private final ContentResolver mResolver;
++
++    ThemeColors(ContentResolver resolver) {
++        mResolver = resolver;
++    }
++
++    boolean isFromWallpaper() {
++        return !PRESET.equals(load().optString(SOURCE));
++    }
++
++    /** The chosen color, or the given one where the wallpaper decides. */
++    int color(int def) {
++        final String color = load().optString(PALETTE);
++        if (TextUtils.isEmpty(color)) return def;
++        try {
++            return Color.parseColor(color.startsWith("#") ? color : "#" + color) | 0xFF000000;
++        } catch (IllegalArgumentException e) {
++            return def;
++        }
++    }
++
++    String style() {
++        final String style = load().optString(STYLE);
++        return TextUtils.isEmpty(style) ? ThemeStyle.toString(ThemeStyle.TONAL_SPOT) : style;
++    }
++
++    void setStyle(String style) {
++        final JSONObject theme = load();
++        try {
++            theme.put(STYLE, style);
++        } catch (JSONException e) {
++            Log.w(TAG, "Could not set the style", e);
++            return;
++        }
++        save(theme);
++    }
++
++    void setColor(int color) {
++        final String hex = String.format(Locale.ROOT, "%06X", 0xFFFFFF & color);
++        final JSONObject theme = load();
++        try {
++            theme.put(PALETTE, hex);
++            theme.put(ACCENT, hex);
++            theme.put(SOURCE, PRESET);
++        } catch (JSONException e) {
++            Log.w(TAG, "Could not set the color", e);
++            return;
++        }
++        theme.remove(SEEDS);
++        theme.remove(INDEX);
++        theme.remove(BOTH);
++        save(theme);
++    }
++
++    void setFromWallpaper() {
++        final JSONObject theme = load();
++        try {
++            theme.put(SOURCE, HOME);
++        } catch (JSONException e) {
++            Log.w(TAG, "Could not go back to the wallpaper", e);
++            return;
++        }
++        theme.remove(PALETTE);
++        theme.remove(ACCENT);
++        theme.remove(SEEDS);
++        theme.remove(INDEX);
++        theme.remove(BOTH);
++        save(theme);
++    }
++
++    private JSONObject load() {
++        final String theme = Settings.Secure.getStringForUser(mResolver,
++                Settings.Secure.THEME_CUSTOMIZATION_OVERLAY_PACKAGES, UserHandle.USER_CURRENT);
++        if (TextUtils.isEmpty(theme)) return new JSONObject();
++        try {
++            return new JSONObject(theme);
++        } catch (JSONException e) {
++            Log.w(TAG, "Could not read the theme", e);
++            return new JSONObject();
++        }
++    }
++
++    private void save(JSONObject theme) {
++        try {
++            theme.put(TIMESTAMP, System.currentTimeMillis());
++            if (!theme.has(STYLE)) theme.put(STYLE, style());
++        } catch (JSONException e) {
++            Log.w(TAG, "Could not complete the theme", e);
++        }
++        Settings.Secure.putStringForUser(mResolver,
++                Settings.Secure.THEME_CUSTOMIZATION_OVERLAY_PACKAGES, theme.toString(),
++                UserHandle.USER_CURRENT);
++    }
++}

@@ -1,0 +1,199 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:23:28 +0530
+Subject: [PATCH 140/149] DisplayWhiteBalance: Estimate the light's color
+ without a color sensor
+
+From the light sensor and the time of day. For devices that set an empty color sensor name.
+
+---
+ .../display/whitebalance/AmbientSensor.java   | 55 +++++++++++++++++++
+ .../DisplayWhiteBalanceFactory.java           | 31 +++++++----
+ .../whitebalance/AmbientSensorTest.java       | 11 ++++
+ 3 files changed, 87 insertions(+), 10 deletions(-)
+
+diff --git a/services/core/java/com/android/server/display/whitebalance/AmbientSensor.java b/services/core/java/com/android/server/display/whitebalance/AmbientSensor.java
+index c30fea92d5aa..358c6961c189 100644
+--- a/services/core/java/com/android/server/display/whitebalance/AmbientSensor.java
++++ b/services/core/java/com/android/server/display/whitebalance/AmbientSensor.java
+@@ -23,13 +23,16 @@ import android.hardware.SensorEvent;
+ import android.hardware.SensorEventListener;
+ import android.hardware.SensorManager;
+ import android.os.Handler;
++import android.util.MathUtils;
+ import android.util.Slog;
+ 
++import com.android.internal.annotations.VisibleForTesting;
+ import com.android.server.display.config.SensorData;
+ import com.android.server.display.utils.History;
+ import com.android.server.display.utils.SensorUtils;
+ 
+ import java.io.PrintWriter;
++import java.time.LocalTime;
+ import java.util.Objects;
+ 
+ /**
+@@ -391,4 +394,56 @@ abstract class AmbientSensor {
+ 
+     }
+ 
++    /**
++     * Stands in for the color sensor on devices that don't have one. It listens to the light sensor
++     * and estimates the color temperature: only daylight is very bright, and indoors the light is a
++     * mix with daylight during the day and warm lamps at night.
++     */
++    static class EstimatedColorTemperatureSensor extends AmbientColorTemperatureSensor {
++
++        private static final float LAMP_CCT = 3000.0f;
++        private static final float INDOOR_DAY_CCT = 5000.0f;
++        private static final float DAYLIGHT_CCT = 6500.0f;
++
++        // Between these, in lux, the light goes from indoor to daylight.
++        private static final float INDOOR_MAX_LUX = 1000.0f;
++        private static final float DAYLIGHT_MIN_LUX = 5000.0f;
++
++        EstimatedColorTemperatureSensor(@NonNull Handler handler,
++                @NonNull SensorManager sensorManager, Sensor lightSensor, int rate) {
++            super(handler, sensorManager, lightSensor, rate);
++            mTag = "EstimatedColorTemperatureSensor";
++        }
++
++        @Override
++        void setSensorData(SensorData sensorData, int fallbackType) {
++            // This is the color sensor's data, and there is none: stay on the light sensor.
++        }
++
++        @Override
++        protected void update(float lux) {
++            super.update(estimate(lux, LocalTime.now().toSecondOfDay() / 3600.0f));
++        }
++
++        /**
++         * @param lux
++         *      The ambient brightness.
++         * @param hour
++         *      The local time in hours, from 0 to 24.
++         *
++         * @return The estimated ambient color temperature, in Kelvin.
++         */
++        @VisibleForTesting
++        static float estimate(float lux, float hour) {
++            final float day = Math.min(MathUtils.lerpInvSat(6.0f, 8.0f, hour),
++                    1.0f - MathUtils.lerpInvSat(17.0f, 19.0f, hour));
++            final float indoorCct = MathUtils.lerp(LAMP_CCT, INDOOR_DAY_CCT, day);
++            // Brightness is perceived logarithmically
++            final float daylight = MathUtils.lerpInvSat((float) Math.log(INDOOR_MAX_LUX),
++                    (float) Math.log(DAYLIGHT_MIN_LUX), (float) Math.log(Math.max(lux, 1.0f)));
++            return MathUtils.lerp(indoorCct, DAYLIGHT_CCT, daylight);
++        }
++
++    }
++
+ }
+diff --git a/services/core/java/com/android/server/display/whitebalance/DisplayWhiteBalanceFactory.java b/services/core/java/com/android/server/display/whitebalance/DisplayWhiteBalanceFactory.java
+index 4690cde4da5c..877bdb385dc7 100644
+--- a/services/core/java/com/android/server/display/whitebalance/DisplayWhiteBalanceFactory.java
++++ b/services/core/java/com/android/server/display/whitebalance/DisplayWhiteBalanceFactory.java
+@@ -23,6 +23,7 @@ import android.content.res.TypedArray;
+ import android.hardware.Sensor;
+ import android.hardware.SensorManager;
+ import android.os.Handler;
++import android.text.TextUtils;
+ import android.util.TypedValue;
+ 
+ import com.android.internal.annotations.VisibleForTesting;
+@@ -155,6 +156,14 @@ public class DisplayWhiteBalanceFactory {
+     public static AmbientSensor.AmbientBrightnessSensor createBrightnessSensor(Handler handler,
+             SensorManager sensorManager, Resources resources,
+             DisplayDeviceConfig displayDeviceConfig) {
++        Sensor sensor = findLightSensor(sensorManager, displayDeviceConfig);
++        int rate = resources.getInteger(
++                com.android.internal.R.integer.config_displayWhiteBalanceBrightnessSensorRate);
++        return new AmbientSensor.AmbientBrightnessSensor(handler, sensorManager, sensor, rate);
++    }
++
++    private static Sensor findLightSensor(SensorManager sensorManager,
++            DisplayDeviceConfig displayDeviceConfig) {
+         Sensor sensor;
+         if (Flags.whiteBalanceControllerDdcConfig()) {
+             SensorData sensorData = displayDeviceConfig.getAmbientLightSensor();
+@@ -169,18 +178,26 @@ public class DisplayWhiteBalanceFactory {
+                 throw new IllegalStateException("cannot find light sensor");
+             }
+         }
+-        int rate = resources.getInteger(
+-                com.android.internal.R.integer.config_displayWhiteBalanceBrightnessSensorRate);
+-        return new AmbientSensor.AmbientBrightnessSensor(handler, sensorManager, sensor, rate);
++        return sensor;
+     }
+ 
+     /**
+-     * Creates an ambient color sensor instance to redirect sensor data to callbacks.
++     * Creates an ambient color sensor instance to redirect sensor data to callbacks. If the
++     * device sets an empty sensor name, it has no such sensor and the color is estimated.
+      */
+     @VisibleForTesting
+     public static AmbientSensor.AmbientColorTemperatureSensor createColorTemperatureSensor(
+             Handler handler, SensorManager sensorManager, Resources resources,
+             DisplayDeviceConfig displayDeviceConfig) {
++        String name = resources.getString(
++                com.android.internal.R.string.config_displayWhiteBalanceColorTemperatureSensorName);
++        int rate = resources.getInteger(
++                com.android.internal.R.integer
++                .config_displayWhiteBalanceColorTemperatureSensorRate);
++        if (TextUtils.isEmpty(name)) {
++            return new AmbientSensor.EstimatedColorTemperatureSensor(handler, sensorManager,
++                    findLightSensor(sensorManager, displayDeviceConfig), rate);
++        }
+         Sensor sensor = null;
+         if (Flags.whiteBalanceControllerDdcConfig()) {
+             // with flag cleanup, move this logic to AmbientSensor
+@@ -191,9 +208,6 @@ public class DisplayWhiteBalanceFactory {
+                         + " sensorData" + sensorData + "\"");
+             }
+         } else {
+-            String name = resources.getString(
+-                    com.android.internal.R.string
+-                            .config_displayWhiteBalanceColorTemperatureSensorName);
+             for (Sensor s : sensorManager.getSensorList(Sensor.TYPE_ALL)) {
+                 if (s.getStringType().equals(name)) {
+                     sensor = s;
+@@ -204,9 +218,6 @@ public class DisplayWhiteBalanceFactory {
+                 throw new IllegalStateException("cannot find sensor " + name);
+             }
+         }
+-        int rate = resources.getInteger(
+-                com.android.internal.R.integer
+-                .config_displayWhiteBalanceColorTemperatureSensorRate);
+         return new AmbientSensor.AmbientColorTemperatureSensor(handler, sensorManager, sensor,
+                 rate);
+     }
+diff --git a/services/tests/displayservicetests/src/com/android/server/display/whitebalance/AmbientSensorTest.java b/services/tests/displayservicetests/src/com/android/server/display/whitebalance/AmbientSensorTest.java
+index 429857cafaac..0abb7f02137f 100644
+--- a/services/tests/displayservicetests/src/com/android/server/display/whitebalance/AmbientSensorTest.java
++++ b/services/tests/displayservicetests/src/com/android/server/display/whitebalance/AmbientSensorTest.java
+@@ -47,6 +47,7 @@ import com.android.server.display.feature.flags.Flags;
+ import com.android.server.display.utils.SensorUtils;
+ import com.android.server.display.whitebalance.AmbientSensor.AmbientBrightnessSensor;
+ import com.android.server.display.whitebalance.AmbientSensor.AmbientColorTemperatureSensor;
++import com.android.server.display.whitebalance.AmbientSensor.EstimatedColorTemperatureSensor;
+ 
+ import org.junit.Before;
+ import org.junit.Rule;
+@@ -164,6 +165,16 @@ public final class AmbientSensorTest {
+         assertEquals(colorTempValue, colorTempReturned[0]);
+     }
+ 
++    @Test
++    public void testEstimatedColorTemperature() {
++        // Lamps at night, a mix indoors by day, daylight whenever it's very bright
++        assertEquals(3000, EstimatedColorTemperatureSensor.estimate(100, 22), 1);
++        assertEquals(3000, EstimatedColorTemperatureSensor.estimate(0, 3), 1);
++        assertEquals(5000, EstimatedColorTemperatureSensor.estimate(300, 12), 1);
++        assertEquals(6500, EstimatedColorTemperatureSensor.estimate(20000, 12), 1);
++        assertEquals(4000, EstimatedColorTemperatureSensor.estimate(100, 18), 1);
++    }
++
+     @Test
+     @EnableFlags(Flags.FLAG_WHITE_BALANCE_CONTROLLER_DDC_CONFIG)
+     public void testSetSensorData_resubscribeSensor() {

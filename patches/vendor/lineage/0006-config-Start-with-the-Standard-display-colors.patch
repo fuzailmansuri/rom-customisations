@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:19:37 +0530
+Subject: [PATCH 6/7] config: Start with the Standard display colors
+
+---
+ config/common_full_phone.mk | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/config/common_full_phone.mk b/config/common_full_phone.mk
+index 771cc9c..8587f03 100644
+--- a/config/common_full_phone.mk
++++ b/config/common_full_phone.mk
+@@ -6,3 +6,9 @@ PRODUCT_PRODUCT_PROPERTIES += \
+     ro.support_one_handed_mode?=true
+ 
+ $(call inherit-product, vendor/lineage/config/telephony.mk)
++
++# Start with accurate colors: sRGB as it is, and P3 only for what is made in it.
++# Without the saturation, this would count as the boosted mode.
++PRODUCT_PRODUCT_PROPERTIES += \
++    persist.sys.sf.color_saturation=1.0 \
++    persist.sys.sf.native_mode=0

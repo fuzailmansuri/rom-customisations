@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:19:38 +0530
+Subject: [PATCH 2/2] asteroids: rro: Allow adaptive colors from the light
+ sensor
+
+---
+ .../res/values/config.xml                     | 30 ++++++++++++++++++-
+ 1 file changed, 29 insertions(+), 1 deletion(-)
+
+diff --git a/rro_overlays/AsteroidsFrameworksOverlay/res/values/config.xml b/rro_overlays/AsteroidsFrameworksOverlay/res/values/config.xml
+index 05fef31..f6c3e89 100644
+--- a/rro_overlays/AsteroidsFrameworksOverlay/res/values/config.xml
++++ b/rro_overlays/AsteroidsFrameworksOverlay/res/values/config.xml
+@@ -149,7 +149,35 @@
+     </string-array>
+ 
+     <!-- Boolean indicating whether display white balance is supported. -->
+-    <bool name="config_displayWhiteBalanceAvailable">false</bool>
++    <bool name="config_displayWhiteBalanceAvailable">true</bool>
++
++    <!-- Empty: there is no color sensor, so the light's color is estimated from the light sensor
++         and the time of day. -->
++    <string name="config_displayWhiteBalanceColorTemperatureSensorName" translatable="false"></string>
++
++    <!-- Ambient color temperatures, in Kelvin, and the display's color temperature for each. -->
++    <array name="config_displayWhiteBalanceAmbientColorTemperatures">
++        <item>3000.0</item>
++        <item>5000.0</item>
++        <item>6500.0</item>
++    </array>
++    <array name="config_displayWhiteBalanceDisplayColorTemperatures">
++        <item>5400.0</item>
++        <item>6000.0</item>
++        <item>6500.0</item>
++    </array>
++
++    <!-- Smallest relative change of the display's color temperature to apply. -->
++    <array name="config_displayWhiteBalanceIncreaseThresholds">
++        <item>0.03</item>
++    </array>
++    <array name="config_displayWhiteBalanceDecreaseThresholds">
++        <item>0.03</item>
++    </array>
++
++    <!-- Empty: the estimate doesn't get noisy in the dark, so don't go back to neutral there. -->
++    <array name="config_displayWhiteBalanceLowLightAmbientBrightnesses" />
++    <array name="config_displayWhiteBalanceLowLightAmbientBiases" />
+ 
+     <!-- Doze: should the TYPE_PICK_UP_GESTURE sensor be used as a pulse signal. -->
+     <bool name="config_dozePulsePickup">true</bool>
