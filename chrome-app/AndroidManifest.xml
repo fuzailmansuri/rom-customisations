@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.chrome.preview" android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36"/>
+    <application android:label="Chrome preview" android:icon="@drawable/cover" android:theme="@style/App" android:hardwareAccelerated="true">
+        <profileable android:shell="true"/>
+        <activity android:name="com.android.systemui.qs.chrome.ChromeActivity" android:exported="true" android:configChanges="uiMode|screenSize|orientation|keyboardHidden|density">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+    </application>
+</manifest>
