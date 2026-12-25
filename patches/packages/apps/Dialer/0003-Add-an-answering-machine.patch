@@ -1,0 +1,858 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:14:16 +0530
+Subject: [PATCH 3/6] Add an answering machine
+
+The phone greets the caller and keeps the message, without the carrier. Off until switched on.
+
+---
+ AndroidManifest.xml                           |  13 ++
+ .../dialer/answering/AnsweringMachine.java    | 117 ++++++++++
+ .../answering/AnsweringMachineService.java    |  46 ++++
+ .../answering/AnsweringMachineSettings.java   |  85 +++++++
+ .../android/dialer/answering/Greeting.java    | 153 ++++++++++++
+ .../dialer/answering/MessageTaker.java        | 218 ++++++++++++++++++
+ .../res/values/answering_machine_strings.xml  |  26 +++
+ .../res/xml/answering_machine_settings.xml    |  38 +++
+ .../app/settings/DialerSettingsActivity.java  |  10 +
+ .../dialer/main/impl/OldMainActivityPeer.java |   8 +-
+ privapp_whitelist_com.android.dialer-ext.xml  |   2 +
+ 11 files changed, 714 insertions(+), 2 deletions(-)
+ create mode 100644 java/com/android/dialer/answering/AnsweringMachine.java
+ create mode 100644 java/com/android/dialer/answering/AnsweringMachineService.java
+ create mode 100644 java/com/android/dialer/answering/AnsweringMachineSettings.java
+ create mode 100644 java/com/android/dialer/answering/Greeting.java
+ create mode 100644 java/com/android/dialer/answering/MessageTaker.java
+ create mode 100644 java/com/android/dialer/app/res/values/answering_machine_strings.xml
+ create mode 100644 java/com/android/dialer/app/res/xml/answering_machine_settings.xml
+
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 6c40f9eaa..bb95ffbb2 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -94,6 +94,9 @@
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+     <uses-permission android:name="android.permission.CAPTURE_AUDIO_OUTPUT" />
++    <!-- For the answering machine -->
++    <uses-permission android:name="android.permission.CALL_AUDIO_INTERCEPTION" />
++    <uses-permission android:name="android.permission.MODIFY_AUDIO_ROUTING" />
+ 
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+@@ -140,6 +143,16 @@
+             android:name="com.android.dialer.callrecord.impl.CallRecorderService"
+             android:process="com.android.incallui" />
+ 
++        <!-- There is no permission of its own for this one; Telecom holds that of in-call apps. -->
++        <service
++            android:name="com.android.dialer.answering.AnsweringMachineService"
++            android:exported="true"
++            android:permission="android.permission.BIND_INCALL_SERVICE">
++            <intent-filter>
++                <action android:name="android.telecom.LocalVoicemailService" />
++            </intent-filter>
++        </service>
++
+         <activity
+             android:name="com.android.contacts.common.dialog.CallSubjectDialog"
+             android:exported="true"
+diff --git a/java/com/android/dialer/answering/AnsweringMachine.java b/java/com/android/dialer/answering/AnsweringMachine.java
+new file mode 100644
+index 000000000..8dff09de3
+--- /dev/null
++++ b/java/com/android/dialer/answering/AnsweringMachine.java
+@@ -0,0 +1,117 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.dialer.answering;
++
++import android.annotation.SuppressLint;
++import android.content.Context;
++import android.provider.Settings;
++import android.telecom.Call;
++import android.telecom.PhoneAccount;
++import android.telecom.PhoneAccountHandle;
++import android.telecom.TelecomManager;
++
++import com.android.dialer.R;
++import com.android.dialer.common.LogUtil;
++
++import java.time.Duration;
++
++/**
++ * Whether this phone answers calls nobody picks up, and after how long.
++ *
++ * <p>Telecom does the waiting and the answering, and then has {@link AnsweringMachineService} take
++ * the message. Nothing leaves the phone.
++ */
++public final class AnsweringMachine {
++
++  public static final int DEFAULT_SECONDS = 20;
++
++  /** Seconds, negative while switched off, and missing until first used. */
++  private static final String SETTING = "answering_machine_seconds";
++  private static final String GREETING = "answering_machine_greeting";
++
++  /** Handled by InCallAdapter in Telecom. */
++  private static final String EVENT_TAKE_MESSAGE = "com.android.dialer.event.TAKE_MESSAGE";
++
++  private AnsweringMachine() {}
++
++  public static boolean isAvailable(Context context) {
++    try {
++      return context.getSystemService(TelecomManager.class).isLocalVoicemailSupported();
++    } catch (IllegalStateException | SecurityException e) {
++      return false;
++    }
++  }
++
++  public static boolean isEnabled(Context context) {
++    return stored(context) > 0;
++  }
++
++  /** Messages stay within reach after the machine is switched off. */
++  public static boolean wasEverUsed(Context context) {
++    return stored(context) != 0;
++  }
++
++  public static int getSeconds(Context context) {
++    int stored = stored(context);
++    return stored == 0 ? DEFAULT_SECONDS : Math.abs(stored);
++  }
++
++  public static void set(Context context, boolean enabled, int seconds) {
++    Settings.System.putInt(context.getContentResolver(), SETTING, enabled ? seconds : -seconds);
++    apply(context);
++    if (enabled) {
++      Greeting.prepare(context, getGreeting(context));
++    }
++  }
++
++  /** Tells Telecom, for every SIM in the phone now. */
++  @SuppressLint("MissingPermission")
++  public static void apply(Context context) {
++    if (!wasEverUsed(context) || !isAvailable(context)) {
++      return;
++    }
++    boolean enabled = isEnabled(context);
++    Duration wait = Duration.ofSeconds(getSeconds(context));
++    TelecomManager telecom = context.getSystemService(TelecomManager.class);
++    try {
++      for (PhoneAccountHandle handle : telecom.getCallCapablePhoneAccounts()) {
++        PhoneAccount account = telecom.getPhoneAccount(handle);
++        if (account == null
++            || !account.hasCapabilities(PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION)) {
++          continue;
++        }
++        if (enabled) {
++          telecom.enableLocalVoicemail(handle, wait);
++        } else {
++          telecom.disableLocalVoicemail(handle);
++        }
++      }
++    } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {
++      LogUtil.e("AnsweringMachine.apply", "Telecom refused", e);
++    }
++  }
++
++  public static String getGreeting(Context context) {
++    String greeting = Settings.System.getString(context.getContentResolver(), GREETING);
++    return greeting == null || greeting.isBlank()
++        ? context.getString(R.string.answering_machine_default_greeting)
++        : greeting;
++  }
++
++  public static void setGreeting(Context context, String greeting) {
++    Settings.System.putString(context.getContentResolver(), GREETING, greeting);
++    Greeting.prepare(context, getGreeting(context));
++  }
++
++  /** Has the machine answer a ringing call now instead of when its time is up. */
++  public static void take(Call call) {
++    call.sendCallEvent(EVENT_TAKE_MESSAGE, null);
++  }
++
++  private static int stored(Context context) {
++    return Settings.System.getInt(context.getContentResolver(), SETTING, 0);
++  }
++}
+diff --git a/java/com/android/dialer/answering/AnsweringMachineService.java b/java/com/android/dialer/answering/AnsweringMachineService.java
+new file mode 100644
+index 000000000..18a9fa559
+--- /dev/null
++++ b/java/com/android/dialer/answering/AnsweringMachineService.java
+@@ -0,0 +1,46 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.dialer.answering;
++
++import android.telecom.Call;
++import android.telecom.LocalVoicemailService;
++
++import androidx.annotation.NonNull;
++
++import com.android.dialer.common.LogUtil;
++
++/** Telecom binds this once it has answered a call for {@link AnsweringMachine}. */
++public class AnsweringMachineService extends LocalVoicemailService {
++
++  private MessageTaker taker;
++
++  @Override
++  public void onVoicemailRequested(@NonNull Call.Details call) {
++    LogUtil.enterBlock("AnsweringMachineService.onVoicemailRequested");
++    stopTaking(/* pickedUp= */ false);
++    taker = new MessageTaker(getApplicationContext(), call, this::disconnectCall);
++    taker.start();
++  }
++
++  @Override
++  public void onVoicemailStopped(@NonNull Call.Details call) {
++    LogUtil.enterBlock("AnsweringMachineService.onVoicemailStopped");
++    stopTaking(call.getState() == Call.STATE_ACTIVE);
++  }
++
++  @Override
++  public void onDestroy() {
++    stopTaking(/* pickedUp= */ false);
++    super.onDestroy();
++  }
++
++  private void stopTaking(boolean pickedUp) {
++    if (taker != null) {
++      taker.finish(pickedUp);
++      taker = null;
++    }
++  }
++}
+diff --git a/java/com/android/dialer/answering/AnsweringMachineSettings.java b/java/com/android/dialer/answering/AnsweringMachineSettings.java
+new file mode 100644
+index 000000000..bdeb9344b
+--- /dev/null
++++ b/java/com/android/dialer/answering/AnsweringMachineSettings.java
+@@ -0,0 +1,85 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.dialer.answering;
++
++import android.Manifest;
++import android.content.Context;
++import android.os.Bundle;
++
++import androidx.activity.result.ActivityResultLauncher;
++import androidx.activity.result.contract.ActivityResultContracts;
++import androidx.annotation.Nullable;
++import androidx.preference.EditTextPreference;
++import androidx.preference.ListPreference;
++import androidx.preference.PreferenceFragmentCompat;
++import androidx.preference.SwitchPreferenceCompat;
++
++import com.android.dialer.R;
++import com.android.dialer.util.PermissionsUtil;
++
++/** The answering machine's page in the phone app's settings. */
++public class AnsweringMachineSettings extends PreferenceFragmentCompat {
++
++  private SwitchPreferenceCompat enabled;
++  private ListPreference wait;
++
++  private final ActivityResultLauncher<String> microphone =
++      registerForActivityResult(
++          new ActivityResultContracts.RequestPermission(),
++          granted -> {
++            if (granted) {
++              enabled.setChecked(true);
++              save(true, wait.getValue());
++            }
++          });
++
++  @Override
++  public void onCreatePreferences(@Nullable Bundle savedInstanceState, @Nullable String rootKey) {
++    setPreferencesFromResource(R.xml.answering_machine_settings, rootKey);
++    Context context = requireContext();
++
++    enabled = findPreference("answering_machine_enabled");
++    enabled.setChecked(AnsweringMachine.isEnabled(context));
++    enabled.setOnPreferenceChangeListener((preference, value) -> {
++      if ((Boolean) value && !PermissionsUtil.hasMicrophonePermissions(context)) {
++        microphone.launch(Manifest.permission.RECORD_AUDIO);
++        return false;
++      }
++      save((Boolean) value, wait.getValue());
++      return true;
++    });
++
++    wait = findPreference("answering_machine_wait");
++    CharSequence[] seconds = wait.getEntryValues();
++    CharSequence[] labels = new CharSequence[seconds.length];
++    for (int i = 0; i < seconds.length; i++) {
++      int count = Integer.parseInt(seconds[i].toString());
++      labels[i] =
++          getResources().getQuantityString(R.plurals.answering_machine_seconds, count, count);
++    }
++    wait.setEntries(labels);
++    wait.setValue(String.valueOf(AnsweringMachine.getSeconds(context)));
++    wait.setSummaryProvider(ListPreference.SimpleSummaryProvider.getInstance());
++    wait.setOnPreferenceChangeListener((preference, value) -> {
++      save(enabled.isChecked(), (String) value);
++      return true;
++    });
++
++    EditTextPreference greeting = findPreference("answering_machine_greeting");
++    greeting.setText(AnsweringMachine.getGreeting(context));
++    greeting.setSummaryProvider(EditTextPreference.SimpleSummaryProvider.getInstance());
++    greeting.setOnPreferenceChangeListener((preference, value) -> {
++      AnsweringMachine.setGreeting(context, (String) value);
++      // Clearing it brings the default back.
++      greeting.setText(AnsweringMachine.getGreeting(context));
++      return false;
++    });
++  }
++
++  private void save(boolean on, String seconds) {
++    AnsweringMachine.set(requireContext(), on, Integer.parseInt(seconds));
++  }
++}
+diff --git a/java/com/android/dialer/answering/Greeting.java b/java/com/android/dialer/answering/Greeting.java
+new file mode 100644
+index 000000000..375f07071
+--- /dev/null
++++ b/java/com/android/dialer/answering/Greeting.java
+@@ -0,0 +1,153 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.dialer.answering;
++
++import android.content.Context;
++import android.os.Bundle;
++import android.speech.tts.TextToSpeech;
++import android.speech.tts.UtteranceProgressListener;
++
++import androidx.annotation.Nullable;
++
++import com.android.dialer.common.LogUtil;
++
++import java.io.File;
++import java.io.IOException;
++import java.nio.ByteBuffer;
++import java.nio.ByteOrder;
++import java.nio.file.Files;
++import java.util.concurrent.atomic.AtomicReference;
++
++/**
++ * What callers hear, spoken by the phone's text to speech.
++ *
++ * <p>Made ahead of time, as a caller shouldn't have to wait for an engine to start.
++ */
++final class Greeting {
++
++  /** 16 bit mono samples. */
++  static final class Sound {
++    final int sampleRate;
++    final byte[] samples;
++
++    Sound(int sampleRate, byte[] samples) {
++      this.sampleRate = sampleRate;
++      this.samples = samples;
++    }
++  }
++
++  private static final int BEEP_HERTZ = 1000;
++  private static final int BEEP_MILLIS = 400;
++  private static final int PAUSE_MILLIS = 300;
++  private static final int DEFAULT_SAMPLE_RATE = 16000;
++  private static final int WAVE_HEADER_BYTES = 12;
++
++  private Greeting() {}
++
++  private static File file(Context context) {
++    return new File(context.createDeviceProtectedStorageContext().getFilesDir(), "greeting.wav");
++  }
++
++  static void prepare(Context anyContext, String text) {
++    Context context = anyContext.getApplicationContext();
++    File spoken = file(context);
++    File unfinished = new File(spoken.getPath() + ".new");
++    // The engine is only known once it has been made, but its listener needs it.
++    AtomicReference<TextToSpeech> engine = new AtomicReference<>();
++    engine.set(new TextToSpeech(context, status -> {
++      TextToSpeech speech = engine.get();
++      if (speech == null) {
++        return;
++      }
++      if (status != TextToSpeech.SUCCESS) {
++        LogUtil.w("Greeting.prepare", "no text to speech; callers will only hear a beep");
++        speech.shutdown();
++        return;
++      }
++      speech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
++        @Override
++        public void onStart(String id) {}
++
++        @Override
++        public void onDone(String id) {
++          if (!unfinished.renameTo(spoken)) {
++            LogUtil.w("Greeting.prepare", "couldn't keep the greeting");
++          }
++          speech.shutdown();
++        }
++
++        @Override
++        public void onError(String id) {
++          LogUtil.w("Greeting.prepare", "couldn't speak the greeting");
++          unfinished.delete();
++          speech.shutdown();
++        }
++      });
++      if (speech.synthesizeToFile(text, new Bundle(), unfinished, "greeting")
++          != TextToSpeech.SUCCESS) {
++        speech.shutdown();
++      }
++    }));
++  }
++
++  /** The greeting followed by a beep, or just the beep when there is no greeting. */
++  static Sound load(Context context) {
++    Sound speech = null;
++    try {
++      speech = parse(Files.readAllBytes(file(context).toPath()));
++    } catch (IOException e) {
++      LogUtil.w("Greeting.load", "no greeting", e);
++    }
++    int sampleRate = speech == null ? DEFAULT_SAMPLE_RATE : speech.sampleRate;
++    byte[] spoken = speech == null ? new byte[0] : speech.samples;
++    int pause = sampleRate * PAUSE_MILLIS / 1000;
++    int beep = sampleRate * BEEP_MILLIS / 1000;
++    ByteBuffer all =
++        ByteBuffer.allocate(spoken.length + 2 * (pause + beep)).order(ByteOrder.LITTLE_ENDIAN);
++    all.put(spoken);
++    all.position(spoken.length + 2 * pause);
++    for (int i = 0; i < beep; i++) {
++      all.putShort((short) (8000 * Math.sin(2 * Math.PI * BEEP_HERTZ * i / sampleRate)));
++    }
++    return new Sound(sampleRate, all.array());
++  }
++
++  /** Reads a WAVE file; null for one that isn't 16 bit mono. */
++  @Nullable
++  private static Sound parse(byte[] file) {
++    ByteBuffer wave = ByteBuffer.wrap(file).order(ByteOrder.LITTLE_ENDIAN);
++    int sampleRate = 0;
++    int at = WAVE_HEADER_BYTES;
++    while (at + 8 <= file.length) {
++      int id = wave.getInt(at);
++      int size = wave.getInt(at + 4);
++      int start = at + 8;
++      if (id == 0x20746d66 && start + 16 <= file.length) { // "fmt "
++        boolean supported =
++            wave.getShort(start) == 1 && wave.getShort(start + 2) == 1
++                && wave.getShort(start + 14) == 16;
++        sampleRate = wave.getInt(start + 4);
++        if (!supported || sampleRate < 8000 || sampleRate > 48000) {
++          return null;
++        }
++      } else if (id == 0x61746164) { // "data"
++        if (sampleRate == 0) {
++          return null;
++        }
++        // Engines that stream leave the size open.
++        int end = size <= 0 || size > file.length - start ? file.length : start + size;
++        byte[] samples = new byte[(end - start) & ~1];
++        System.arraycopy(file, start, samples, 0, samples.length);
++        return new Sound(sampleRate, samples);
++      }
++      if (size < 0 || size > file.length - start) {
++        return null;
++      }
++      at = start + size + (size & 1);
++    }
++    return null;
++  }
++}
+diff --git a/java/com/android/dialer/answering/MessageTaker.java b/java/com/android/dialer/answering/MessageTaker.java
+new file mode 100644
+index 000000000..f4e74aba7
+--- /dev/null
++++ b/java/com/android/dialer/answering/MessageTaker.java
+@@ -0,0 +1,218 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.dialer.answering;
++
++import android.annotation.SuppressLint;
++import android.content.ContentResolver;
++import android.content.ContentValues;
++import android.content.Context;
++import android.media.AudioFormat;
++import android.media.AudioManager;
++import android.media.AudioRecord;
++import android.media.AudioTrack;
++import android.net.Uri;
++import android.os.SystemClock;
++import android.provider.VoicemailContract.Voicemails;
++import android.telecom.Call;
++import android.telecom.PhoneAccountHandle;
++
++import com.android.dialer.common.LogUtil;
++
++import java.io.File;
++import java.io.FileNotFoundException;
++import java.io.IOException;
++import java.io.OutputStream;
++import java.io.RandomAccessFile;
++import java.nio.ByteBuffer;
++import java.nio.ByteOrder;
++import java.nio.file.Files;
++
++/** Greets one caller, records what they say and adds it to the voicemails. */
++final class MessageTaker extends Thread {
++
++  private static final int SAMPLE_RATE = 16000;
++  private static final int BYTES_PER_SECOND = SAMPLE_RATE * 2;
++  private static final int CHUNK_BYTES = BYTES_PER_SECOND / 10;
++  private static final int WAVE_HEADER_BYTES = 44;
++  private static final int LONGEST_SECONDS = 120;
++  /** Anything shorter is somebody hanging up at the beep. */
++  private static final int SHORTEST_SECONDS = 1;
++
++  private final Context context;
++  private final Call.Details call;
++  private final Runnable hangUp;
++  private final long answeredAt = System.currentTimeMillis();
++
++  private volatile boolean over;
++  private volatile boolean pickedUp;
++
++  /** @param hangUp called on this thread when the caller has used up their time */
++  MessageTaker(Context context, Call.Details call, Runnable hangUp) {
++    super("AnsweringMachine");
++    this.context = context;
++    this.call = call;
++    this.hangUp = hangUp;
++  }
++
++  /** The call ended, or somebody picked up after all, who then doesn't need a message. */
++  void finish(boolean pickedUp) {
++    this.pickedUp = pickedUp;
++    over = true;
++  }
++
++  @Override
++  public void run() {
++    File file = null;
++    try {
++      file = File.createTempFile("message", ".wav", context.getCacheDir());
++      AudioManager audio = context.getSystemService(AudioManager.class);
++      greet(audio);
++      int bytes = record(audio, file);
++      if (!over) {
++        hangUp.run();
++      }
++      if (!pickedUp && bytes >= SHORTEST_SECONDS * BYTES_PER_SECOND) {
++        save(file, bytes / BYTES_PER_SECOND);
++      }
++    } catch (IOException | RuntimeException e) {
++      // Whatever went wrong with the audio, don't leave the caller in silence.
++      LogUtil.e("MessageTaker.run", "couldn't take a message", e);
++      if (!over) {
++        hangUp.run();
++      }
++    } finally {
++      if (file != null) {
++        file.delete();
++      }
++    }
++  }
++
++  @SuppressLint("MissingPermission")
++  private void greet(AudioManager audio) {
++    Greeting.Sound greeting = Greeting.load(context);
++    AudioTrack track =
++        audio.getCallUplinkInjectionAudioTrack(
++            new AudioFormat.Builder()
++                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
++                .setSampleRate(greeting.sampleRate)
++                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
++                .build());
++    try {
++      track.play();
++      int written = 0;
++      while (!over && written < greeting.samples.length) {
++        int count =
++            track.write(
++                greeting.samples, written, Math.min(CHUNK_BYTES, greeting.samples.length - written));
++        if (count <= 0) {
++          throw new IllegalStateException("Playing the greeting failed: " + count);
++        }
++        written += count;
++      }
++      // Lets the last of it play, but never waits for a track that got stuck.
++      track.stop();
++      int frames = greeting.samples.length / 2;
++      long deadline = SystemClock.elapsedRealtime() + 2000;
++      while (!over
++          && track.getPlaybackHeadPosition() < frames
++          && SystemClock.elapsedRealtime() < deadline) {
++        SystemClock.sleep(20);
++      }
++    } finally {
++      track.release();
++    }
++  }
++
++  @SuppressLint("MissingPermission")
++  private int record(AudioManager audio, File file) throws IOException {
++    AudioRecord recorder =
++        audio.getCallDownlinkExtractionAudioRecord(
++            new AudioFormat.Builder()
++                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
++                .setSampleRate(SAMPLE_RATE)
++                .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
++                .build());
++    int total = 0;
++    try (RandomAccessFile out = new RandomAccessFile(file, "rw")) {
++      out.seek(WAVE_HEADER_BYTES);
++      recorder.startRecording();
++      byte[] chunk = new byte[CHUNK_BYTES];
++      while (!over && total < LONGEST_SECONDS * BYTES_PER_SECOND) {
++        // Doesn't block, so that the end of the call is noticed even when no sound arrives.
++        int count = recorder.read(chunk, 0, chunk.length, AudioRecord.READ_NON_BLOCKING);
++        if (count < 0) {
++          LogUtil.w("MessageTaker.record", "stopped with " + count);
++          break;
++        }
++        if (count == 0) {
++          SystemClock.sleep(40);
++          continue;
++        }
++        out.write(chunk, 0, count);
++        total += count;
++      }
++      out.seek(0);
++      out.write(waveHeader(total));
++    } finally {
++      recorder.release();
++    }
++    return total;
++  }
++
++  private static byte[] waveHeader(int bytes) {
++    return ByteBuffer.allocate(WAVE_HEADER_BYTES)
++        .order(ByteOrder.LITTLE_ENDIAN)
++        .put(new byte[] {'R', 'I', 'F', 'F'})
++        .putInt(bytes + WAVE_HEADER_BYTES - 8)
++        .put(new byte[] {'W', 'A', 'V', 'E', 'f', 'm', 't', ' '})
++        .putInt(16)
++        .putShort((short) 1)
++        .putShort((short) 1)
++        .putInt(SAMPLE_RATE)
++        .putInt(BYTES_PER_SECOND)
++        .putShort((short) 2)
++        .putShort((short) 16)
++        .put(new byte[] {'d', 'a', 't', 'a'})
++        .putInt(bytes)
++        .array();
++  }
++
++  private void save(File file, int seconds) throws IOException {
++    ContentValues values = new ContentValues();
++    Uri handle = call.getHandle();
++    values.put(Voicemails.NUMBER, handle == null ? "" : handle.getSchemeSpecificPart());
++    values.put(Voicemails.DATE, answeredAt);
++    values.put(Voicemails.DURATION, seconds);
++    values.put(Voicemails.SOURCE_PACKAGE, context.getPackageName());
++    values.put(Voicemails.IS_READ, 0);
++    // The voicemail list leaves out rows where this is missing.
++    values.put(Voicemails.IS_OMTP_VOICEMAIL, 0);
++    PhoneAccountHandle account = call.getAccountHandle();
++    if (account != null) {
++      values.put(
++          Voicemails.PHONE_ACCOUNT_COMPONENT_NAME, account.getComponentName().flattenToString());
++      values.put(Voicemails.PHONE_ACCOUNT_ID, account.getId());
++    }
++    ContentResolver resolver = context.getContentResolver();
++    Uri message = resolver.insert(Voicemails.buildSourceUri(context.getPackageName()), values);
++    if (message == null) {
++      throw new IOException("The message wasn't accepted");
++    }
++    try (OutputStream out = resolver.openOutputStream(message)) {
++      if (out == null) {
++        throw new FileNotFoundException(message.toString());
++      }
++      Files.copy(file.toPath(), out);
++    } catch (IOException e) {
++      resolver.delete(message, null, null);
++      throw e;
++    }
++    ContentValues content = new ContentValues();
++    content.put(Voicemails.MIME_TYPE, "audio/x-wav");
++    content.put(Voicemails.HAS_CONTENT, 1);
++    resolver.update(message, content, null, null);
++  }
++}
+diff --git a/java/com/android/dialer/app/res/values/answering_machine_strings.xml b/java/com/android/dialer/app/res/values/answering_machine_strings.xml
+new file mode 100644
+index 000000000..cb486e272
+--- /dev/null
++++ b/java/com/android/dialer/app/res/values/answering_machine_strings.xml
+@@ -0,0 +1,26 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <string name="answering_machine_title">Answering machine</string>
++    <string name="answering_machine_enable">Answer calls I miss</string>
++    <string name="answering_machine_summary">The phone greets the caller and records a message. Messages stay on this phone.</string>
++    <string name="answering_machine_wait">Answer after</string>
++    <string name="answering_machine_greeting">Greeting</string>
++    <string name="answering_machine_carrier_note">If your carrier\'s voicemail picks up first, choose a shorter time.</string>
++    <string name="answering_machine_default_greeting">Hello. I can\'t answer the phone right now. Please leave a message after the tone.</string>
++    <plurals name="answering_machine_seconds">
++        <item quantity="one">%d second</item>
++        <item quantity="other">%d seconds</item>
++    </plurals>
++    <string-array name="answering_machine_wait_values" translatable="false">
++        <item>5</item>
++        <item>10</item>
++        <item>15</item>
++        <item>20</item>
++        <item>25</item>
++        <item>30</item>
++    </string-array>
++</resources>
+diff --git a/java/com/android/dialer/app/res/xml/answering_machine_settings.xml b/java/com/android/dialer/app/res/xml/answering_machine_settings.xml
+new file mode 100644
+index 000000000..e244879fa
+--- /dev/null
++++ b/java/com/android/dialer/app/res/xml/answering_machine_settings.xml
+@@ -0,0 +1,38 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<PreferenceScreen
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:app="http://schemas.android.com/apk/res-auto">
++
++    <SwitchPreferenceCompat
++        android:key="answering_machine_enabled"
++        android:persistent="false"
++        android:summary="@string/answering_machine_summary"
++        android:title="@string/answering_machine_enable"
++        app:iconSpaceReserved="false" />
++
++    <ListPreference
++        android:dependency="answering_machine_enabled"
++        android:entries="@array/answering_machine_wait_values"
++        android:entryValues="@array/answering_machine_wait_values"
++        android:key="answering_machine_wait"
++        android:persistent="false"
++        android:title="@string/answering_machine_wait"
++        app:iconSpaceReserved="false" />
++
++    <EditTextPreference
++        android:dependency="answering_machine_enabled"
++        android:key="answering_machine_greeting"
++        android:persistent="false"
++        android:title="@string/answering_machine_greeting"
++        app:iconSpaceReserved="false" />
++
++    <Preference
++        android:selectable="false"
++        android:summary="@string/answering_machine_carrier_note"
++        app:iconSpaceReserved="false" />
++
++</PreferenceScreen>
+diff --git a/java/com/android/dialer/app/settings/DialerSettingsActivity.java b/java/com/android/dialer/app/settings/DialerSettingsActivity.java
+index 060518e16..84f8e14a4 100644
+--- a/java/com/android/dialer/app/settings/DialerSettingsActivity.java
++++ b/java/com/android/dialer/app/settings/DialerSettingsActivity.java
+@@ -39,6 +39,8 @@ import androidx.preference.PreferenceFragmentCompat;
+ import androidx.preference.PreferenceManager;
+ 
+ import com.android.dialer.R;
++import com.android.dialer.answering.AnsweringMachine;
++import com.android.dialer.answering.AnsweringMachineSettings;
+ import com.android.dialer.app.BaseActivity;
+ import com.android.dialer.common.LogUtil;
+ import com.android.dialer.compat.telephony.TelephonyManagerCompat;
+@@ -190,6 +192,14 @@ public class DialerSettingsActivity extends BaseActivity implements
+ 
+       addVoicemailSettings(isPrimaryUser);
+ 
++      if (isPrimaryUser && AnsweringMachine.isAvailable(requireContext())) {
++        Preference answeringMachine = new Preference(requireContext());
++        answeringMachine.setTitle(R.string.answering_machine_title);
++        answeringMachine.setFragment(AnsweringMachineSettings.class.getName());
++        answeringMachine.setIconSpaceReserved(false);
++        getPreferenceScreen().addPreference(answeringMachine);
++      }
++
+       if (isPrimaryUser
+               && (TelephonyManagerCompat.isTtyModeSupported(telecomManager)
+               || TelephonyManagerCompat.isHearingAidCompatibilitySupported(telephonyManager))) {
+diff --git a/java/com/android/dialer/main/impl/OldMainActivityPeer.java b/java/com/android/dialer/main/impl/OldMainActivityPeer.java
+index fd7d1c481..c584696b3 100644
+--- a/java/com/android/dialer/main/impl/OldMainActivityPeer.java
++++ b/java/com/android/dialer/main/impl/OldMainActivityPeer.java
+@@ -50,6 +50,7 @@ import androidx.fragment.app.FragmentManager;
+ import androidx.fragment.app.FragmentTransaction;
+ 
+ import com.android.dialer.R;
++import com.android.dialer.answering.AnsweringMachine;
+ import com.android.dialer.app.MainComponent;
+ import com.android.dialer.app.calllog.CallLogAdapter;
+ import com.android.dialer.app.calllog.CallLogFragment;
+@@ -236,7 +237,10 @@ public class OldMainActivityPeer implements MainActivityPeer, FragmentUtilListen
+             bottomSheet);
+     bottomNav.addOnTabSelectedListener(bottomNavTabListener);
+     // TODO(uabdullah): Handle case of when a sim is inserted/removed while the activity is open.
+-    boolean showVoicemailTab = canVoicemailTabBeShown(activity);
++    boolean showVoicemailTab =
++        canVoicemailTabBeShown(activity) || AnsweringMachine.wasEverUsed(activity);
++    // Off the main thread, for a SIM put in since the answering machine was switched on.
++    new Thread(() -> AnsweringMachine.apply(activity.getApplicationContext())).start();
+     bottomNav.showVoicemail(showVoicemailTab);
+ 
+     missedCallCountObserver =
+@@ -790,7 +794,7 @@ public class OldMainActivityPeer implements MainActivityPeer, FragmentUtilListen
+         bottomNavBar.showVoicemail(true);
+         callLogQueryHandler.fetchVoicemailUnreadCount();
+       } else {
+-        bottomNavBar.showVoicemail(false);
++        bottomNavBar.showVoicemail(AnsweringMachine.wasEverUsed(context));
+       }
+ 
+       StorageComponent.get(context)
+diff --git a/privapp_whitelist_com.android.dialer-ext.xml b/privapp_whitelist_com.android.dialer-ext.xml
+index c13d9c770..37a4f4506 100644
+--- a/privapp_whitelist_com.android.dialer-ext.xml
++++ b/privapp_whitelist_com.android.dialer-ext.xml
+@@ -18,6 +18,8 @@
+     <!-- Additional permissions on top of privapp_whitelist_com.android.dialer.xml -->
+     <privapp-permissions package="com.android.dialer">
+         <permission name="android.permission.CAPTURE_AUDIO_OUTPUT"/>
++        <permission name="android.permission.CALL_AUDIO_INTERCEPTION"/>
++        <permission name="android.permission.MODIFY_AUDIO_ROUTING"/>
+         <permission name="android.permission.BROADCAST_CLOSE_SYSTEM_DIALOGS"/>
+         <permission name="android.permission.RECEIVE_SMS"/>
+     </privapp-permissions>

@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:23:28 +0530
+Subject: [PATCH 134/149] Notification: Let the user choose which side Answer
+ is on in call notifications
+
+---
+ core/java/android/app/Notification.java | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/core/java/android/app/Notification.java b/core/java/android/app/Notification.java
+index 47d61adc2b3c..a5ba115fa9d6 100644
+--- a/core/java/android/app/Notification.java
++++ b/core/java/android/app/Notification.java
+@@ -12040,9 +12040,24 @@ public class Notification implements Parcelable
+             if (lastAction != null && nonContextualActionSlotsRemaining >= 1) {
+                 resultActions.add(lastAction);
+             }
++            if (lastAction != null && isAnswerFirst()) {
++                resultActions.remove(lastAction);
++                resultActions.add(0, lastAction);
++            }
+             return resultActions;
+         }
+ 
++        /** Which side Answer is on is chosen in the phone app and the same for every app. */
++        private boolean isAnswerFirst() {
++            try {
++                return Settings.System.getInt(mBuilder.mContext.getContentResolver(),
++                        "call_answer_first", 1) != 0;
++            } catch (RuntimeException e) {
++                // Isolated processes can't read settings.
++                return true;
++            }
++        }
++
+         private RemoteViews makeCallLayout(int viewType) {
+             final boolean isCollapsed = viewType == StandardTemplateParams.VIEW_TYPE_NORMAL;
+             final boolean isHeadsUp = viewType == StandardTemplateParams.VIEW_TYPE_HEADS_UP;

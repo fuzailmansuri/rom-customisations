@@ -1,0 +1,530 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:19:17 +0530
+Subject: [PATCH 6/6] Add an option to look busy for one person
+
+Their calls are declined without ringing and only show in the history.
+
+---
+ AndroidManifest.xml                           | 12 +++
+ java/com/android/dialer/busy/BusyPeople.java  | 85 +++++++++++++++++++
+ .../dialer/busy/BusyScreeningService.java     | 35 ++++++++
+ .../dialer/callrecord/AutomaticRecording.java | 38 +--------
+ .../dialer/recents/PersonActivity.java        | 18 ++++
+ java/com/android/dialer/util/NumberSet.java   | 65 ++++++++++++++
+ ui/res/values/strings.xml                     |  4 +
+ ui/src/com/android/dialer/ui/PersonScreen.kt  | 31 ++++++-
+ .../android/dialer/ui/RecentsRepository.kt    |  8 ++
+ ui/src/com/android/dialer/ui/RecentsScreen.kt |  1 +
+ .../com/android/dialer/ui/VoicemailScreen.kt  |  2 +-
+ 11 files changed, 263 insertions(+), 36 deletions(-)
+ create mode 100644 java/com/android/dialer/busy/BusyPeople.java
+ create mode 100644 java/com/android/dialer/busy/BusyScreeningService.java
+ create mode 100644 java/com/android/dialer/util/NumberSet.java
+
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index ca6817524..16457dceb 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -145,6 +145,18 @@
+             android:name="com.android.dialer.callrecord.impl.CallRecorderService"
+             android:process="com.android.incallui" />
+ 
++        <!-- Declines the calls of people the user looks busy for. Off until there are any. -->
++        <service
++            android:name="com.android.dialer.busy.BusyScreeningService"
++            android:directBootAware="true"
++            android:enabled="false"
++            android:exported="true"
++            android:permission="android.permission.BIND_SCREENING_SERVICE">
++            <intent-filter>
++                <action android:name="android.telecom.CallScreeningService" />
++            </intent-filter>
++        </service>
++
+         <!-- There is no permission of its own for this one; Telecom holds that of in-call apps. -->
+         <service
+             android:name="com.android.dialer.answering.AnsweringMachineService"
+diff --git a/java/com/android/dialer/busy/BusyPeople.java b/java/com/android/dialer/busy/BusyPeople.java
+new file mode 100644
+index 000000000..2f3ace785
+--- /dev/null
++++ b/java/com/android/dialer/busy/BusyPeople.java
+@@ -0,0 +1,85 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.dialer.busy;
++
++import android.content.ComponentName;
++import android.content.Context;
++import android.content.pm.PackageManager;
++import android.database.Cursor;
++import android.net.Uri;
++import android.provider.ContactsContract.CommonDataKinds.Phone;
++import android.provider.ContactsContract.Contacts;
++
++import androidx.annotation.Nullable;
++import androidx.annotation.WorkerThread;
++
++import com.android.dialer.common.LogUtil;
++import com.android.dialer.util.NumberSet;
++
++import java.util.ArrayList;
++import java.util.Collection;
++import java.util.List;
++
++/** The people whose calls are declined, as if the user were busy, and only kept in the history. */
++public final class BusyPeople {
++
++  private static final String PREFERENCES = "busy_people";
++
++  private BusyPeople() {}
++
++  public static boolean isBusyFor(Context context, Collection<String> numbers) {
++    return new NumberSet(context, PREFERENCES).containsAny(numbers);
++  }
++
++  /** Also applies to the other numbers of the contact, if there is one. */
++  @WorkerThread
++  public static void setBusyFor(
++      Context context, Collection<String> numbers, @Nullable String contactUri, boolean busy) {
++    List<String> all = new ArrayList<>(numbers);
++    if (contactUri != null) {
++      all.addAll(numbersOf(context, Uri.parse(contactUri)));
++    }
++    NumberSet people = new NumberSet(context, PREFERENCES);
++    people.set(all, busy);
++    // Every incoming call waits for the service, so it is only there when somebody was picked.
++    context
++        .getPackageManager()
++        .setComponentEnabledSetting(
++            new ComponentName(context, BusyScreeningService.class),
++            people.isEmpty()
++                ? PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
++                : PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
++            PackageManager.DONT_KILL_APP);
++  }
++
++  private static List<String> numbersOf(Context context, Uri lookupUri) {
++    List<String> numbers = new ArrayList<>();
++    try {
++      Uri contact = Contacts.lookupContact(context.getContentResolver(), lookupUri);
++      if (contact == null) {
++        return numbers;
++      }
++      try (Cursor phones =
++          context
++              .getContentResolver()
++              .query(
++                  Phone.CONTENT_URI,
++                  new String[] {Phone.NUMBER},
++                  Phone.CONTACT_ID + " = ?",
++                  new String[] {contact.getLastPathSegment()},
++                  null)) {
++        while (phones != null && phones.moveToNext()) {
++          if (phones.getString(0) != null) {
++            numbers.add(phones.getString(0));
++          }
++        }
++      }
++    } catch (RuntimeException e) {
++      LogUtil.e("BusyPeople.numbersOf", "can't read the contact", e);
++    }
++    return numbers;
++  }
++}
+diff --git a/java/com/android/dialer/busy/BusyScreeningService.java b/java/com/android/dialer/busy/BusyScreeningService.java
+new file mode 100644
+index 000000000..594b831b0
+--- /dev/null
++++ b/java/com/android/dialer/busy/BusyScreeningService.java
+@@ -0,0 +1,35 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.dialer.busy;
++
++import android.net.Uri;
++import android.telecom.Call;
++import android.telecom.CallScreeningService;
++
++import androidx.annotation.NonNull;
++
++import java.util.Collections;
++
++/** Telecom asks this before the phone rings. */
++public class BusyScreeningService extends CallScreeningService {
++
++  @Override
++  public void onScreenCall(@NonNull Call.Details call) {
++    if (call.getCallDirection() != Call.Details.DIRECTION_INCOMING) {
++      return;
++    }
++    // Always answered, as the call waits for it.
++    CallResponse.Builder response = new CallResponse.Builder();
++    Uri handle = call.getHandle();
++    String number = handle == null ? null : handle.getSchemeSpecificPart();
++    if (number != null
++        && !call.hasProperty(Call.Details.PROPERTY_EMERGENCY_CALLBACK_MODE)
++        && BusyPeople.isBusyFor(this, Collections.singleton(number))) {
++      response.setDisallowCall(true).setRejectCall(true).setSkipNotification(true);
++    }
++    respondToCall(call, response.build());
++  }
++}
+diff --git a/java/com/android/dialer/callrecord/AutomaticRecording.java b/java/com/android/dialer/callrecord/AutomaticRecording.java
+index 232700556..3419ad6a0 100644
+--- a/java/com/android/dialer/callrecord/AutomaticRecording.java
++++ b/java/com/android/dialer/callrecord/AutomaticRecording.java
+@@ -6,19 +6,17 @@
+ package com.android.dialer.callrecord;
+ 
+ import android.content.Context;
+-import android.content.SharedPreferences;
+ import android.database.Cursor;
+ import android.net.Uri;
+ import android.provider.ContactsContract.PhoneLookup;
+ import android.provider.Settings;
+-import android.telephony.PhoneNumberUtils;
+ 
+ import androidx.annotation.WorkerThread;
+ 
++import com.android.dialer.util.NumberSet;
++
+ import java.util.Collection;
+ import java.util.Collections;
+-import java.util.HashSet;
+-import java.util.Set;
+ 
+ /** Which calls are recorded without asking. */
+ public final class AutomaticRecording {
+@@ -29,9 +27,6 @@ public final class AutomaticRecording {
+ 
+   private static final String SETTING = "call_record_automatically";
+   private static final String PREFERENCES = "automatic_recording";
+-  private static final String KEY_NUMBERS = "numbers";
+-  /** Enough to tell people apart whether or not a number has its country code. */
+-  private static final int COMPARED_DIGITS = 10;
+ 
+   private AutomaticRecording() {}
+ 
+@@ -45,21 +40,11 @@ public final class AutomaticRecording {
+ 
+   /** Whether calls with these numbers are recorded whatever the mode is. */
+   public static boolean isChosen(Context context, Collection<String> numbers) {
+-    Set<String> chosen = chosen(context);
+-    return numbers.stream().anyMatch(number -> chosen.contains(key(number)));
++    return new NumberSet(context, PREFERENCES).containsAny(numbers);
+   }
+ 
+   public static void setChosen(Context context, Collection<String> numbers, boolean record) {
+-    Set<String> chosen = new HashSet<>(chosen(context));
+-    for (String number : numbers) {
+-      String key = key(number);
+-      if (record && !key.isEmpty()) {
+-        chosen.add(key);
+-      } else {
+-        chosen.remove(key);
+-      }
+-    }
+-    preferences(context).edit().putStringSet(KEY_NUMBERS, chosen).apply();
++    new NumberSet(context, PREFERENCES).set(numbers, record);
+   }
+ 
+   @WorkerThread
+@@ -81,19 +66,4 @@ public final class AutomaticRecording {
+       return true;
+     }
+   }
+-
+-  private static Set<String> chosen(Context context) {
+-    return preferences(context).getStringSet(KEY_NUMBERS, Collections.emptySet());
+-  }
+-
+-  private static SharedPreferences preferences(Context context) {
+-    return context
+-        .createDeviceProtectedStorageContext()
+-        .getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
+-  }
+-
+-  private static String key(String number) {
+-    String digits = PhoneNumberUtils.normalizeNumber(number);
+-    return digits.substring(Math.max(0, digits.length() - COMPARED_DIGITS));
+-  }
+ }
+diff --git a/java/com/android/dialer/recents/PersonActivity.java b/java/com/android/dialer/recents/PersonActivity.java
+index bac543b94..bf06647e0 100644
+--- a/java/com/android/dialer/recents/PersonActivity.java
++++ b/java/com/android/dialer/recents/PersonActivity.java
+@@ -16,6 +16,7 @@ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
+ import androidx.appcompat.app.AppCompatActivity;
+ 
++import com.android.dialer.busy.BusyPeople;
+ import com.android.dialer.calldetails.CallDetailsEntries;
+ import com.android.dialer.calldetails.CallDetailsEntries.CallDetailsEntry;
+ import com.android.dialer.calldetails.OldCallDetailsActivity;
+@@ -34,6 +35,8 @@ import com.android.incallui.call.CallRecorder;
+ import java.util.HashMap;
+ import java.util.List;
+ import java.util.Map;
++import java.util.concurrent.Executor;
++import java.util.concurrent.Executors;
+ 
+ /** Everything between the user and one person, whichever app it went through. */
+ public class PersonActivity extends AppCompatActivity implements PersonHost {
+@@ -44,6 +47,9 @@ public class PersonActivity extends AppCompatActivity implements PersonHost {
+   private static final String EXTRA_CONTACT = "contact";
+   private static final String EXTRA_PARTY = "party";
+ 
++  /** One at a time, so that quick taps apply in order. */
++  private static final Executor changes = Executors.newSingleThreadExecutor();
++
+   private PhoneActions actions;
+   private boolean canRecord;
+   private boolean canVideoCall;
+@@ -162,6 +168,18 @@ public class PersonActivity extends AppCompatActivity implements PersonHost {
+     AutomaticRecording.setChosen(this, numbers, record);
+   }
+ 
++  @Override
++  public boolean isBusyFor(@NonNull List<String> numbers) {
++    return BusyPeople.isBusyFor(this, numbers);
++  }
++
++  @Override
++  public void setBusyFor(
++      @NonNull List<String> numbers, @Nullable String contactUri, boolean busy) {
++    Context context = getApplicationContext();
++    changes.execute(() -> BusyPeople.setBusyFor(context, numbers, contactUri, busy));
++  }
++
+   @NonNull
+   @Override
+   public Map<Long, String> findRecordings(@NonNull List<RecentCall> calls) {
+diff --git a/java/com/android/dialer/util/NumberSet.java b/java/com/android/dialer/util/NumberSet.java
+new file mode 100644
+index 000000000..bfbd7e705
+--- /dev/null
++++ b/java/com/android/dialer/util/NumberSet.java
+@@ -0,0 +1,65 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.dialer.util;
++
++import android.content.Context;
++import android.content.SharedPreferences;
++import android.telephony.PhoneNumberUtils;
++
++import java.util.Collection;
++import java.util.Collections;
++import java.util.HashSet;
++import java.util.Set;
++
++/** Phone numbers the user picked for something. Also readable before the first unlock. */
++public final class NumberSet {
++
++  private static final String KEY_NUMBERS = "numbers";
++  /** Enough to tell people apart whether or not a number has its country code. */
++  private static final int COMPARED_DIGITS = 10;
++
++  private final SharedPreferences preferences;
++
++  public NumberSet(Context context, String name) {
++    preferences =
++        context
++            .createDeviceProtectedStorageContext()
++            .getSharedPreferences(name, Context.MODE_PRIVATE);
++  }
++
++  public boolean containsAny(Collection<String> numbers) {
++    Set<String> chosen = read();
++    return numbers.stream().anyMatch(number -> chosen.contains(key(number)));
++  }
++
++  public boolean isEmpty() {
++    return read().isEmpty();
++  }
++
++  public void set(Collection<String> numbers, boolean chosen) {
++    synchronized (NumberSet.class) {
++      Set<String> all = new HashSet<>(read());
++      for (String number : numbers) {
++        String key = key(number);
++        if (chosen && !key.isEmpty()) {
++          all.add(key);
++        } else {
++          all.remove(key);
++        }
++      }
++      preferences.edit().putStringSet(KEY_NUMBERS, all).apply();
++    }
++  }
++
++  private Set<String> read() {
++    return preferences.getStringSet(KEY_NUMBERS, Collections.emptySet());
++  }
++
++  private static String key(String number) {
++    String digits = PhoneNumberUtils.normalizeNumber(number);
++    return digits.substring(Math.max(0, digits.length() - COMPARED_DIGITS));
++  }
++}
+diff --git a/ui/res/values/strings.xml b/ui/res/values/strings.xml
+index beb5f7847..27f4efcc3 100644
+--- a/ui/res/values/strings.xml
++++ b/ui/res/values/strings.xml
+@@ -16,6 +16,8 @@
+     <string name="recents_missed">Missed</string>
+     <string name="recents_declined">Declined</string>
+     <string name="recents_blocked">Blocked</string>
++    <!-- For a call that was declined because the user looks busy for this person. -->
++    <string name="recents_busy">Called while you looked busy</string>
+     <string name="recents_incoming">Incoming</string>
+     <string name="recents_outgoing">Outgoing</string>
+     <!-- Two facts about a call, such as "WhatsApp, 4 min". -->
+@@ -43,6 +45,8 @@
+     <string name="person_contact">Open contact</string>
+     <string name="person_details">Call details</string>
+     <string name="person_always_record">Always record <xliff:g id="name" example="Arjun">%s</xliff:g></string>
++    <string name="person_busy">Look busy for <xliff:g id="name" example="Arjun">%s</xliff:g></string>
++    <string name="person_busy_summary">Calls are declined without ringing and only show in your history</string>
+     <string name="person_play">Play recording</string>
+     <string name="person_pause">Pause</string>
+     <string name="voicemail_title">Voicemail</string>
+diff --git a/ui/src/com/android/dialer/ui/PersonScreen.kt b/ui/src/com/android/dialer/ui/PersonScreen.kt
+index a77b85559..1d4b752f5 100644
+--- a/ui/src/com/android/dialer/ui/PersonScreen.kt
++++ b/ui/src/com/android/dialer/ui/PersonScreen.kt
+@@ -107,6 +107,11 @@ interface PersonHost : PersonActions {
+ 
+     fun setAlwaysRecorded(numbers: List<String>, record: Boolean)
+ 
++    /** Whether calls from these numbers are declined and only kept in the history. */
++    fun isBusyFor(numbers: List<String>): Boolean
++
++    fun setBusyFor(numbers: List<String>, contactUri: String?, busy: Boolean)
++
+     /** The recordings there are, by the id of their call. Called on a worker thread. */
+     fun findRecordings(calls: List<RecentCall>): Map<Long, String>
+ }
+@@ -167,6 +172,20 @@ private fun PersonPage(repository: RecentsRepository, person: PersonKey, host: P
+             People.keyOf(person.name, person.number)?.let { key ->
+                 item(key = "note", contentType = "note") { NoteField(key) }
+             }
++            if (numbers.isNotEmpty()) {
++                item(key = "busy", contentType = "busy") {
++                    var busy by remember(numbers) { mutableStateOf(host.isBusyFor(numbers)) }
++                    SwitchRow(
++                        stringResource(R.string.person_busy, person.name ?: person.number),
++                        busy,
++                        Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp),
++                        summary = stringResource(R.string.person_busy_summary),
++                    ) {
++                        busy = it
++                        host.setBusyFor(numbers, person.contactUri, it)
++                    }
++                }
++            }
+             if (numbers.isNotEmpty() && host.canRecord()) {
+                 item(key = "record", contentType = "record") {
+                     var always by remember(numbers) { mutableStateOf(host.isAlwaysRecorded(numbers)) }
+@@ -502,6 +521,7 @@ internal fun SwitchRow(
+     text: String,
+     checked: Boolean,
+     modifier: Modifier = Modifier,
++    summary: String? = null,
+     onChange: (Boolean) -> Unit,
+ ) {
+     Row(
+@@ -515,7 +535,16 @@ internal fun SwitchRow(
+         verticalAlignment = Alignment.CenterVertically,
+         horizontalArrangement = Arrangement.spacedBy(14.dp),
+     ) {
+-        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
++        Column(Modifier.weight(1f)) {
++            Text(text, style = MaterialTheme.typography.titleMedium)
++            if (summary != null) {
++                Text(
++                    summary,
++                    style = MaterialTheme.typography.bodyMedium,
++                    color = MaterialTheme.colorScheme.onSurfaceVariant,
++                )
++            }
++        }
+         Switch(checked, onCheckedChange = null)
+     }
+ }
+diff --git a/ui/src/com/android/dialer/ui/RecentsRepository.kt b/ui/src/com/android/dialer/ui/RecentsRepository.kt
+index ec3671bae..046cfb010 100644
+--- a/ui/src/com/android/dialer/ui/RecentsRepository.kt
++++ b/ui/src/com/android/dialer/ui/RecentsRepository.kt
+@@ -56,6 +56,8 @@ data class RecentCall(
+     val accountId: String?,
+     /** Set on calls made in another app, such as WhatsApp. */
+     val uuid: String?,
++    /** The app that had this call declined. */
++    val screenedBy: String?,
+ ) {
+     val isVideo
+         get() = features and Calls.FEATURES_VIDEO != 0
+@@ -63,6 +65,10 @@ data class RecentCall(
+     val isMissed
+         get() = type == Calls.MISSED_TYPE
+ 
++    /** Declined as the user was busy for this person. */
++    val wasBusy
++        get() = type == Calls.BLOCKED_TYPE && screenedBy?.contains("BusyScreeningService") == true
++
+     val appPackage
+         get() = if (uuid == null) null else accountComponent?.substringBefore('/')
+ 
+@@ -240,6 +246,7 @@ internal class RecentsRepository private constructor(context: Context) {
+                     accountComponent = it.getString(12),
+                     accountId = it.getString(13),
+                     uuid = it.getString(14),
++                    screenedBy = it.getString(15),
+                 )
+             }
+ 
+@@ -307,6 +314,7 @@ internal class RecentsRepository private constructor(context: Context) {
+                 Calls.PHONE_ACCOUNT_COMPONENT_NAME,
+                 Calls.PHONE_ACCOUNT_ID,
+                 "uuid",
++                Calls.CALL_SCREENING_COMPONENT_NAME,
+             )
+         private const val MAX_CALLS = 5000
+         private const val ON_SCREEN = 30
+diff --git a/ui/src/com/android/dialer/ui/RecentsScreen.kt b/ui/src/com/android/dialer/ui/RecentsScreen.kt
+index b8c036767..eca2660f1 100644
+--- a/ui/src/com/android/dialer/ui/RecentsScreen.kt
++++ b/ui/src/com/android/dialer/ui/RecentsScreen.kt
+@@ -557,6 +557,7 @@ internal fun summary(call: RecentCall, app: String?): String {
+         when {
+             call.type == Calls.MISSED_TYPE -> stringResource(R.string.recents_missed)
+             call.type == Calls.REJECTED_TYPE -> stringResource(R.string.recents_declined)
++            call.wasBusy -> stringResource(R.string.recents_busy)
+             call.type == Calls.BLOCKED_TYPE -> stringResource(R.string.recents_blocked)
+             call.duration > 0 -> durationOf(call.duration)
+             call.type == Calls.OUTGOING_TYPE -> stringResource(R.string.recents_outgoing)
+diff --git a/ui/src/com/android/dialer/ui/VoicemailScreen.kt b/ui/src/com/android/dialer/ui/VoicemailScreen.kt
+index 73f4d7049..8b2c2e37a 100644
+--- a/ui/src/com/android/dialer/ui/VoicemailScreen.kt
++++ b/ui/src/com/android/dialer/ui/VoicemailScreen.kt
+@@ -249,7 +249,7 @@ private fun VoicemailList(repository: VoicemailRepository, ui: VoicemailUi, host
+                     pluralStringResource(R.plurals.voicemail_answer_after, ui.seconds, ui.seconds),
+                     ui.answers,
+                     Modifier.padding(top = 14.dp),
+-                    host::setAnswers,
++                    onChange = host::setAnswers,
+                 )
+             }
+         }

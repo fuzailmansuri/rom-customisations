@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:12:40 +0530
+Subject: [PATCH] Let the Phone app answer calls with a message
+
+Change-Id: Iefd2c058a6cfe61e0f2fe69669b07ba2b4f21569
+
+---
+ res/values/config.xml                            |  2 +-
+ .../android/server/telecom/InCallAdapter.java    | 16 +++++++++++++++-
+ 2 files changed, 16 insertions(+), 2 deletions(-)
+
+diff --git a/res/values/config.xml b/res/values/config.xml
+index ee4b12b36..a5b0126d2 100644
+--- a/res/values/config.xml
++++ b/res/values/config.xml
+@@ -96,7 +96,7 @@
+ 
+     <!-- When set, telecom will bind to the LocalVoicemailService with the package name specified
+          here.  This allows the OEM to provide an on-device voicemail capability. -->
+-    <string name="local_voicemail_package_name" translatable="false"></string>
++    <string name="local_voicemail_package_name" translatable="false">com.android.dialer</string>
+ 
+     <!-- Determines if Call.reject(REJECT_REASON_DECLINED) will send a declined call to local
+          voicemail or not.  Some OEMs may wish to explicitly require the user to send a call to
+diff --git a/src/com/android/server/telecom/InCallAdapter.java b/src/com/android/server/telecom/InCallAdapter.java
+index 8b4ec623d..787a6020a 100755
+--- a/src/com/android/server/telecom/InCallAdapter.java
++++ b/src/com/android/server/telecom/InCallAdapter.java
+@@ -46,6 +46,9 @@ public class InCallAdapter extends IInCallAdapter.Stub {
+     private final String mOwnerPackageName;
+     private final String mOwnerPackageAbbreviation;
+ 
++    /** Sent by the phone app to have its answering machine take a ringing call right away. */
++    private static final String EVENT_TAKE_MESSAGE = "com.android.dialer.event.TAKE_MESSAGE";
++
+     /** Persists the specified parameters. */
+     public InCallAdapter(CallsManager callsManager, CallIdMapper callIdMapper,
+             TelecomSystem.SyncRoot lock, String ownerPackageName) {
+@@ -653,6 +656,15 @@ public class InCallAdapter extends IInCallAdapter.Stub {
+         }
+     }
+ 
++    /** For the button in the phone app; only the app that takes the messages may ask. */
++    private void sendToLocalVoicemail(Call call) {
++        LocalVoicemailController voicemail = mCallsManager.getLocalVoicemailController();
++        if (voicemail != null && call.getState() == CallState.RINGING
++                && mOwnerPackageName.equals(voicemail.getActiveLocalVoicemailService())) {
++            voicemail.sendCallToLocalVoicemail(call);
++        }
++    }
++
+     @Override
+     public void sendCallEvent(String callId, String event, int targetSdkVer, Bundle extras) {
+         try {
+@@ -661,7 +673,9 @@ public class InCallAdapter extends IInCallAdapter.Stub {
+             try {
+                 synchronized (mLock) {
+                     Call call = mCallIdMapper.getCall(callId);
+-                    if (call != null) {
++                    if (call != null && EVENT_TAKE_MESSAGE.equals(event)) {
++                        sendToLocalVoicemail(call);
++                    } else if (call != null) {
+                         call.sendCallEvent(event, extras);
+                     } else {
+                         Log.w(this, "sendCallEvent, unknown call id: %s", callId);

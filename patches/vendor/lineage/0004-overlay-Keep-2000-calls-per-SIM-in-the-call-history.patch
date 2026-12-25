@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:12:41 +0530
+Subject: [PATCH 4/7] overlay: Keep 2000 calls per SIM in the call history
+
+Change-Id: I170843e5f794fb8df36f3a15ae5a6b94bd9e324e
+
+---
+ overlay/common/frameworks/base/core/res/res/values/config.xml | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/overlay/common/frameworks/base/core/res/res/values/config.xml b/overlay/common/frameworks/base/core/res/res/values/config.xml
+index b34eb8f..06c2b70 100644
+--- a/overlay/common/frameworks/base/core/res/res/values/config.xml
++++ b/overlay/common/frameworks/base/core/res/res/values/config.xml
+@@ -188,4 +188,7 @@
+     <string-array name="theming_defaults" translatable="false">
+         <item>*|TONAL_SPOT|#63a3ad</item>
+     </string-array>
++
++    <!-- How many calls the history keeps for each SIM. -->
++    <integer name="config_maximumCallLogEntriesPerSim">2000</integer>
+ </resources>

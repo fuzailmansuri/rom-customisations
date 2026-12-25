@@ -1,0 +1,335 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:14:16 +0530
+Subject: [PATCH 2/6] Record calls automatically
+
+Off until chosen in the call recording settings.
+
+---
+ .../values/automatic_recording_strings.xml    | 19 ++++
+ .../dialer/app/res/xml/sound_settings.xml     | 14 +++
+ .../app/settings/SoundSettingsFragment.java   | 21 ++++
+ .../dialer/callrecord/AutomaticRecording.java | 99 +++++++++++++++++++
+ .../android/incallui/call/CallRecorder.java   | 45 +++++++++
+ 5 files changed, 198 insertions(+)
+ create mode 100644 java/com/android/dialer/app/res/values/automatic_recording_strings.xml
+ create mode 100644 java/com/android/dialer/callrecord/AutomaticRecording.java
+
+diff --git a/java/com/android/dialer/app/res/values/automatic_recording_strings.xml b/java/com/android/dialer/app/res/values/automatic_recording_strings.xml
+new file mode 100644
+index 000000000..2f1a19d56
+--- /dev/null
++++ b/java/com/android/dialer/app/res/values/automatic_recording_strings.xml
+@@ -0,0 +1,19 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <string name="call_recording_automatic">Record automatically</string>
++    <string name="call_recording_automatic_note">You can also choose people one by one, on their page in the call history. In many places you must tell the other person that you are recording.</string>
++    <string-array name="call_recording_automatic_entries">
++        <item>Off</item>
++        <item>Numbers not in contacts</item>
++        <item>Everyone</item>
++    </string-array>
++    <string-array name="call_recording_automatic_values" translatable="false">
++        <item>0</item>
++        <item>1</item>
++        <item>2</item>
++    </string-array>
++</resources>
+diff --git a/java/com/android/dialer/app/res/xml/sound_settings.xml b/java/com/android/dialer/app/res/xml/sound_settings.xml
+index 86f928486..cd82cacd6 100644
+--- a/java/com/android/dialer/app/res/xml/sound_settings.xml
++++ b/java/com/android/dialer/app/res/xml/sound_settings.xml
+@@ -91,6 +91,20 @@
+             android:title="@string/call_recording_format"
+             app:iconSpaceReserved="false" />
+ 
++        <ListPreference
++            android:entries="@array/call_recording_automatic_entries"
++            android:entryValues="@array/call_recording_automatic_values"
++            android:key="call_recording_automatic"
++            android:persistent="false"
++            android:summary="%s"
++            android:title="@string/call_recording_automatic"
++            app:iconSpaceReserved="false" />
++
++        <Preference
++            android:selectable="false"
++            android:summary="@string/call_recording_automatic_note"
++            app:iconSpaceReserved="false" />
++
+     </PreferenceCategory>
+ 
+ </PreferenceScreen>
+diff --git a/java/com/android/dialer/app/settings/SoundSettingsFragment.java b/java/com/android/dialer/app/settings/SoundSettingsFragment.java
+index 36957b56e..6a63be7fe 100644
+--- a/java/com/android/dialer/app/settings/SoundSettingsFragment.java
++++ b/java/com/android/dialer/app/settings/SoundSettingsFragment.java
+@@ -19,6 +19,7 @@ package com.android.dialer.app.settings;
+ 
+ import static android.app.Activity.RESULT_OK;
+ 
++import android.Manifest;
+ import android.annotation.SuppressLint;
+ import android.app.AlertDialog;
+ import android.app.NotificationManager;
+@@ -46,7 +47,9 @@ import androidx.preference.PreferenceScreen;
+ import androidx.preference.SwitchPreferenceCompat;
+ 
+ import com.android.dialer.R;
++import com.android.dialer.callrecord.AutomaticRecording;
+ import com.android.dialer.callrecord.impl.CallRecorderService;
++import com.android.dialer.util.PermissionsUtil;
+ import com.android.dialer.util.SettingsUtil;
+ 
+ public class SoundSettingsFragment extends PreferenceFragmentCompat
+@@ -88,6 +91,9 @@ public class SoundSettingsFragment extends PreferenceFragmentCompat
+             }
+           });
+ 
++  private final ActivityResultLauncher<String> microphonePermission =
++      registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {});
++
+   private SwitchPreferenceCompat vibrateWhenRinging;
+   private SwitchPreferenceCompat playDtmfTone;
+   private ListPreference dtmfToneLength;
+@@ -161,10 +167,25 @@ public class SoundSettingsFragment extends PreferenceFragmentCompat
+     if (!CallRecorderService.isEnabled(getActivity())) {
+       getPreferenceScreen().removePreference(
+               findPreference(context.getString(R.string.call_recording_category_key)));
++    } else {
++      setupAutomaticRecording(findPreference("call_recording_automatic"));
+     }
+     notificationManager = context.getSystemService(NotificationManager.class);
+   }
+ 
++  private void setupAutomaticRecording(ListPreference automatic) {
++    automatic.setValue(String.valueOf(AutomaticRecording.getMode(getContext())));
++    automatic.setOnPreferenceChangeListener((preference, value) -> {
++      int mode = Integer.parseInt((String) value);
++      if (mode != AutomaticRecording.NOBODY
++          && !PermissionsUtil.hasMicrophonePermissions(getContext())) {
++        microphonePermission.launch(Manifest.permission.RECORD_AUDIO);
++      }
++      AutomaticRecording.setMode(getContext(), mode);
++      return true;
++    });
++  }
++
+   @Override
+   public void onResume() {
+     super.onResume();
+diff --git a/java/com/android/dialer/callrecord/AutomaticRecording.java b/java/com/android/dialer/callrecord/AutomaticRecording.java
+new file mode 100644
+index 000000000..232700556
+--- /dev/null
++++ b/java/com/android/dialer/callrecord/AutomaticRecording.java
+@@ -0,0 +1,99 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.dialer.callrecord;
++
++import android.content.Context;
++import android.content.SharedPreferences;
++import android.database.Cursor;
++import android.net.Uri;
++import android.provider.ContactsContract.PhoneLookup;
++import android.provider.Settings;
++import android.telephony.PhoneNumberUtils;
++
++import androidx.annotation.WorkerThread;
++
++import java.util.Collection;
++import java.util.Collections;
++import java.util.HashSet;
++import java.util.Set;
++
++/** Which calls are recorded without asking. */
++public final class AutomaticRecording {
++
++  public static final int NOBODY = 0;
++  public static final int UNKNOWN_NUMBERS = 1;
++  public static final int EVERYONE = 2;
++
++  private static final String SETTING = "call_record_automatically";
++  private static final String PREFERENCES = "automatic_recording";
++  private static final String KEY_NUMBERS = "numbers";
++  /** Enough to tell people apart whether or not a number has its country code. */
++  private static final int COMPARED_DIGITS = 10;
++
++  private AutomaticRecording() {}
++
++  public static int getMode(Context context) {
++    return Settings.System.getInt(context.getContentResolver(), SETTING, NOBODY);
++  }
++
++  public static void setMode(Context context, int mode) {
++    Settings.System.putInt(context.getContentResolver(), SETTING, mode);
++  }
++
++  /** Whether calls with these numbers are recorded whatever the mode is. */
++  public static boolean isChosen(Context context, Collection<String> numbers) {
++    Set<String> chosen = chosen(context);
++    return numbers.stream().anyMatch(number -> chosen.contains(key(number)));
++  }
++
++  public static void setChosen(Context context, Collection<String> numbers, boolean record) {
++    Set<String> chosen = new HashSet<>(chosen(context));
++    for (String number : numbers) {
++      String key = key(number);
++      if (record && !key.isEmpty()) {
++        chosen.add(key);
++      } else {
++        chosen.remove(key);
++      }
++    }
++    preferences(context).edit().putStringSet(KEY_NUMBERS, chosen).apply();
++  }
++
++  @WorkerThread
++  public static boolean shouldRecord(Context context, String number) {
++    int mode = getMode(context);
++    return mode == EVERYONE
++        || isChosen(context, Collections.singleton(number))
++        || (mode == UNKNOWN_NUMBERS && !isContact(context, number));
++  }
++
++  private static boolean isContact(Context context, String number) {
++    Uri uri = Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number));
++    try (Cursor contacts =
++        context.getContentResolver()
++            .query(uri, new String[] {PhoneLookup.CONTACT_ID}, null, null, null)) {
++      // Rather miss a recording than make one of a friend.
++      return contacts == null || contacts.getCount() > 0;
++    } catch (RuntimeException e) {
++      return true;
++    }
++  }
++
++  private static Set<String> chosen(Context context) {
++    return preferences(context).getStringSet(KEY_NUMBERS, Collections.emptySet());
++  }
++
++  private static SharedPreferences preferences(Context context) {
++    return context
++        .createDeviceProtectedStorageContext()
++        .getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
++  }
++
++  private static String key(String number) {
++    String digits = PhoneNumberUtils.normalizeNumber(number);
++    return digits.substring(Math.max(0, digits.length() - COMPARED_DIGITS));
++  }
++}
+diff --git a/java/com/android/incallui/call/CallRecorder.java b/java/com/android/incallui/call/CallRecorder.java
+index 8388d75c4..6f908fe8a 100644
+--- a/java/com/android/incallui/call/CallRecorder.java
++++ b/java/com/android/incallui/call/CallRecorder.java
+@@ -21,6 +21,7 @@ import android.content.ComponentName;
+ import android.content.Context;
+ import android.content.Intent;
+ import android.content.ServiceConnection;
++import android.content.pm.PackageManager;
+ import android.content.res.XmlResourceParser;
+ import android.os.Handler;
+ import android.os.IBinder;
+@@ -31,6 +32,7 @@ import android.util.Log;
+ import android.widget.Toast;
+ 
+ import com.android.dialer.R;
++import com.android.dialer.callrecord.AutomaticRecording;
+ import com.android.dialer.callrecord.CallRecording;
+ import com.android.dialer.callrecord.CallRecordingDataStore;
+ import com.android.dialer.callrecord.ICallRecorderService;
+@@ -46,6 +48,8 @@ import java.util.Date;
+ import java.util.HashMap;
+ import java.util.HashSet;
+ import java.util.Locale;
++import java.util.concurrent.Executor;
++import java.util.concurrent.Executors;
+ 
+ /**
+  * InCall UI's interface to the call recorder
+@@ -66,6 +70,10 @@ public class CallRecorder implements CallList.Listener {
+   private boolean initialized = false;
+   private ICallRecorderService service = null;
+ 
++  /** Calls that automatic recording has dealt with, so that stopping it by hand sticks. */
++  private final HashSet<String> considered = new HashSet<>();
++  private final Executor executor = Executors.newSingleThreadExecutor();
++
+   private final HashSet<RecordingProgressListener> progressListeners = new HashSet<>();
+   private final Handler handler = new Handler(Looper.getMainLooper());
+ 
+@@ -73,6 +81,7 @@ public class CallRecorder implements CallList.Listener {
+     @Override
+     public void onServiceConnected(ComponentName name, IBinder service) {
+       CallRecorder.this.service = ICallRecorderService.Stub.asInterface(service);
++      recordAutomatically();
+     }
+ 
+     @Override
+@@ -152,6 +161,38 @@ public class CallRecorder implements CallList.Listener {
+     return false;
+   }
+ 
++  /** Starts recording the active call if the user chose that for the person it is with. */
++  private void recordAutomatically() {
++    DialerCall call = CallList.getInstance().getActiveCall();
++    if (service == null || call == null || !mayRecordAutomatically(call)
++        || !considered.add(call.getId())) {
++      return;
++    }
++    String id = call.getId();
++    String number = call.getNumber();
++    executor.execute(() -> {
++      if (AutomaticRecording.shouldRecord(context, number)) {
++        handler.post(() -> {
++          DialerCall current = CallList.getInstance().getActiveCall();
++          if (current != null && current.getId().equals(id) && mayRecordAutomatically(current)
++              && !isRecording()) {
++            startRecording(number, current.getCreationTimeMillis());
++          }
++        });
++      }
++    });
++  }
++
++  private boolean mayRecordAutomatically(DialerCall call) {
++    return !TextUtils.isEmpty(call.getNumber())
++        && !call.isEmergencyCall()
++        && !call.isConferenceCall()
++        && !call.isVideoCall()
++        && canRecordInCurrentCountry()
++        && context.checkSelfPermission(REQUIRED_PERMISSIONS[0])
++            == PackageManager.PERMISSION_GRANTED;
++  }
++
+   public boolean isRecording() {
+     if (service == null) {
+       return false;
+@@ -233,13 +274,17 @@ public class CallRecorder implements CallList.Listener {
+           // The call associated with the active recording has been placed
+           // on hold, so stop the recording.
+           finishRecording();
++          // Carry on once the call does.
++          considered.remove(call.getId());
+         }
+       }
++      recordAutomatically();
+     }
+   }
+ 
+   @Override
+   public void onDisconnect(final DialerCall call) {
++    considered.remove(call.getId());
+     CallRecording active = getActiveRecording();
+     if (active != null && TextUtils.equals(call.getNumber(), active.phoneNumber)) {
+       // finish the current recording if the call gets disconnected

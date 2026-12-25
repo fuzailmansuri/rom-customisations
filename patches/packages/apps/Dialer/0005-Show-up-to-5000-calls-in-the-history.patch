@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:14:16 +0530
+Subject: [PATCH 5/6] Show up to 5000 calls in the history
+
+---
+ java/com/android/dialer/database/CallLogQueryHandler.java | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/java/com/android/dialer/database/CallLogQueryHandler.java b/java/com/android/dialer/database/CallLogQueryHandler.java
+index 99125ca97..8068fa7a8 100644
+--- a/java/com/android/dialer/database/CallLogQueryHandler.java
++++ b/java/com/android/dialer/database/CallLogQueryHandler.java
+@@ -55,7 +55,7 @@ public class CallLogQueryHandler extends NoNullCursorAsyncQueryHandler {
+    */
+   public static final int CALL_TYPE_ALL = -1;
+ 
+-  private static final int NUM_LOGS_TO_DISPLAY = 1000;
++  private static final int NUM_LOGS_TO_DISPLAY = 5000;
+   /** The token for the query to fetch the old entries from the call log. */
+   private static final int QUERY_CALLLOG_TOKEN = 54;
+   /** The token for the query to mark all missed calls as read after seeing the call log. */
