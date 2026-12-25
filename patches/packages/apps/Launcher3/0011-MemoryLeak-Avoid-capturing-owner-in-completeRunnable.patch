@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Fengjiang Li <fengjial@google.com>
+Date: Thu, 10 Sep 2026 21:29:04 +0000
+Subject: [PATCH 11/30] [MemoryLeak] Avoid capturing owner in
+ completeRunnableListCallback
+
+Calling owner.getOwnerCleanupSet() inside the anonymous
+IRemoteCallback.Stub accidentally captured owner (ActivityContext),
+preventing it from being garbage collected.
+
+Extract ownerCleanupSet outside the stub so owner isn't captured, and
+cache the wrapped binder in asBinder() to avoid duplicate wrappers.
+
+Fix: 559779258
+Test: presubmit
+Flag: EXEMPT BUGFIX
+Cherrypick-From: https://googleplex-android-review.googlesource.com/q/commit:3ed27ef17a0290c3a165baf8ef738675f8582822
+Merged-In: Ic84f7bc96f1f102699b1cc7f39b51d6501ece335
+Change-Id: Ic84f7bc96f1f102699b1cc7f39b51d6501ece335
+
+Source: https://github.com/LineageOS/android_packages_apps_Launcher3/commit/aa8f9c7dd1549323d2fd69a9e4ae400dd77279bb
+
+---
+ .../src/com/android/quickstep/util/AnimUtils.java     | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/quickstep/src/com/android/quickstep/util/AnimUtils.java b/quickstep/src/com/android/quickstep/util/AnimUtils.java
+index c112a30c23..1214a2b1ba 100644
+--- a/quickstep/src/com/android/quickstep/util/AnimUtils.java
++++ b/quickstep/src/com/android/quickstep/util/AnimUtils.java
+@@ -38,6 +38,7 @@ import com.android.launcher3.statemanager.StateManager;
+ import com.android.launcher3.states.StateAnimationConfig;
+ import com.android.launcher3.util.LooperExecutor;
+ import com.android.launcher3.util.RunnableList;
++import com.android.launcher3.util.WeakCleanupSet;
+ import com.android.launcher3.views.ActivityContext;
+ import com.android.quickstep.split.SplitAnimationController;
+ import com.android.quickstep.split.SplitAnimationTimings;
+@@ -128,15 +129,21 @@ public class AnimUtils {
+         uiExecutor.execute(() -> owner.getLifecycle().addObserver(destroyObserver));
+         list.add(() -> owner.getLifecycle().removeObserver(destroyObserver));
+ 
++        WeakCleanupSet ownerCleanupSet = owner.getOwnerCleanupSet();
+         return new IRemoteCallback.Stub() {
++            private IBinder mBinder;
++
+             @Override
+             public void sendResult(Bundle bundle) {
+                 uiExecutor.execute(list::executeAllAndDestroy);
+             }
+ 
+             @Override
+-            public IBinder asBinder() {
+-                return BinderUtils.wrapLifecycle(this, owner.getOwnerCleanupSet(), uiExecutor);
++            public synchronized IBinder asBinder() {
++                if (mBinder == null) {
++                    mBinder = BinderUtils.wrapLifecycle(this, ownerCleanupSet, uiExecutor);
++                }
++                return mBinder;
+             }
+         };
+     }

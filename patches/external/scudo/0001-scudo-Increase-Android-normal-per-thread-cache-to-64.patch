@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: John Galt <johngaltfirstrun@gmail.com>
+Date: Wed, 11 Nov 2026 08:59:35 -0500
+Subject: [PATCH] [scudo] Increase Android normal per-thread cache to 64 KiB
+
+Raise MaxNumCachedHint from 13 to 16 and MaxBytesCachedLog from 13 to
+16 for the 64-bit AndroidNormalSizeClassConfig. This matches the 64 KiB
+per-class cache point used by mimalloc's 64 KiB small pages and by the
+Android jemalloc tcache configuration:
+
+  ANDROID_LG_TCACHE_MAXCLASS_DEFAULT=16  (64 KiB max cached object)
+  ANDROID_TCACHE_NSLOTS_LARGE=16
+
+Low-memory builds (SCUDO_LOW_MEMORY) keep the previous 13/13 (8 KiB)
+settings so their cache footprint is unchanged. The 32-bit size class
+configuration is also unchanged.
+
+The 4 KiB class now caches up to 16 blocks instead of 2, the 8 KiB
+class 8 instead of 1, and the 16 KiB class 4 instead of 1.
+MaxNumBlocksInBatch follows MaxNumCachedHint and increases from 13 to
+16.
+
+Test:
+  Device: OnePlus 12 (CPH2583), SM8650 "pineapple", Android 17 user
+          build CP2A.260605.016, kernel 6.1.192, 4 KiB pages, MTE off.
+  Config: MALLOC_SCUDO_TSDS_MAX enabled (8 TSDs), MALLOC_USE_APP_DEFAULTS=1,
+          single-thread pinned to CPU7, nice -20.
+  Method: 100 benchmark repetitions per case for this change. The
+          previous build was measured with 3 repetitions.
+  Verify: M_LOG_STATS reports "SharedTSDs: 8 available; total 8" and
+          the 64 B class reports "max: 32".
+
+  Workload                    before      after       delta
+  --------------------------  ----------  ----------  ------
+  churn 64 B                  23.02 ns    23.03 ns     +0.1%
+  workset 4 KiB, live=64      70.62 ns    29.06 ns    -58.9%
+  workset 4 KiB, live=256     71.14 ns    29.84 ns    -58.1%
+  workset 4 KiB, live=1024   324.77 ns   295.04 ns     -9.2%
+  workset 16 KiB, live=64     68.95 ns    40.61 ns    -41.1%
+  workset 16 KiB, live=256   293.74 ns   284.16 ns     -3.3%
+  workset 16 KiB, live=1024  413.95 ns   392.03 ns     -5.3%
+  mixed random sizes          41.52 ns    37.61 ns     -9.4%
+  large churn 1 MiB           79.29 ns    79.58 ns     +0.4%
+  mt-churn 8T, 64 B            5.36 ns     5.38 ns     +0.4%
+  mt-churn 8T, 512 B           5.30 ns     5.47 ns     +3.1%
+  mt-churn 8T, 8 KiB           5.42 ns     5.49 ns     +1.3%
+  mt-churn 4T, 8 KiB           7.34 ns     8.04 ns     +9.5%
+
+  The 4 MiB and 16 MiB working-set cases improve only 3-9%, which is
+  consistent with an L2/L3/TLB working-set limit rather than cache
+  depth. The cache-resident 4-16 KiB cases improve by 41-59%.
+  Multi-thread results are neutral within the measured p10-p90 spread;
+  the 4T 8 KiB result is the largest median shift but its after p10-p90
+  (7.23-9.16 ns) overlaps the before value.
+
+Assisted-by: DeepSeek 4.1 Flash for writing/organizing benchmark results
+and writing commit message. The jemalloc alignment was human planned for
+benchmarking.
+
+Change-Id: Ia46533092c5fd977b914b22fd0043c934952c80d
+
+Source: https://github.com/yaap/external_scudo/commit/d8ee0911ade842ed1d70e510aafa845291a226c6
+
+---
+ config/custom_scudo_config.h | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/config/custom_scudo_config.h b/config/custom_scudo_config.h
+index 0cf0851..520e7e6 100644
+--- a/config/custom_scudo_config.h
++++ b/config/custom_scudo_config.h
+@@ -45,8 +45,15 @@ struct AndroidNormalSizeClassConfig {
+   static const uptr MinSizeLog = 4;
+   static const uptr MidSizeLog = 6;
+   static const uptr MaxSizeLog = 16;
++#if defined(SCUDO_LOW_MEMORY)
+   static const u16 MaxNumCachedHint = 13;
+   static const uptr MaxBytesCachedLog = 13;
++#else
++  // Match the 64 KiB per-class cache used by mimalloc small pages and
++  // Android jemalloc's 64 KiB tcache_max.
++  static const u16 MaxNumCachedHint = 16;
++  static const uptr MaxBytesCachedLog = 16;
++#endif
+ 
+   static constexpr uptr Classes[] = {
+       0x00020, 0x00030, 0x00040, 0x00050, 0x00060, 0x00070, 0x00090, 0x000b0,

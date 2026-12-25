@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Quince <quinceroms@gmail.com>
+Date: Thu, 9 Jul 2026 00:19:57 +0200
+Subject: [PATCH 057/149] graphics: handle hardware bitmaps in
+ createScaledAshmemBitmap
+
+createScaledAshmemBitmap draws the source bitmap onto a software,
+ashmem-backed Canvas. A Config.HARDWARE source cannot be drawn on a
+software canvas, so MediaMetadata.Builder.build() throws
+IllegalArgumentException "Software rendering doesn't support hardware
+bitmaps" whenever an app hands MediaSession an oversized hardware
+album-art bitmap, crashing the app on every track selection.
+
+The general createBitmap(src, x, y, w, h, m, filter) path already
+guards this by copying a hardware source to a software config before
+drawing, then restoring the hardware config on the result. The ashmem
+fast-path added with the scale_bitmap_directly_to_ashmem flag omitted
+the same guard. Mirror it: copy a HARDWARE source with
+nativeCopyPreserveInternalConfig before scaling. The result stays an
+immutable ashmem bitmap ready for parceling, and the non-hardware path
+is unchanged.
+
+Fixes: https://github.com/crdroidandroid/issue_tracker/issues/1205
+Change-Id: I98427ec99de2317c24bf511c3d1a9ebd44316c34
+Signed-off-by: Quince <quinceroms@gmail.com>
+Signed-off-by: HDzungx <hdzungx@gmail.com>
+Signed-off-by: Jis G Jacob <studiokeys@blissroms.org>
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/67526191e90bb5c3607e8c66b2365c9c8831cbd9
+
+---
+ graphics/java/android/graphics/Bitmap.java | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/graphics/java/android/graphics/Bitmap.java b/graphics/java/android/graphics/Bitmap.java
+index 76fd979e59d3..20b83ff96e50 100644
+--- a/graphics/java/android/graphics/Bitmap.java
++++ b/graphics/java/android/graphics/Bitmap.java
+@@ -947,6 +947,11 @@ public final class Bitmap implements Parcelable {
+         }
+         src.checkRecycled("Can't copy a recycled bitmap");
+ 
++        if (src.getConfig() == Config.HARDWARE) {
++            src.noteHardwareBitmapSlowCall();
++            src = nativeCopyPreserveInternalConfig(src.mNativePtr);
++        }
++
+         Matrix m = new Matrix();
+         final int width = src.getWidth();
+         final int height = src.getHeight();

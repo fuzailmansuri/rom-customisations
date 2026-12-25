@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:12:40 +0530
+Subject: [PATCH] camera: Zoom in smaller steps in Camera1 apps
+
+Change-Id: I5af7c26ca801777087b1a8fb3a9a3c8437f41474
+
+---
+ services/camera/libcameraservice/api1/client2/Parameters.h | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/services/camera/libcameraservice/api1/client2/Parameters.h b/services/camera/libcameraservice/api1/client2/Parameters.h
+index 2bd3d438f0..3f8442fab8 100644
+--- a/services/camera/libcameraservice/api1/client2/Parameters.h
++++ b/services/camera/libcameraservice/api1/client2/Parameters.h
+@@ -198,7 +198,7 @@ struct Parameters {
+     } state;
+ 
+     // Number of zoom steps to simulate
+-    static const unsigned int NUM_ZOOM_STEPS = 100;
++    static const unsigned int NUM_ZOOM_STEPS = 300;
+     // Max preview size allowed
+     // This is set to a 1:1 value to allow for any aspect ratio that has
+     // a max long side of 1920 pixels

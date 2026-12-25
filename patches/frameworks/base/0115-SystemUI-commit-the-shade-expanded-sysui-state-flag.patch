@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Akash Srivastava <akashniki@gmail.com>
+Date: Sun, 30 Aug 2026 21:07:10 +0000
+Subject: [PATCH 115/149] SystemUI: commit the shade-expanded sysui state flag
+
+setFlag() only stages a change. Under scene container this one ran after
+commitUpdate(), so the clear stayed pending and the stale flag disabled
+back, home and overview until an unrelated caller happened to commit.
+
+Change-Id: Ia8faa1fffd1b8461afa6aac6580329bd1b6e2a2f
+Source: https://github.com/Neoteric-OS/android_frameworks_base/commit/7f4ee95fdb7584244c2f5a1c094eab24c69076d8
+
+---
+ .../src/com/android/systemui/LauncherProxyService.java       | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/LauncherProxyService.java b/packages/SystemUI/src/com/android/systemui/LauncherProxyService.java
+index 3ea5bb0ee46d..554e28d627c1 100644
+--- a/packages/SystemUI/src/com/android/systemui/LauncherProxyService.java
++++ b/packages/SystemUI/src/com/android/systemui/LauncherProxyService.java
+@@ -978,12 +978,13 @@ public class LauncherProxyService implements CallbackController<LauncherProxyLis
+                 .setFlag(SYSUI_STATE_BOUNCER_SHOWING, bouncerShowing)
+                 .setFlag(SYSUI_STATE_DEVICE_DOZING, isDozing)
+                 .setFlag(SYSUI_STATE_DEVICE_DREAMING, isDreaming)
+-                .setFlag(SYSUI_STATE_COMMUNAL_HUB_SHOWING, communalShowing)
+-                .commitUpdate(mContext.getDisplayId());
++                .setFlag(SYSUI_STATE_COMMUNAL_HUB_SHOWING, communalShowing);
+         if (SceneContainerFlag.isEnabled()) {
+             mDefaultDisplaySysUIState.setFlag(SYSUI_STATE_NOTIFICATION_PANEL_EXPANDED,
+                     panelExpanded);
+         }
++        // Commit once, after every flag above is staged
++        mDefaultDisplaySysUIState.commitUpdate(mContext.getDisplayId());
+     }
+ 
+     /**

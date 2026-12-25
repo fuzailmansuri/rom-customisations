@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Sat, 23 Dec 2023 21:22:34 +0200
+Subject: [PATCH 068/149] DropBoxManager: fix TreeSet API contract violations
+
+Instances of FileList and EntryFile are stored in java.util.TreeSet.
+
+TreeSet requires that compareTo() is consistent with equals().
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/a5b979703a3c36296d8246e834dbf19aef010524
+
+---
+ .../android/server/DropBoxManagerService.java  | 18 ++++++++++++++++++
+ 1 file changed, 18 insertions(+)
+
+diff --git a/services/core/java/com/android/server/DropBoxManagerService.java b/services/core/java/com/android/server/DropBoxManagerService.java
+index 08ea2bd95da3..727d920c3861 100644
+--- a/services/core/java/com/android/server/DropBoxManagerService.java
++++ b/services/core/java/com/android/server/DropBoxManagerService.java
+@@ -947,6 +947,15 @@ public final class DropBoxManagerService extends SystemService {
+             if (hashCode() > o.hashCode()) return 1;
+             return 0;
+         }
++
++        @Override
++        public boolean equals(Object o) {
++            if (o instanceof FileList l) {
++                return compareTo(l) == 0;
++            }
++
++            return false;
++        }
+     }
+ 
+     /**
+@@ -977,6 +986,15 @@ public final class DropBoxManagerService extends SystemService {
+             return Integer.compare(hashCode(), o.hashCode());
+         }
+ 
++        @Override
++        public boolean equals(Object o) {
++            if (o instanceof EntryFile e) {
++                return compareTo(e) == 0;
++            }
++
++            return false;
++        }
++
+         /**
+          * Moves an existing temporary file to a new log filename.
+          *

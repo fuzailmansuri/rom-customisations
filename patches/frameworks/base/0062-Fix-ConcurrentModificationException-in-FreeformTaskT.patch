@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pioush Garg <pioushkumar1992@gmail.com>
+Date: Fri, 6 Nov 2026 14:46:37 +0530
+Subject: [PATCH 062/149] Fix ConcurrentModificationException in
+ FreeformTaskTransitionHandler
+
+mergeAnimation() iterates the animators of the transition being merged
+into and calls end() on each one. The close animator (a ValueAnimator)
+and the minimize animator (an AnimatorSet from MinimizeAnimator) both
+have an onAnimationEnd listener that removes the animator from that
+same list, and end() runs the listener synchronously. When the merge
+target holds two or more animators, the list shrinks during the
+for-each and ArrayList$Itr.next() throws, crashing SystemUI on the
+wmshell.anim thread:
+
+  java.util.ConcurrentModificationException
+    at java.util.ArrayList$Itr.next(ArrayList.java:1064)
+    at ...FreeformTaskTransitionHandler.lambda$mergeAnimation$...
+
+End a copy of the list instead. The copy is taken on the main thread,
+before the work is posted to the anim executor, so the end callbacks
+cannot shift the list that is being iterated and skip an animator.
+
+Bug: 582540335
+Test: Two freeform windows A and B side by side. Focus A, stop A's
+      process so it does not redraw, snap A to the other half, tap B
+      within 0.4 s so B is collected into the same transition, then
+      snap B. Before: SystemUI crashed with the exception above on the
+      first try. After: 10 rounds with 10 merges into two-change
+      transitions, no crash.
+Change-Id: I55c5ab2d396e244d22f3f627871cccc9ba5e67a0
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/12f80db4d9dc71d6fa7e8d4e5f69cf70e283a1b5
+
+---
+ .../wm/shell/freeform/FreeformTaskTransitionHandler.java     | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/freeform/FreeformTaskTransitionHandler.java b/libs/WindowManager/Shell/src/com/android/wm/shell/freeform/FreeformTaskTransitionHandler.java
+index 16e411e1fc07..f8c9c3d525f8 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/freeform/FreeformTaskTransitionHandler.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/freeform/FreeformTaskTransitionHandler.java
+@@ -187,8 +187,11 @@ public class FreeformTaskTransitionHandler
+             @NonNull Transitions.TransitionFinishCallback finishCallback) {
+         ArrayList<Animator> animations = mAnimations.get(mergeTarget);
+         if (animations == null) return;
++        // end() runs onAnimationEnd synchronously and the listeners remove the animator from
++        // this list, so end a copy.
++        final ArrayList<Animator> animationsToEnd = new ArrayList<>(animations);
+         mAnimExecutor.execute(() -> {
+-            for (Animator anim : animations) {
++            for (Animator anim : animationsToEnd) {
+                 anim.end();
+             }
+         });

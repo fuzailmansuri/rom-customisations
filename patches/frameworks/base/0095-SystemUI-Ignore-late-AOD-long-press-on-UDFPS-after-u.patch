@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: IRedDragonICY <hendik.suwoto@gmail.com>
+Date: Mon, 7 Dec 2026 10:35:38 +0700
+Subject: [PATCH 095/149] SystemUI: Ignore late AOD long-press on UDFPS after
+ unlock
+
+The AOD UDFPS long-press is replayed once the display turns on. If the
+device was unlocked in the meantime, it reopened the primary bouncer
+over the app being launched.
+
+[neobuddy89: Guard only UdfpsController, which the doze replay also
+ reaches, and drop the canDismissLockScreen() check so AOD long-press
+ still works while Smart Lock keeps the device unlocked]
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/516011d32ba13cb3d66a458e81ef40af01974433
+
+---
+ .../com/android/systemui/biometrics/UdfpsController.java    | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsController.java b/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsController.java
+index f189327a0e3e..d29a3432f72a 100644
+--- a/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsController.java
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsController.java
+@@ -925,6 +925,12 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+         }
+ 
+         if (!mKeyguardUpdateMonitor.isFingerprintDetectionRunning()) {
++            // A late AOD long-press must not bring the bouncer back after unlock.
++            if (!mKeyguardStateController.isShowing()
++                    || mKeyguardStateController.isKeyguardGoingAway()) {
++                Log.d(TAG, "aod lock icon long-press ignored, keyguard is going away.");
++                return;
++            }
+             if (mFalsingManager.isFalseLongTap(FalsingManager.LOW_PENALTY)) {
+                 Log.v(TAG, "aod lock icon long-press rejected by the falsing manager.");
+                 return;

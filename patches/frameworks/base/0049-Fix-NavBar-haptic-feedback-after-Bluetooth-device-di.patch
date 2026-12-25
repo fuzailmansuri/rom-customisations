@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Wu Shaokang <wu.shaokang@zte.com.cn>
+Date: Thu, 5 Feb 2026 17:04:02 +0800
+Subject: [PATCH 049/149] Fix NavBar haptic feedback after Bluetooth device
+ disconnect
+
+After disconnecting a Bluetooth controller or trackpad, the virtual key
+haptic feedback for the navigation bar becomes disabled. This causes
+subsequent presses of the Back and Home buttons to provide no haptic
+feedback to the user.
+
+The issue occurs because when the last trackpad is removed from
+mTrackpadsConnected, the update() method is called but the state change
+callback is not triggered, leaving the navigation bar's haptic feedback
+disabled.
+
+This fix ensures that mStateChangeCallback.run() is invoked after
+update() when the trackpad list becomes empty, properly re-enabling
+haptic feedback for navigation bar buttons.
+
+Test:
+
+Connect/disconnect Bluetooth controller, verify navigation bar haptic
+feedback works after disconnect
+
+Change-Id: Icf6e7526f7a06784e0e4d63b85c0879e36c09bc5
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/d8e931cc87faa221c9aa3760941c05f62fe98da2
+
+---
+ .../navigationbar/gestural/EdgeBackGestureHandler.java         | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/EdgeBackGestureHandler.java b/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/EdgeBackGestureHandler.java
+index 8a083c19ad3a..fa501fb74a08 100644
+--- a/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/EdgeBackGestureHandler.java
++++ b/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/EdgeBackGestureHandler.java
+@@ -425,6 +425,9 @@ public class EdgeBackGestureHandler {
+                 mTrackpadsConnected.remove(deviceId);
+                 if (mTrackpadsConnected.isEmpty()) {
+                     update();
++                    if (mStateChangeCallback != null) {
++                        mStateChangeCallback.run();
++                    }
+                 }
+             });
+         }

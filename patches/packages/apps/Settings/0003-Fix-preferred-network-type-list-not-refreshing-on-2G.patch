@@ -1,0 +1,212 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: naznia <naznia@google.com>
+Date: Wed, 12 Aug 2026 23:14:01 +0530
+Subject: [PATCH 03/11] Fix preferred network type list not refreshing on 2G
+ toggle change
+
+Bug: 462224219
+Test: manual
+Flag: EXEMPT BUGFIX
+NO_IFTTT=Listener registration and dynamic refresh are specific to the UI preference component
+
+Change-Id: I5ec2389fb3349a8c3287d9b153969538374aef0b
+
+Source: https://github.com/LineageOS/android_packages_apps_Settings/commit/e05369fef1a133514bf2dd0bdeb15ce5568e5c3c
+
+---
+ .../telephony/AllowedNetworkTypesFlow.kt      | 21 ++++---
+ .../telephony/EnabledNetworkModePreference.kt |  6 +-
+ .../telephony/AllowedNetworkTypesFlowTest.kt  | 56 +++++++++++++------
+ .../EnabledNetworkModePreferenceTest.kt       |  5 +-
+ 4 files changed, 59 insertions(+), 29 deletions(-)
+
+diff --git a/src/com/android/settings/network/telephony/AllowedNetworkTypesFlow.kt b/src/com/android/settings/network/telephony/AllowedNetworkTypesFlow.kt
+index cb507ab2d5b..c46352f2821 100644
+--- a/src/com/android/settings/network/telephony/AllowedNetworkTypesFlow.kt
++++ b/src/com/android/settings/network/telephony/AllowedNetworkTypesFlow.kt
+@@ -25,15 +25,18 @@ import kotlinx.coroutines.flow.Flow
+ private const val TAG = "AllowedNetworkTypesFlow"
+ 
+ /** Creates an instance of a cold Flow for Allowed Network Types of given [subId]. */
+-fun Context.allowedNetworkTypesFlow(subId: Int): Flow<Long> = telephonyCallbackFlow(subId) {
+-    object : TelephonyCallback(), TelephonyCallback.AllowedNetworkTypesListener {
+-        override fun onAllowedNetworkTypesChanged(reason: Int, allowedNetworkType: Long) {
+-            if (reason == TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_USER ||
+-                reason == TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_CARRIER
+-            ) {
+-                trySend(allowedNetworkType)
+-                Log.d(TAG, "[$subId] reason: $reason, allowedNetworkType: $allowedNetworkType")
++fun Context.allowedNetworkTypesFlow(subId: Int): Flow<Long> =
++    telephonyCallbackFlow(subId) {
++        object : TelephonyCallback(), TelephonyCallback.AllowedNetworkTypesListener {
++            override fun onAllowedNetworkTypesChanged(reason: Int, allowedNetworkType: Long) {
++                if (
++                    reason == TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_USER ||
++                        reason == TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_CARRIER ||
++                        reason == TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_ENABLE_2G
++                ) {
++                    trySend(allowedNetworkType)
++                    Log.d(TAG, "[$subId] reason: $reason, allowedNetworkType: $allowedNetworkType")
++                }
+             }
+         }
+     }
+-}
+diff --git a/src/com/android/settings/network/telephony/EnabledNetworkModePreference.kt b/src/com/android/settings/network/telephony/EnabledNetworkModePreference.kt
+index 95d7792c5a2..60768567d7a 100644
+--- a/src/com/android/settings/network/telephony/EnabledNetworkModePreference.kt
++++ b/src/com/android/settings/network/telephony/EnabledNetworkModePreference.kt
+@@ -72,7 +72,6 @@ class EnabledNetworkModePreference(
+         }
+ 
+     private var isEnabled: Boolean = true
+-
+     private lateinit var lifecycleOwner: LifecycleOwner
+ 
+     override val key: String
+@@ -113,11 +112,16 @@ class EnabledNetworkModePreference(
+                 context.notifyPreferenceChange(KEY)
+             }
+         }
++
++        data.coroutineScope?.launch {
++            context.allowedNetworkTypesFlow(data.subId).collect { onResume(context) }
++        }
+     }
+ 
+     override fun onResume(context: PreferenceLifecycleContext) {
+         val listPreference = context.findPreference<ListPreference>(KEY) ?: return
+         val builder = data.enabledNetworkModeEntriesBuilder
++        builder.updateConfig()
+         builder.updateListPreference(listPreference)
+     }
+ 
+diff --git a/tests/spa_unit/src/com/android/settings/network/telephony/AllowedNetworkTypesFlowTest.kt b/tests/spa_unit/src/com/android/settings/network/telephony/AllowedNetworkTypesFlowTest.kt
+index 288018d9090..bdcac4d86bc 100644
+--- a/tests/spa_unit/src/com/android/settings/network/telephony/AllowedNetworkTypesFlowTest.kt
++++ b/tests/spa_unit/src/com/android/settings/network/telephony/AllowedNetworkTypesFlowTest.kt
+@@ -40,17 +40,20 @@ class AllowedNetworkTypesFlowTest {
+ 
+     private var allowedNetworkTypesListener: TelephonyCallback.AllowedNetworkTypesListener? = null
+ 
+-    private val mockTelephonyManager = mock<TelephonyManager> {
+-        on { createForSubscriptionId(SUB_ID) } doReturn mock
+-        on { registerTelephonyCallback(any(), any()) } doAnswer {
+-            allowedNetworkTypesListener =
+-                it.arguments[1] as TelephonyCallback.AllowedNetworkTypesListener
++    private val mockTelephonyManager =
++        mock<TelephonyManager> {
++            on { createForSubscriptionId(SUB_ID) } doReturn mock
++            on { registerTelephonyCallback(any(), any()) } doAnswer
++                {
++                    allowedNetworkTypesListener =
++                        it.arguments[1] as TelephonyCallback.AllowedNetworkTypesListener
++                }
+         }
+-    }
+ 
+-    private val context: Context = spy(ApplicationProvider.getApplicationContext()) {
+-        on { getSystemService(TelephonyManager::class.java) } doReturn mockTelephonyManager
+-    }
++    private val context: Context =
++        spy(ApplicationProvider.getApplicationContext()) {
++            on { getSystemService(TelephonyManager::class.java) } doReturn mockTelephonyManager
++        }
+ 
+     @Test
+     fun allowedNetworkTypesFlow_initial_notSndInitialValue() = runBlocking {
+@@ -63,9 +66,7 @@ class AllowedNetworkTypesFlowTest {
+ 
+     @Test
+     fun allowedNetworkTypesFlow_userReasonChanged_sendChanged(): Unit = runBlocking {
+-        val listDeferred = async {
+-            context.allowedNetworkTypesFlow(SUB_ID).toListWithTimeout()
+-        }
++        val listDeferred = async { context.allowedNetworkTypesFlow(SUB_ID).toListWithTimeout() }
+         delay(100)
+ 
+         allowedNetworkTypesListener?.onAllowedNetworkTypesChanged(
+@@ -78,9 +79,7 @@ class AllowedNetworkTypesFlowTest {
+ 
+     @Test
+     fun allowedNetworkTypesFlow_carrierReasonChanged_sendChanged(): Unit = runBlocking {
+-        val listDeferred = async {
+-            context.allowedNetworkTypesFlow(SUB_ID).toListWithTimeout()
+-        }
++        val listDeferred = async { context.allowedNetworkTypesFlow(SUB_ID).toListWithTimeout() }
+         delay(100)
+ 
+         allowedNetworkTypesListener?.onAllowedNetworkTypesChanged(
+@@ -93,9 +92,7 @@ class AllowedNetworkTypesFlowTest {
+ 
+     @Test
+     fun allowedNetworkTypesFlow_powerReasonChanged_notSendChanged() = runBlocking {
+-        val listDeferred = async {
+-            context.allowedNetworkTypesFlow(SUB_ID).toListWithTimeout()
+-        }
++        val listDeferred = async { context.allowedNetworkTypesFlow(SUB_ID).toListWithTimeout() }
+         delay(100)
+ 
+         allowedNetworkTypesListener?.onAllowedNetworkTypesChanged(
+@@ -106,6 +103,29 @@ class AllowedNetworkTypesFlowTest {
+         assertThat(listDeferred.await()).isEmpty()
+     }
+ 
++    @Test
++    fun allowedNetworkTypesFlow_enable2gReasonChanged_sendChanged(): Unit = runBlocking {
++        val listDeferred = async { context.allowedNetworkTypesFlow(SUB_ID).toListWithTimeout() }
++        delay(100)
++
++        allowedNetworkTypesListener?.onAllowedNetworkTypesChanged(
++            TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_ENABLE_2G,
++            ALLOWED_NETWORK_TYPE,
++        )
++
++        assertThat(listDeferred.await()).containsExactly(ALLOWED_NETWORK_TYPE)
++    }
++
++    @Test
++    fun allowedNetworkTypesFlow_unknownReasonChanged_notSendChanged() = runBlocking {
++        val listDeferred = async { context.allowedNetworkTypesFlow(SUB_ID).toListWithTimeout() }
++        delay(100)
++
++        allowedNetworkTypesListener?.onAllowedNetworkTypesChanged(-1, ALLOWED_NETWORK_TYPE)
++
++        assertThat(listDeferred.await()).isEmpty()
++    }
++
+     private companion object {
+         const val SUB_ID = 1
+         const val ALLOWED_NETWORK_TYPE = 10L
+diff --git a/tests/unit/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceTest.kt b/tests/unit/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceTest.kt
+index 3f6efe982b8..2ac34a043e1 100644
+--- a/tests/unit/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceTest.kt
++++ b/tests/unit/src/com/android/settings/network/telephony/EnabledNetworkModePreferenceTest.kt
+@@ -21,16 +21,18 @@ import androidx.test.core.app.ApplicationProvider
+ import com.google.common.truth.Truth.assertThat
+ import org.junit.Before
+ import org.junit.Test
++import org.mockito.MockitoAnnotations
+ 
+ class EnabledNetworkModePreferenceTest {
+ 
+     private val context = ApplicationProvider.getApplicationContext<Context>()
+-    private var mobileNetworkData = MobileNetworkData(context, null, 0)
++    private var mobileNetworkData = MobileNetworkData(context, null, SUB_ID)
+ 
+     private lateinit var preference: EnabledNetworkModePreference
+ 
+     @Before
+     fun setUp() {
++        MockitoAnnotations.openMocks(this)
+         mobileNetworkData.enabledNetworkModeFlow.value =
+             EnabledNetworkModeData(isAvailable = true, summary = NETWORK_MODE)
+         preference = EnabledNetworkModePreference(mobileNetworkData)
+@@ -56,6 +58,7 @@ class EnabledNetworkModePreferenceTest {
+     }
+ 
+     companion object {
++        private const val SUB_ID = 1
+         private const val NETWORK_MODE = "5G"
+     }
+ }

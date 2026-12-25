@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Shen Lin <shhenlin@gmail.com>
+Date: Mon, 13 Mar 2023 17:46:42 +0800
+Subject: [PATCH 04/30] Launcher3: Fix crash in SurfaceTransactionApplier
+
+Calling getViewRootImpl on a targetView is nullable, so we'd add a null
+check here before getting its SurfaceControl.
+
+fuzailmansuri: Leave the applier uninitialized too, or scheduleApply() crashes on the same null.
+
+Bug: 273143527
+Test: manual
+Change-Id: I245bc553ca32cf5b86978f826cfb2ca92def84d7
+Source: https://github.com/Neoteric-OS/android_packages_apps_Launcher3/commit/ebffdc7e1c098a88a72af191c701d45db768a7d7
+
+---
+ .../com/android/quickstep/util/SurfaceTransactionApplier.java | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/quickstep/src/com/android/quickstep/util/SurfaceTransactionApplier.java b/quickstep/src/com/android/quickstep/util/SurfaceTransactionApplier.java
+index ec197cecb0..9e106e2390 100644
+--- a/quickstep/src/com/android/quickstep/util/SurfaceTransactionApplier.java
++++ b/quickstep/src/com/android/quickstep/util/SurfaceTransactionApplier.java
+@@ -73,6 +73,10 @@ public class SurfaceTransactionApplier extends SurfaceReleaseCheck {
+ 
+     private void initialize(View view) {
+         mTargetViewRootImpl = view.getViewRootImpl();
++        if (mTargetViewRootImpl == null) {
++            // Nothing to sync with: scheduleApply() applies transactions directly instead
++            return;
++        }
+         mBarrierSurfaceControl = mTargetViewRootImpl.getSurfaceControl();
+         mInitialized = true;
+     }

@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Fengjiang Li <fengjial@google.com>
+Date: Fri, 4 Sep 2026 16:51:26 +0000
+Subject: [PATCH 08/30] [MemoryLeak] Deduplicate rebindCallbacks requests in
+ LauncherModel
+
+Coalesce duplicate rebindCallbacks calls when one is already pending
+on MODEL_EXECUTOR to prevent queue flooding.
+
+Fix: 556885565
+Flag: EXEMPT BUGFIX
+Test: presubmit
+Cherrypick-From: https://googleplex-android-review.googlesource.com/q/commit:ca021112833802754545f36b29a532bb14ce190a
+Merged-In: I6f5ac9005fd4ca9129007af2e796e9f2c3371a2f
+Change-Id: I6f5ac9005fd4ca9129007af2e796e9f2c3371a2f
+
+Source: https://github.com/LineageOS/android_packages_apps_Launcher3/commit/32b3ab5157b81ce0a27a14d1457a332b1c4af59b
+
+---
+ src/com/android/launcher3/LauncherModel.kt | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/src/com/android/launcher3/LauncherModel.kt b/src/com/android/launcher3/LauncherModel.kt
+index f044960974..c89c9822e7 100644
+--- a/src/com/android/launcher3/LauncherModel.kt
++++ b/src/com/android/launcher3/LauncherModel.kt
+@@ -51,6 +51,7 @@ import java.io.PrintWriter
+ import java.util.concurrent.CancellationException
+ import java.util.concurrent.CompletableFuture
+ import java.util.concurrent.CompletionStage
++import java.util.concurrent.atomic.AtomicBoolean
+ import javax.inject.Inject
+ import javax.inject.Named
+ import javax.inject.Provider
+@@ -87,6 +88,7 @@ constructor(
+ 
+     @GuardedBy("mLock") private var mLoaderTask: LoaderTask? = null
+     @GuardedBy("mLock") private var mLoadCompleteFuture = CompletableFuture<Unit>()
++    private val mPendingRebind = AtomicBoolean(false)
+ 
+     // Indicates whether the current model data is valid or not.
+     // We start off with everything not loaded. After that, we assume that
+@@ -156,7 +158,13 @@ constructor(
+     /** Rebinds all existing callbacks with already loaded model */
+     fun rebindCallbacks(reason: String) {
+         if (useModelRepositoryBinding() && isActive()) {
+-            MODEL_EXECUTOR.execute { mBgDataModel.dispatchRebind(reason) }
++            if (!mPendingRebind.compareAndSet(/* expectedValue= */ false, /* newValue= */ true)) {
++                return
++            }
++            MODEL_EXECUTOR.execute {
++                mPendingRebind.set(/* newValue= */ false)
++                mBgDataModel.dispatchRebind(reason)
++            }
+         } else {
+             if (synchronized(mCallbacksList) { mCallbacksList.isNotEmpty() }) {
+                 startLoader(reason)

@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Micay <daniel.micay@grapheneos.org>
+Date: Tue, 8 Dec 2026 13:56:16 -0500
+Subject: [PATCH 107/149] fix Bitmap.createBitmap() for unknown source color
+ spaces
+
+Bitmap.getColorSpace() can return null even for bitmaps with color
+channels. Passing null to createBitmap() for these formats throws
+IllegalArgumentException, crashing SystemUI when it scales media
+artwork in WallpaperColors.fromBitmap().
+
+Use sRGB for the destination and let Canvas convert from the native
+color space if available.
+
+Link: https://github.com/GrapheneOS/os-issue-tracker/issues/9320
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/61e9f66f3cb70384d2c2b48129c936015983b98c
+
+---
+ graphics/java/android/graphics/Bitmap.java | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/graphics/java/android/graphics/Bitmap.java b/graphics/java/android/graphics/Bitmap.java
+index 20b83ff96e50..8abc452b76c1 100644
+--- a/graphics/java/android/graphics/Bitmap.java
++++ b/graphics/java/android/graphics/Bitmap.java
+@@ -1144,6 +1144,10 @@ public final class Bitmap implements Parcelable {
+             }
+ 
+             ColorSpace cs = source.getColorSpace();
++            if (cs == null && newConfig != Config.ALPHA_8) {
++                // Skia supports transfer functions that ColorSpace.Rgb doesn't.
++                cs = ColorSpace.get(ColorSpace.Named.SRGB);
++            }
+ 
+             if (m == null || m.isIdentity()) {
+                 bitmap = createBitmap(null, neww, newh, newConfig, source.hasAlpha(), cs);

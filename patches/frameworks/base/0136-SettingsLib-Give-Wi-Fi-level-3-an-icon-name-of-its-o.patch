@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:23:28 +0530
+Subject: [PATCH 136/149] SettingsLib: Give Wi-Fi level 3 an icon name of its
+ own
+
+So that an icon overlay can tell it from level 2.
+
+---
+ .../SettingsLib/res/values/wifi_level_drawables.xml   | 11 +++++++++++
+ .../src/com/android/settingslib/wifi/WifiUtils.kt     |  4 ++--
+ 2 files changed, 13 insertions(+), 2 deletions(-)
+ create mode 100644 packages/SettingsLib/res/values/wifi_level_drawables.xml
+
+diff --git a/packages/SettingsLib/res/values/wifi_level_drawables.xml b/packages/SettingsLib/res/values/wifi_level_drawables.xml
+new file mode 100644
+index 000000000000..96514fbfc03c
+--- /dev/null
++++ b/packages/SettingsLib/res/values/wifi_level_drawables.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <!-- The new icons draw level 3 like level 2. A name of its own lets an icon overlay with a
++         drawing for every level tell them apart. -->
++    <drawable name="ic_wifi_level_3">@drawable/ic_wifi_2</drawable>
++    <drawable name="ic_wifi_level_3_error">@drawable/ic_wifi_2_error</drawable>
++</resources>
+diff --git a/packages/SettingsLib/src/com/android/settingslib/wifi/WifiUtils.kt b/packages/SettingsLib/src/com/android/settingslib/wifi/WifiUtils.kt
+index b4167e11d455..e8f40d7b5e6d 100644
+--- a/packages/SettingsLib/src/com/android/settingslib/wifi/WifiUtils.kt
++++ b/packages/SettingsLib/src/com/android/settingslib/wifi/WifiUtils.kt
+@@ -126,7 +126,7 @@ open class WifiUtils {
+                     R.drawable.ic_wifi_0,
+                     R.drawable.ic_wifi_1,
+                     R.drawable.ic_wifi_2,
+-                    R.drawable.ic_wifi_2,
++                    R.drawable.ic_wifi_level_3,
+                     R.drawable.ic_wifi_3,
+                 )
+             } else {
+@@ -149,7 +149,7 @@ open class WifiUtils {
+                     R.drawable.ic_wifi_0_error,
+                     R.drawable.ic_wifi_1_error,
+                     R.drawable.ic_wifi_2_error,
+-                    R.drawable.ic_wifi_2_error,
++                    R.drawable.ic_wifi_level_3_error,
+                     R.drawable.ic_wifi_3_error,
+                 )
+             } else {

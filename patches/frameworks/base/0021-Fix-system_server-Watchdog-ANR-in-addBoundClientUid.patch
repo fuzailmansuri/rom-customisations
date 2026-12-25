@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Achim Thesmann <achim@google.com>
+Date: Mon, 22 Jun 2026 17:44:08 +0000
+Subject: [PATCH 021/149] Fix system_server Watchdog ANR in addBoundClientUid
+
+Fix a severe thread-safety violation and performance bottleneck in
+BackgroundLaunchProcessController.addBoundClientUid.
+
+1. Thread-Safety: The mBalOptInBoundClientUids array (annotated with
+   @GuardedBy("this")) was read and modified without synchronization,
+   leading to potential race conditions and corruption. We now properly
+   synchronize all access on 'this'.
+
+2. Performance: updateBoundClientUids() loops over all connections
+   under the global ActivityManagerService lock. The original code
+   unconditionally queried the CompatChanges cache for every connection.
+   We now evaluate the cheaper bitwise flag check first, leveraging
+   short-circuit evaluation to bypass the expensive CompatChanges
+   cache query for the vast majority of connections.
+
+This prevents long hold times of the global AMS lock, resolving the
+watchdog ANR under heavy load.
+
+Bug: 524888436
+Test: atest WmTests:BackgroundLaunchProcessControllerTests
+Test: atest WmTests:BackgroundActivityStartControllerTests \
+            WmTests:BackgroundActivityStartControllerExemptionTests \
+            WmTests:BackgroundActivityStartControllerLogTests
+Flag: EXEMPT bugfix
+TAG=agy
+CONV=58578809-8798-41c0-9d40-29f1ab23cce7
+
+Change-Id: I9a4dea5ba5b177003adab80eb2bf8f41eca7d84e
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/c1709531629218848a68fff4ba9411db300f71a2
+
+---
+ .../wm/BackgroundLaunchProcessController.java | 20 +++++++++++--------
+ 1 file changed, 12 insertions(+), 8 deletions(-)
+
+diff --git a/services/core/java/com/android/server/wm/BackgroundLaunchProcessController.java b/services/core/java/com/android/server/wm/BackgroundLaunchProcessController.java
+index 28ccd5bb4f47..300322b04946 100644
+--- a/services/core/java/com/android/server/wm/BackgroundLaunchProcessController.java
++++ b/services/core/java/com/android/server/wm/BackgroundLaunchProcessController.java
+@@ -280,16 +280,20 @@ class BackgroundLaunchProcessController {
+     }
+ 
+     void addBoundClientUid(int clientUid, String clientPackageName, long bindFlags) {
+-        if (!CompatChanges.isChangeEnabled(
++        boolean isAllowed = (bindFlags & Context.BIND_ALLOW_ACTIVITY_STARTS) != 0
++                || !CompatChanges.isChangeEnabled(
+                 DEFAULT_RESCIND_BAL_FG_PRIVILEGES_BOUND_SERVICE,
+                 clientPackageName,
+-                UserHandle.getUserHandleForUid(clientUid))
+-                || (bindFlags & Context.BIND_ALLOW_ACTIVITY_STARTS) != 0) {
+-            if (mBalOptInBoundClientUids == null) {
+-                mBalOptInBoundClientUids = new IntArray();
+-            }
+-            if (mBalOptInBoundClientUids.indexOf(clientUid) == -1) {
+-                mBalOptInBoundClientUids.add(clientUid);
++                UserHandle.getUserHandleForUid(clientUid));
++
++        if (isAllowed) {
++            synchronized (this) {
++                if (mBalOptInBoundClientUids == null) {
++                    mBalOptInBoundClientUids = new IntArray();
++                }
++                if (mBalOptInBoundClientUids.indexOf(clientUid) == -1) {
++                    mBalOptInBoundClientUids.add(clientUid);
++                }
+             }
+         }
+     }

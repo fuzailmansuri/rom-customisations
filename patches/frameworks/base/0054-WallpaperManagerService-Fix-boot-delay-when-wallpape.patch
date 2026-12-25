@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chara <bionichuman07@gmail.com>
+Date: Thu, 27 Aug 2026 18:09:55 -0400
+Subject: [PATCH 054/149] WallpaperManagerService: Fix boot delay when
+ wallpaper colors are cached
+
+When primaryColors is already cached from a previous boot, attachEngine()
+skips requestWallpaperColors() but also fails to notify the
+ThemeInitializationObserver. This breaks the theme initialization chain,
+causing boot delays of 25+ minutes until BOOT_TIMEOUT triggers.
+
+Add an else branch to call notifyWallpaperColorsChangedOnDisplay() when
+colors are already available, ensuring the theme system initializes
+properly on reboot.
+
+Fixes: https://issuetracker.google.com/issues/536833624
+Signed-off-by: Chara <bionichuman07@gmail.com>
+Signed-off-by: Chara <bunnypad@murena.io>
+Signed-off-by: Chara <92406354+diverselightchara@users.noreply.github.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/b7b0aa4feb54cbb7a594aa663cfb22e9a6bbc78a
+
+---
+ .../com/android/server/wallpaper/WallpaperManagerService.java   | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/services/core/java/com/android/server/wallpaper/WallpaperManagerService.java b/services/core/java/com/android/server/wallpaper/WallpaperManagerService.java
+index 54e659bd426f..fa071baaa177 100644
+--- a/services/core/java/com/android/server/wallpaper/WallpaperManagerService.java
++++ b/services/core/java/com/android/server/wallpaper/WallpaperManagerService.java
+@@ -1222,6 +1222,8 @@ public class WallpaperManagerService extends IWallpaperManager.Stub
+                     // It's fine to be locked in here since the binder is oneway.
+                     if (mWallpaper.primaryColors == null) {
+                         connector.mEngine.requestWallpaperColors();
++                    } else {
++                        notifyWallpaperColorsChangedOnDisplay(mWallpaper, displayId);
+                     }
+                 } catch (RemoteException e) {
+                     Slog.w(TAG, "Failed to request wallpaper colors", e);

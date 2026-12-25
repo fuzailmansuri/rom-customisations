@@ -1,0 +1,75 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: IRedDragonICY <hendik.suwoto@gmail.com>
+Date: Mon, 7 Dec 2026 10:35:38 +0700
+Subject: [PATCH 096/149] wm: Apply display properties skipped during a
+ transition
+
+setDisplayProperties() is skipped while the display is in a transition,
+and finishing a transition doesn't request a traversal. The preferred
+refresh rate and content state could then stay stale until something
+else relaid out, e.g. after leaving AOD. Request a traversal for
+displays that skipped it once their transition is done.
+
+[neobuddy89: Flush from TransitionController only, after every finished
+ transition rather than once all transitions are idle]
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/a11e0617aefd55bbfc63a2be39c2f9796dd6364a
+
+---
+ .../java/com/android/server/wm/DisplayContent.java | 14 +++++++++++++-
+ .../android/server/wm/TransitionController.java    |  1 +
+ 2 files changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/services/core/java/com/android/server/wm/DisplayContent.java b/services/core/java/com/android/server/wm/DisplayContent.java
+index 04a646f42fad..167dcf1c17cf 100644
+--- a/services/core/java/com/android/server/wm/DisplayContent.java
++++ b/services/core/java/com/android/server/wm/DisplayContent.java
+@@ -672,6 +672,9 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
+     /** Caches the value whether told display manager that we have content. */
+     private boolean mLastHasContent;
+ 
++    /** Set when setDisplayProperties() was skipped because the display was in a transition. */
++    private boolean mDisplayPropertiesDeferred;
++
+     /**
+      * Indicates if animations should be disabled on this {@link DisplayContent} ({@code false}
+      * by default).
+@@ -3269,6 +3272,14 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
+         return isVisible() && !mRemoved && !mRemoving;
+     }
+ 
++    /** Requests a traversal to apply display properties skipped during a transition. */
++    void flushDeferredDisplayProperties() {
++        if (mDisplayPropertiesDeferred && !inTransition()) {
++            mDisplayPropertiesDeferred = false;
++            mWmService.requestTraversal();
++        }
++    }
++
+     void onTransitionFinished() {
+         // If the transition finished callback cannot match the token for some reason, make sure the
+         // rotated state is cleared if it is already invisible.
+@@ -5638,7 +5649,8 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
+         }
+ 
+         mLastHasContent = mTmpApplySurfaceChangesTransactionState.displayHasContent;
+-        if (!inTransition()) {
++        mDisplayPropertiesDeferred = inTransition();
++        if (!mDisplayPropertiesDeferred) {
+             mWmService.mDisplayManagerInternal.setDisplayProperties(mDisplayId,
+                     mLastHasContent,
+                     mTmpApplySurfaceChangesTransactionState.preferredRefreshRate,
+diff --git a/services/core/java/com/android/server/wm/TransitionController.java b/services/core/java/com/android/server/wm/TransitionController.java
+index 3386b9c8a2c1..23d811841218 100644
+--- a/services/core/java/com/android/server/wm/TransitionController.java
++++ b/services/core/java/com/android/server/wm/TransitionController.java
+@@ -1218,6 +1218,7 @@ class TransitionController {
+         }
+         updateRunningRemoteAnimation(record, false /* isPlaying */);
+         record.finishTransition(chain);
++        mAtm.mRootWindowContainer.forAllDisplays(DisplayContent::flushDeferredDisplayProperties);
+         mRunningLock.doNotifyLocked();
+         // Run state-validation checks when no transitions are active anymore (Note: sometimes
+         // finish can start a transition, so check afterwards -- eg. pip).

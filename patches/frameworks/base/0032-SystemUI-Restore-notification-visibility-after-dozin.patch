@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kenway214 <kenway214@outlook.com>
+Date: Sat, 15 Aug 2026 16:18:15 +0000
+Subject: [PATCH 032/149] SystemUI: Restore notification visibility after
+ dozing transition
+
+Signed-off-by: kenway214 <kenway214@outlook.com>
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/52d55df8c867d33326a9fb8ec550c80bcfc3f6e6
+
+---
+ .../DozingToGoneTransitionViewModelTest.kt      | 17 +++++++++++++++++
+ .../DozingToGoneTransitionViewModel.kt          |  9 +++++++++
+ .../SharedNotificationContainerViewModel.kt     |  2 +-
+ 3 files changed, 27 insertions(+), 1 deletion(-)
+
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/ui/viewmodel/DozingToGoneTransitionViewModelTest.kt b/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/ui/viewmodel/DozingToGoneTransitionViewModelTest.kt
+index b1448041478c..ef5b2d4f4df2 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/ui/viewmodel/DozingToGoneTransitionViewModelTest.kt
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/ui/viewmodel/DozingToGoneTransitionViewModelTest.kt
+@@ -67,6 +67,23 @@ class DozingToGoneTransitionViewModelTest : SysuiTestCase() {
+             assertThat(alpha[1]).isEqualTo(0f)
+         }
+ 
++    @Test
++    fun notificationAlpha() =
++        testScope.runTest {
++            val viewState = ViewStateAccessor()
++            val alpha by collectValues(underTest.notificationAlpha(viewState))
++
++            keyguardTransitionRepository.sendTransitionSteps(
++                from = KeyguardState.DOZING,
++                to = KeyguardState.GONE,
++                testScope,
++            )
++
++            // Starts at 0f, remains 0f during step, finishes at 1f
++            assertThat(alpha.first()).isEqualTo(0f)
++            assertThat(alpha.last()).isEqualTo(1f)
++        }
++
+     @Test
+     fun deviceEntryParentViewDisappear() =
+         testScope.runTest {
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/DozingToGoneTransitionViewModel.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/DozingToGoneTransitionViewModel.kt
+index e083926bdfc3..d03db5a49bc3 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/DozingToGoneTransitionViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/DozingToGoneTransitionViewModel.kt
+@@ -47,6 +47,15 @@ constructor(animationFlow: KeyguardTransitionAnimationFlow) : DeviceEntryIconTra
+         )
+     }
+ 
++    fun notificationAlpha(viewState: ViewStateAccessor): Flow<Float> {
++        return transitionAnimation.sharedFlow(
++            duration = 200.milliseconds,
++            onStart = { 0f },
++            onStep = { 0f },
++            onFinish = { 1f },
++        )
++    }
++
+     val nonAuthUIAlpha: Flow<Float> =
+         transitionAnimation.sharedFlow(
+             duration = TO_GONE_DURATION,
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewmodel/SharedNotificationContainerViewModel.kt b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewmodel/SharedNotificationContainerViewModel.kt
+index d72a4b83d7bd..021f237e1aff 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewmodel/SharedNotificationContainerViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewmodel/SharedNotificationContainerViewModel.kt
+@@ -773,7 +773,7 @@ constructor(
+             toAodEndStateTransitionViewModel.lockscreenAlpha to "toAodEndState",
+             toDozingEndStateTransitionViewModel.notificationAlpha to "toDozingEndState",
+             if (SceneContainerFlag.isEnabled) {
+-                dozingToGoneTransitionViewModel.lockscreenAlpha(viewState)
++                dozingToGoneTransitionViewModel.notificationAlpha(viewState)
+             } else {
+                 emptyFlow()
+             } to "dozingToGone",

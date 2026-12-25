@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Akash Srivastava <akashniki@gmail.com>
+Date: Mon, 5 Oct 2026 14:29:01 +0000
+Subject: [PATCH 113/149] SystemUI: Don't crash on backspace with an empty PIN
+
+* fixes the following crash:
+1791202258.297 10349 31082 31082 E AndroidRuntime: FATAL EXCEPTION: main
+1791202258.297 10349 31082 31082 E AndroidRuntime: Process: com.android.systemui, PID: 31082
+1791202258.297 10349 31082 31082 E AndroidRuntime: java.lang.IllegalArgumentException: Count 'n' must be non-negative, but was -1.
+1791202258.297 10349 31082 31082 E AndroidRuntime: 	at kotlin.sequences.TakeSequence$$ExternalSyntheticBUOutline0.m(go/retraceme 8b6e4851c79624f10109b2bbb22d2b21c9486cbe9df0547a9582b757c6c35539:23)
+1791202258.297 10349 31082 31082 E AndroidRuntime: 	at kotlin.text.StringsKt__StringsJVMKt.repeat(go/retraceme 8b6e4851c79624f10109b2bbb22d2b21c9486cbe9df0547a9582b757c6c35539:71)
+1791202258.297 10349 31082 31082 E AndroidRuntime: 	at com.android.systemui.bouncer.ui.composable.PinBouncerKt.sendAccessibilityEvent(go/retraceme 8b6e4851c79624f10109b2bbb22d2b21c9486cbe9df0547a9582b757c6c35539:100)
+1791202258.297 10349 31082 31082 E AndroidRuntime: 	at com.android.systemui.bouncer.ui.composable.PinBouncerKt$$ExternalSyntheticLambda12.invoke(go/retraceme 8b6e4851c79624f10109b2bbb22d2b21c9486cbe9df0547a9582b757c6c35539:70)
+1791202258.297 10349 31082 31082 E AndroidRuntime: 	at com.android.systemui.bouncer.ui.composable.PinBouncerKt$pinPadButtonInput$1$2$1$1.invokeSuspend(go/retraceme 8b6e4851c79624f10109b2bbb22d2b21c9486cbe9df0547a9582b757c6c35539:348)
+
+Source: https://github.com/Neoteric-OS/android_frameworks_base/commit/bacdcf063ef9254e40ce22a2926cf5444fb3f496
+
+---
+ .../com/android/systemui/bouncer/ui/composable/PinBouncer.kt  | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/bouncer/ui/composable/PinBouncer.kt b/packages/SystemUI/compose/features/src/com/android/systemui/bouncer/ui/composable/PinBouncer.kt
+index d5d735cb272c..2a5a5cdd4da6 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/bouncer/ui/composable/PinBouncer.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/bouncer/ui/composable/PinBouncer.kt
+@@ -636,6 +636,10 @@ private fun sendAccessibilityEvent(
+     }
+ 
+     val event = eventFactory()
++    // Backspace on an empty PIN deletes nothing.
++    if (event is PinAccessibilityEvent.CharacterDeleted && event.pinLengthBeforeChange == 0) {
++        return
++    }
+ 
+     view.sendAccessibilityEventUnchecked(
+         AccessibilityEvent(AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED).apply {

@@ -1,0 +1,121 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Fengjiang Li <fengjial@google.com>
+Date: Fri, 4 Sep 2026 16:26:37 +0000
+Subject: [PATCH 12/30] [MemoryLeak] Fix leak of ActivityContext from stats log
+ tasks
+
+Inject HomeScreenRepository to build AtomInfo synchronously and post
+stats write on UI_HELPER_EXECUTOR to avoid holding ActivityContext
+in background tasks.
+
+Fix: 556885565
+Flag: EXEMPT BUGFIX
+Test: presubmit
+Cherrypick-From: https://googleplex-android-review.googlesource.com/q/commit:06e48b3b22a198a7dbbdd4c187d3ce3b339f2908
+Merged-In: Ibd7ed88547f29ed9f573686e7c58d219ca9c1526
+Change-Id: Ibd7ed88547f29ed9f573686e7c58d219ca9c1526
+
+Source: https://github.com/LineageOS/android_packages_apps_Launcher3/commit/44f620efde7f0e6449f826cf330464ce7eeed20c
+
+---
+ .../logging/StatsLogCompatManager.kt          | 57 +++++++++++--------
+ 1 file changed, 32 insertions(+), 25 deletions(-)
+
+diff --git a/quickstep/src/com/android/quickstep/logging/StatsLogCompatManager.kt b/quickstep/src/com/android/quickstep/logging/StatsLogCompatManager.kt
+index aaa77cb2bd..42ff82820a 100644
+--- a/quickstep/src/com/android/quickstep/logging/StatsLogCompatManager.kt
++++ b/quickstep/src/com/android/quickstep/logging/StatsLogCompatManager.kt
+@@ -26,9 +26,10 @@ import android.view.View
+ import androidx.annotation.WorkerThread
+ import androidx.slice.SliceItem
+ import com.android.internal.jank.Cuj
+-import com.android.launcher3.LauncherModel
+ import com.android.launcher3.LauncherSettings.Favorites
+ import com.android.launcher3.Utilities
++import com.android.launcher3.concurrent.annotations.LightweightBackground
++import com.android.launcher3.concurrent.annotations.LightweightBackgroundPriority.UI
+ import com.android.launcher3.dagger.ApplicationContext
+ import com.android.launcher3.display.DisplayController
+ import com.android.launcher3.logger.LauncherAtom
+@@ -90,14 +91,14 @@ import com.android.launcher3.logging.StatsLogManager.StatsLatencyLogger.LatencyT
+ import com.android.launcher3.logging.StatsLogManager.StatsLogger
+ import com.android.launcher3.model.data.CollectionInfo
+ import com.android.launcher3.model.data.ItemInfo
+-import com.android.launcher3.util.Executors.MODEL_EXECUTOR
++import com.android.launcher3.model.repository.HomeScreenRepository
+ import com.android.launcher3.util.LogConfig
+ import com.android.launcher3.views.ActivityContext
+ import com.android.systemui.shared.system.InteractionJankMonitorWrapper
+ import com.android.systemui.shared.system.SysUiStatsLog
+ import java.util.concurrent.CopyOnWriteArrayList
++import java.util.concurrent.Executor
+ import javax.inject.Inject
+-import javax.inject.Provider
+ 
+ /**
+  * This class calls StatsLog compile time generated methods.
+@@ -117,7 +118,8 @@ object StatsLogCompatManager {
+     constructor(
+         @ApplicationContext private val context: Context,
+         displayController: DisplayController,
+-        private val modelProvider: Provider<LauncherModel>,
++        private val homeScreenRepository: HomeScreenRepository,
++        @LightweightBackground(priority = UI) private val bgExecutor: Executor,
+     ) : StatsLogger {
+ 
+         private var mItemInfo: ItemInfo? = DEFAULT_ITEM_INFO
+@@ -204,28 +206,33 @@ object StatsLogCompatManager {
+             if (mSlice == null && mSliceItem != null)
+                 mSlice = Slice.newBuilder().setUri(mSliceItem!!.slice!!.uri.toString()).build()
+ 
+-            if (mSlice != null) {
+-                MODEL_EXECUTOR.execute {
+-                    val itemInfoBuilder = LauncherAtom.ItemInfo.newBuilder().setSlice(mSlice)
+-                    mContainerInfo?.let { itemInfoBuilder.setContainerInfo(it) }
+-                    write(event, applyOverwrites(itemInfoBuilder.build()))
+-                }
+-                return
+-            }
++            try {
++                val atomInfo =
++                    if (mSlice != null) {
++                        val itemInfoBuilder = LauncherAtom.ItemInfo.newBuilder().setSlice(mSlice)
++                        mContainerInfo?.let { itemInfoBuilder.setContainerInfo(it) }
++                        applyOverwrites(itemInfoBuilder.build())
++                    } else {
++                        val info = mItemInfo ?: return
++                        val collectionInfo =
++                            if (info.container > 0) {
++                                homeScreenRepository.workspaceState.value[info.container]
++                                    as? CollectionInfo
++                            } else null
++                        val proto =
++                            if (info === DEFAULT_ITEM_INFO) {
++                                LauncherAtom.ItemInfo.getDefaultInstance()
++                            } else {
++                                info.buildProto(collectionInfo, context)
++                            }
++                        applyOverwrites(proto)
++                    }
+ 
+-            val info = mItemInfo ?: return
+-
+-            // If the item is inside a collection, fetch collection info and then write to StatsLog
+-            modelProvider.get().enqueueModelUpdateTask { _, dataModel, _ ->
+-                write(
+-                    event,
+-                    applyOverwrites(
+-                        info.buildProto(
+-                            dataModel.itemsIdMap[info.container] as? CollectionInfo,
+-                            context,
+-                        )
+-                    ),
+-                )
++                bgExecutor.execute {
++                    write(event, atomInfo)
++                }
++            } finally {
++                activityContext = null
+             }
+         }
+ 

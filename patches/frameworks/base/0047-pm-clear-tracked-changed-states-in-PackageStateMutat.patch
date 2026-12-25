@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: You Tian <q1575825411@gmail.com>
+Date: Thu, 7 May 2026 02:04:22 +0000
+Subject: [PATCH 047/149] pm: clear tracked changed states in
+ PackageStateMutator
+
+PackageStateMutator is owned by PackageManagerService and reused across
+package state mutation commits. It tracks changed package states during
+a mutation and notifies them from onFinished().
+
+However, the tracked states are not cleared after notification. This can
+retain stale package state references and cause later mutation commits
+to notify package states that were not changed by the current mutation.
+
+Clear the tracked states when finishing a mutation. Use a finally block
+so the mutator is reset even if one of the callbacks throws.
+
+Test: m services
+Change-Id: I8ae1348823aadf407e86bbd2bd51f0f81af552fc
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/ca9f09c03e83751d82f5fadd96597a768cd76eaf
+
+---
+ .../android/server/pm/pkg/mutate/PackageStateMutator.java | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/services/core/java/com/android/server/pm/pkg/mutate/PackageStateMutator.java b/services/core/java/com/android/server/pm/pkg/mutate/PackageStateMutator.java
+index 0265f4e811e5..9a982560d800 100644
+--- a/services/core/java/com/android/server/pm/pkg/mutate/PackageStateMutator.java
++++ b/services/core/java/com/android/server/pm/pkg/mutate/PackageStateMutator.java
+@@ -113,8 +113,12 @@ public class PackageStateMutator {
+     }
+ 
+     public void onFinished() {
+-        for (int index = 0; index < mChangedStates.size(); index++) {
+-            mChangedStates.valueAt(index).onChanged();
++        try {
++            for (int index = 0; index < mChangedStates.size(); index++) {
++                mChangedStates.valueAt(index).onChanged();
++            }
++        } finally {
++            mChangedStates.clear();
+         }
+     }
+ 

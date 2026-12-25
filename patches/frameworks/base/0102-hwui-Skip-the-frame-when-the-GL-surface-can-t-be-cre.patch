@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Joey <joey@evolution-x.org>
+Date: Sun, 20 Dec 2026 23:45:24 +0800
+Subject: [PATCH 102/149] hwui: Skip the frame when the GL surface can't be
+ created
+
+WrapBackendRenderTarget() can return null, and the GL pipeline passed
+the result to renderFrame() without checking it. RenderThread then died
+with a null pointer dereference at 0x28. On raphael this crashed
+Messenger several times in a row.
+
+Report a failed draw instead, the same as AOSP does in Android 17 QPR2.
+The Vulkan pipeline already handles this case.
+
+Change-Id: I500b85f6d507ed2baa7330e2d89691125b58ced4
+Assisted-by: LLM
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/ab9ea9027f19122c8f0b58f19e6516af91a96247
+
+---
+ libs/hwui/pipeline/skia/SkiaOpenGLPipeline.cpp | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/libs/hwui/pipeline/skia/SkiaOpenGLPipeline.cpp b/libs/hwui/pipeline/skia/SkiaOpenGLPipeline.cpp
+index 66ceb4aa448c..71ce4c88e3e9 100644
+--- a/libs/hwui/pipeline/skia/SkiaOpenGLPipeline.cpp
++++ b/libs/hwui/pipeline/skia/SkiaOpenGLPipeline.cpp
+@@ -160,6 +160,10 @@ IRenderPipeline::DrawResult SkiaOpenGLPipeline::draw(
+         preTransform = SkMatrix::I();
+     }
+ 
++    if (surface.get() == nullptr) {
++        return {false, -1, android::base::unique_fd{}};
++    }
++
+     SkPoint lightCenter = preTransform.mapPoint({lightGeometry.center.x, lightGeometry.center.y});
+     LightGeometry localGeometry = lightGeometry;
+     localGeometry.center.x = lightCenter.fX;

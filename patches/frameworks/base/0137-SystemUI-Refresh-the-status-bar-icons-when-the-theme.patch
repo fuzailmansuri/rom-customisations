@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:23:28 +0530
+Subject: [PATCH 137/149] SystemUI: Refresh the status bar icons when the theme
+ changes
+
+---
+ .../interactor/StatusBarIconRefreshInteractor.kt  | 15 +++++++++++++++
+ .../statusbar/core/StatusBarOrchestratorKosmos.kt |  2 ++
+ 2 files changed, 17 insertions(+)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/domain/interactor/StatusBarIconRefreshInteractor.kt b/packages/SystemUI/src/com/android/systemui/statusbar/domain/interactor/StatusBarIconRefreshInteractor.kt
+index 69a33b9d3a0e..2a8f0f87f824 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/domain/interactor/StatusBarIconRefreshInteractor.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/domain/interactor/StatusBarIconRefreshInteractor.kt
+@@ -24,6 +24,7 @@ import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.DisplayAw
+ import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.PerDisplaySingleton
+ import com.android.systemui.statusbar.data.repository.StatusBarConfigurationController
+ import com.android.systemui.statusbar.phone.ui.StatusBarIconController
++import com.android.systemui.statusbar.policy.ConfigurationController
+ import com.android.systemui.statusbar.policy.ConfigurationController.ConfigurationListener
+ import javax.inject.Inject
+ 
+@@ -42,6 +43,7 @@ class StatusBarIconRefreshInteractorImpl
+ constructor(
+     @DisplayAware private val displayId: Int,
+     @DisplayAware private val statusBarConfigurationController: StatusBarConfigurationController,
++    private val appConfigurationController: ConfigurationController,
+     private val statusBarIconController: StatusBarIconController,
+ ) : StatusBarIconRefreshInteractor {
+ 
+@@ -52,12 +54,25 @@ constructor(
+             }
+         }
+ 
++    /**
++     * Icon overlays were switched: the views still hold the drawings from before. An overlay of
++     * SystemUI changes only the configuration of the app, which its windows are not told about.
++     */
++    private val themeListener =
++        object : ConfigurationListener {
++            override fun onThemeChanged() {
++                statusBarIconController.refreshIconGroups(displayId)
++            }
++        }
++
+     override fun start() {
+         statusBarConfigurationController.addCallback(configurationListener)
++        appConfigurationController.addCallback(themeListener)
+     }
+ 
+     override fun stop() {
+         statusBarConfigurationController.removeCallback(configurationListener)
++        appConfigurationController.removeCallback(themeListener)
+     }
+ }
+ 
+diff --git a/packages/SystemUI/tests/utils/src/com/android/systemui/statusbar/core/StatusBarOrchestratorKosmos.kt b/packages/SystemUI/tests/utils/src/com/android/systemui/statusbar/core/StatusBarOrchestratorKosmos.kt
+index d6241e0616fb..9b91e75eebd4 100644
+--- a/packages/SystemUI/tests/utils/src/com/android/systemui/statusbar/core/StatusBarOrchestratorKosmos.kt
++++ b/packages/SystemUI/tests/utils/src/com/android/systemui/statusbar/core/StatusBarOrchestratorKosmos.kt
+@@ -41,6 +41,7 @@ import com.android.systemui.statusbar.multiDisplayStatusBarLogger
+ import com.android.systemui.statusbar.phone.fakeAutoHideControllerStore
+ import com.android.systemui.statusbar.phone.mockAutoHideController
+ import com.android.systemui.statusbar.phone.ui.statusBarIconController
++import com.android.systemui.statusbar.policy.configurationController
+ import com.android.systemui.statusbar.policy.statusBarConfigurationController
+ import com.android.systemui.statusbar.window.data.repository.fakeStatusBarWindowStatePerDisplayRepository
+ import com.android.systemui.statusbar.window.fakeStatusBarWindowController
+@@ -67,6 +68,7 @@ val Kosmos.statusBarIconRefreshInteractor by
+         StatusBarIconRefreshInteractorImpl(
+             applicationContext.displayId,
+             statusBarConfigurationController,
++            configurationController,
+             statusBarIconController,
+         )
+     }

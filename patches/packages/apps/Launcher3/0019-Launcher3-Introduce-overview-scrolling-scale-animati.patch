@@ -1,0 +1,158 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LibXZR <i@xzr.moe>
+Date: Sat, 5 Feb 2022 16:33:05 +0800
+Subject: [PATCH 19/30] Launcher3: Introduce overview scrolling scale animation
+
+This vivid animation enables users to perceive more clearly
+about the switching of the task cards.
+
+Change-Id: Ie1350d6bda2d311f70f9be7cff47b0abe7e00cad
+Signed-off-by: LibXZR <i@xzr.moe>
+
+Fix discontinuous animation when dismissing taskcards on
+ the right side
+
+Cards should never be scale down in this animation.
+
+Change-Id: I759492390eb8f1a2b9023c2d264f0e7191b17108
+Signed-off-by: LibXZR <i@xzr.moe>
+
+Recalculate scroll scale on layout
+
+Edge case exist that when there's only one task,
+onScrollChanged() won't be called so the last scale
+from the recycled view is showed, leading to wrong
+display size.
+
+Change-Id: If8a189ba6b854ed486283d43b8a0ac3e4bb4e9f2
+Signed-off-by: LibXZR <i@xzr.moe>
+
+markakash: update for Android 17
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+Signed-off-by: Mohammad Hasan Keramat J <ikeramat@protonmail.com>
+Change-Id: I900366e35782e13e248590e52e8bc95919c47f73
+Signed-off-by: SahilSonar <sss.sonar2003@gmail.com>
+
+Source: https://github.com/neoteric-os/android_packages_apps_Launcher3/commit/7c9a4ec1c753941931466cd1b68c14d4fd381958
+Change-Id: Ie50d9aed713042b8525b1d85b2e50d6198e00f77
+
+---
+ .../android/quickstep/views/RecentsView.java  | 34 +++++++++++++++++++
+ .../com/android/quickstep/views/TaskView.kt   |  4 +++
+ res/values/neoteric_dimens.xml                | 11 ++++++
+ 3 files changed, 49 insertions(+)
+ create mode 100644 res/values/neoteric_dimens.xml
+
+diff --git a/quickstep/src/com/android/quickstep/views/RecentsView.java b/quickstep/src/com/android/quickstep/views/RecentsView.java
+index 4ca0a119f5..c065749e5f 100644
+--- a/quickstep/src/com/android/quickstep/views/RecentsView.java
++++ b/quickstep/src/com/android/quickstep/views/RecentsView.java
+@@ -20,6 +20,8 @@ import static android.app.ActivityTaskManager.INVALID_TASK_ID;
+ import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
+ import static android.os.Trace.traceBegin;
+ import static android.os.Trace.traceEnd;
++import static android.view.Surface.ROTATION_0;
++import static android.view.Surface.ROTATION_180;
+ import static android.view.View.MeasureSpec.EXACTLY;
+ import static android.view.View.MeasureSpec.makeMeasureSpec;
+ 
+@@ -33,6 +35,7 @@ import static com.android.internal.jank.Cuj.CUJ_LAUNCHER_RECENTS_TO_HOME;
+ import static com.android.launcher3.AbstractFloatingView.TYPE_REBIND_SAFE;
+ import static com.android.launcher3.BaseActivity.STATE_HANDLER_INVISIBILITY_FLAGS;
+ import static com.android.launcher3.Flags.enableLowResThumbnailPreloading;
++import static com.android.launcher3.LauncherAnimUtils.SCALE_PROPERTY;
+ import static com.android.launcher3.LauncherAnimUtils.SUCCESS_TRANSITION_PROGRESS;
+ import static com.android.launcher3.LauncherAnimUtils.VIEW_BACKGROUND_COLOR;
+ import static com.android.launcher3.QuickstepTransitionManager.RECENTS_LAUNCH_DURATION;
+@@ -596,6 +599,8 @@ public abstract class RecentsView<
+ 
+     protected Map<TaskView, Integer> mTaskViewsDismissPrimaryTranslations = new HashMap<>();
+ 
++    private float mScrollScale = 1f;
++
+     /**
+      * TODO: Call reloadIdNeeded in onTaskStackChanged.
+      */
+@@ -936,6 +941,8 @@ public abstract class RecentsView<
+         mContainer.getViewCache().setCacheSize(R.layout.digital_wellbeing_toast, 5);
+ 
+         mTintingColor = getForegroundScrimDimColor(context);
++
++        mScrollScale = getResources().getFloat(R.dimen.overview_scroll_scale);
+     }
+ 
+     protected abstract void initialiseInjectables();
+@@ -3861,6 +3868,7 @@ public abstract class RecentsView<
+         setImportantForAccessibility(isModal() ? IMPORTANT_FOR_ACCESSIBILITY_NO
+                 : IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+         recalculateTaskViewScreenEdgeIntersections();
++        doScrollScale();
+     }
+ 
+     private void updatePivots() {
+@@ -5738,6 +5746,32 @@ public abstract class RecentsView<
+     protected void onScrollChanged(int l, int t, int oldl, int oldt) {
+         super.onScrollChanged(l, t, oldl, oldt);
+         dispatchScrollChanged();
++        doScrollScale();
++    }
++
++    private void doScrollScale() {
++        if (showAsGrid())
++            return;
++
++        boolean isInLandscape = mOrientationState.getTouchRotation() != ROTATION_0
++                                && mOrientationState.getTouchRotation() != ROTATION_180;
++        int childCount = Math.min(mPageScrolls.length, getChildCount());
++        int curScroll = isInLandscape ? getScrollY() : getScrollX();
++
++        for (int i = 0; i < childCount; i++) {
++            View child = getChildAt(i);
++            int scaleArea = child.getWidth() + mPageSpacing;
++            int childPosition = mPageScrolls[i];
++            int scrollDelta = Math.abs(curScroll - childPosition);
++            if (scrollDelta > scaleArea) {
++                child.setScaleX(mScrollScale);
++                child.setScaleY(mScrollScale);
++            } else {
++                float scale = mapToRange(scrollDelta, 0, scaleArea, 1f, mScrollScale, LINEAR);
++                child.setScaleX(scale);
++                child.setScaleY(scale);
++            }
++        }
+     }
+ 
+     /**
+diff --git a/quickstep/src/com/android/quickstep/views/TaskView.kt b/quickstep/src/com/android/quickstep/views/TaskView.kt
+index f530ac84ed..d9da416c69 100644
+--- a/quickstep/src/com/android/quickstep/views/TaskView.kt
++++ b/quickstep/src/com/android/quickstep/views/TaskView.kt
+@@ -1773,6 +1773,10 @@ constructor(
+     fun getSizeAdjustment(fullscreenEnabled: Boolean) = if (fullscreenEnabled) nonGridScale else 1f
+ 
+     private fun applyScale() {
++        /* This is now only for grid mode on tablets. Unconditionally calling this breaks
++         * our overview scrolling animation. Block this method, otherwise we have to
++         * introduce a multivalue scale fusion class to handle this. */
++        if (!container.deviceProfile.deviceProperties.isLargeScreen) return
+         val scale =
+             persistentScale *
+                 dismissScale *
+diff --git a/res/values/neoteric_dimens.xml b/res/values/neoteric_dimens.xml
+new file mode 100644
+index 0000000000..3e9e8a4160
+--- /dev/null
++++ b/res/values/neoteric_dimens.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2024 Neoteric OS
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++
++    <!-- Overview scrolling scale animation -->
++    <dimen name="overview_scroll_scale">0.9</dimen>
++
++</resources>

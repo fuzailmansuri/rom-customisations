@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mohammad Hasan Keramat J <ikeramat@protonmail.com>
+Date: Mon, 15 Jan 2024 15:41:22 +0330
+Subject: [PATCH 118/149] BluetoothControllerImpl: Add null exception for
+ getBatteryLevel()
+
+12-27 16:36:41.347  1642  1642 E AndroidRuntime: java.lang.NullPointerException: Attempt to read from field 'android.bluetooth.BluetoothDevice com.android.settingslib.bluetooth.CachedBluetoothDevice.mDevice' on a null object reference in method 'int com.android.systemui.statusbar.policy.BluetoothControllerImpl.getBatteryLevel()'
+
+Change-Id: I1d78c50dc5ec9d8d5c295830339a09c2847dbd8a
+Signed-off-by: Mohammad Hasan Keramat J <ikeramat@protonmail.com>
+Source: https://github.com/Neoteric-OS/android_frameworks_base/commit/581d94c683e4da2d1aa579f27dd39a85bc92820c
+
+---
+ .../systemui/statusbar/policy/BluetoothControllerImpl.java      | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/policy/BluetoothControllerImpl.java b/packages/SystemUI/src/com/android/systemui/statusbar/policy/BluetoothControllerImpl.java
+index be0fe2594ed4..9173283a2a56 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/policy/BluetoothControllerImpl.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/policy/BluetoothControllerImpl.java
+@@ -330,7 +330,7 @@ public class BluetoothControllerImpl implements BluetoothController, BluetoothCa
+ 
+     @Override
+     public int getBatteryLevel() {
+-        if (!mConnectedDevices.isEmpty()) {
++        if (!mConnectedDevices.isEmpty() && mConnectedDevices.get(0) != null) {
+             return mConnectedDevices.get(0).getBatteryLevel();
+         }
+         return -1;

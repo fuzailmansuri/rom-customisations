@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: beingashwani <ashwanic177@gmail.com>
+Date: Sat, 28 Nov 2026 13:37:00 +0000
+Subject: [PATCH 043/149] SystemUI: Fix per-frame blur RenderEffect
+ recompilation causing jank
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/7a0c70ccdd0bb690e8f070f27b39c529c2c83451
+
+---
+ .../stack/NotificationStackScrollLayoutController.java | 10 ++++++++++
+ .../ui/viewbinder/NotificationScrollViewBinder.kt      |  3 ++-
+ .../ui/viewbinder/SharedNotificationContainerBinder.kt |  3 ++-
+ 3 files changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayoutController.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayoutController.java
+index f65c4fdebb24..c42fe0d0c3c0 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayoutController.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayoutController.java
+@@ -1479,7 +1479,17 @@ public class NotificationStackScrollLayoutController implements Dumpable {
+      *
+      * @param blurRadius Radius of blur
+      */
++    private float mLastAppliedBlurRadius = -1f;
++
+     public void setBlurRadius(float blurRadius) {
++        // Skip sub-pixel radius changes so the RenderEffect is not rebuilt every frame, but
++        // always apply the switch to and from no blur exactly.
++        if (blurRadius == mLastAppliedBlurRadius
++                || (blurRadius > 0f && mLastAppliedBlurRadius > 0f
++                        && Math.abs(blurRadius - mLastAppliedBlurRadius) < 1f)) {
++            return;
++        }
++        mLastAppliedBlurRadius = blurRadius;
+         if (blurRadius > 0.0f) {
+             debugLog(() ->
+                     "Setting blur RenderEffect for NotificationStackScrollLayoutController with "
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewbinder/NotificationScrollViewBinder.kt b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewbinder/NotificationScrollViewBinder.kt
+index ad22b9d5c45e..5bf5f528aee6 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewbinder/NotificationScrollViewBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewbinder/NotificationScrollViewBinder.kt
+@@ -39,6 +39,7 @@ import javax.inject.Inject
+ import kotlin.coroutines.CoroutineContext
+ import kotlinx.coroutines.DisposableHandle
+ import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.distinctUntilChanged
+ import kotlinx.coroutines.flow.filter
+ 
+ /** Binds the [NotificationScrollView], SceneContainer only. */
+@@ -96,7 +97,7 @@ constructor(
+             launch { viewModel.expandFraction.collectTraced { view.setExpandFraction(it) } }
+             launch { viewModel.qsExpandFraction.collectTraced { view.setQsExpandFraction(it) } }
+             if (Flags.notificationShadeBlur()) {
+-                launch { viewModel.blurRadius.collect(view::setBlurRadius) }
++                launch { viewModel.blurRadius.distinctUntilChanged().collect(view::setBlurRadius) }
+             }
+             if (Flags.notificationShadeBlur() || Flags.fixNsslBlockingQs()) {
+                 launch { viewModel.interactive.collectTraced(view::setInteractive) }
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewbinder/SharedNotificationContainerBinder.kt b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewbinder/SharedNotificationContainerBinder.kt
+index 1d63f72ad0f0..cf702d440367 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewbinder/SharedNotificationContainerBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewbinder/SharedNotificationContainerBinder.kt
+@@ -43,6 +43,7 @@ import kotlin.coroutines.CoroutineContext
+ import kotlinx.coroutines.CoroutineDispatcher
+ import kotlinx.coroutines.DisposableHandle
+ import kotlinx.coroutines.flow.combine
++import kotlinx.coroutines.flow.distinctUntilChanged
+ import kotlinx.coroutines.flow.map
+ import kotlinx.coroutines.launch
+ 
+@@ -195,7 +196,7 @@ constructor(
+                     }
+ 
+                     if (Flags.bouncerUiRevamp()) {
+-                        launch { viewModel.blurRadius.collect { controller.setBlurRadius(it) } }
++                        launch { viewModel.blurRadius.distinctUntilChanged().collect { controller.setBlurRadius(it) } }
+                     }
+ 
+                     // When SceneContainer is enabled. fading keyguard elements during this

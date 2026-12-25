@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Akash Srivastava <akashniki@gmail.com>
+Date: Sun, 4 Oct 2026 11:41:00 +0000
+Subject: [PATCH 114/149] SystemUI: Don't crash when swiping to expand a
+ non-expandable notification
+
+Fixes the following crash:
+1791103604.895 10349 27430 27430 E AndroidRuntime: FATAL EXCEPTION: main
+1791103604.895 10349 27430 27430 E AndroidRuntime: Process: com.android.systemui, PID: 27430
+1791103604.895 10349 27430 27430 E AndroidRuntime: java.lang.IllegalArgumentException: Cannot coerce value to an empty range: maximum 224.0 is less than minimum 252.0.
+1791103604.895 10349 27430 27430 E AndroidRuntime: 	at kotlin.ranges.RangesKt.coerceIn(dex-id-a271cf45bc37dd1f8ed97692e3b78fb2819d949f:88)
+1791103604.895 10349 27430 27430 E AndroidRuntime: 	at com.android.systemui.notifications.ui.composable.SwipeToExpandNotificationNode$swipeToExpandPointerInput$2$$ExternalSyntheticLambda1.invoke(go/retraceme 8b6e4851c79624f10109b2bbb22d2b21c9486cbe9df0547a9582b757c6c35539:26)
+1791103604.895 10349 27430 27430 E AndroidRuntime: 	at com.android.compose.gesture.effect.OffsetOverscrollEffect.applyToScroll-Rhakbz0(go/retraceme 8b6e4851c79624f10109b2bbb22d2b21c9486cbe9df0547a9582b757c6c35539:130)
+1791103604.895 10349 27430 27430 E AndroidRuntime: 	at com.android.systemui.notifications.ui.composable.SwipeToExpandNotificationNode$swipeToExpandPointerInput$2.invokeSuspend$processDrag(go/retraceme 8b6e4851c79624f10109b2bbb22d2b21c9486cbe9df0547a9582b757c6c35539:73)
+
+Source: https://github.com/Neoteric-OS/android_frameworks_base/commit/8e9bc9435007c93308f52e73b50c5a49c607837c
+
+---
+ .../ui/composable/SwipeToExpandNotificationModifier.kt         | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/notifications/ui/composable/SwipeToExpandNotificationModifier.kt b/packages/SystemUI/compose/features/src/com/android/systemui/notifications/ui/composable/SwipeToExpandNotificationModifier.kt
+index 617733f7a278..f8d0aed1c27a 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/notifications/ui/composable/SwipeToExpandNotificationModifier.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/notifications/ui/composable/SwipeToExpandNotificationModifier.kt
+@@ -213,7 +213,8 @@ private class SwipeToExpandNotificationNode(
+             var isExpanding = false
+             var currentHeight = targetView.actualHeight.toFloat()
+             val collapsedHeight = targetView.collapsedHeight.toFloat()
+-            val expandedHeight = targetView.maxContentHeight.toFloat()
++            // maxContentHeight can be below the collapsed height for non-expandable rows.
++            val expandedHeight = maxOf(targetView.maxContentHeight.toFloat(), collapsedHeight)
+ 
+             /** Inline helper to handle the drag for an expansion. */
+             fun processDrag(dragAmount: Float) {

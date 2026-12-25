@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Joey <joey@evolution-x.org>
+Date: Wed, 19 Aug 2026 22:19:37 +0900
+Subject: [PATCH 055/149] animation: fix incorrect glyph index in
+ TextInterpolator run check
+
+updatePositionsAndFonts() referenced fontRun.start instead of the
+loop variable i for both the glyph ID lookup and base array index,
+so only the first glyph of each run was ever compared, against
+itself, every iteration. Real mismatches later in a run passed
+silently while a transient first-glyph mismatch crashed SystemUI
+via IllegalArgumentException during weight-interpolated AOD/
+lockscreen clock reshapes.
+
+Test: Reproduced NumberOverlapClockViewGroup crash, confirmed fixed
+Assisted-by: Claude/sonnet-5
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/acfc2d8fc54d9eb4f08f2e231505437bced2d22b
+
+---
+ .../src/com/android/systemui/animation/TextInterpolator.kt  | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/packages/SystemUI/animation/src/com/android/systemui/animation/TextInterpolator.kt b/packages/SystemUI/animation/src/com/android/systemui/animation/TextInterpolator.kt
+index aa67a5afa53e..4de78dae66ee 100644
+--- a/packages/SystemUI/animation/src/com/android/systemui/animation/TextInterpolator.kt
++++ b/packages/SystemUI/animation/src/com/android/systemui/animation/TextInterpolator.kt
+@@ -429,10 +429,10 @@ class TextInterpolator(
+                     val newFont = newRun.glyphs.getFont(fontRun.start)
+                     for (i in fontRun.start until fontRun.end) {
+                         require(
+-                            newRun.glyphs.getGlyphId(fontRun.start) ==
+-                                baseRun.glyphIds[fontRun.start]
++                            newRun.glyphs.getGlyphId(i) ==
++                                baseRun.glyphIds[i]
+                         ) {
+-                            "The new layout has different glyph ID at ${fontRun.start}"
++                            "The new layout has different glyph ID at $i"
+                         }
+                         require(newFont === newRun.glyphs.getFont(i)) {
+                             "The new layout has different font run." +

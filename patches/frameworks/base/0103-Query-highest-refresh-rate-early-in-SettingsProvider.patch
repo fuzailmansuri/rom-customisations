@@ -1,0 +1,156 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: bkchoi <bkchoi@google.com>
+Date: Fri, 31 Jul 2026 14:14:02 -0700
+Subject: [PATCH 103/149] Query highest refresh rate early in SettingsProvider
+ to prevent deadlock
+
+Querying DisplayManagerService from UpgradeController while holding
+SettingsProvider.mLock can lead to a deadlock.
+
+To prevent this, query and cache the highest refresh rate for the default
+display during SettingsProvider.onCreate() before acquiring mLock, and
+use the cached value during settings upgrade.
+
+Bug: 541249961
+Test: atest SettingsProviderTest
+Flag: EXEMPT BUGFIX
+
+Change-Id: I7c179acd389c608fa0acc258ad544313da3cb6cb
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/92d509fdfdcb9a5a96dd562c06426609ca2285da
+
+---
+ .../providers/settings/SettingsProvider.java  | 36 +++++++++----------
+ .../settings/UpgradeControllerTest.java       | 14 ++++----
+ 2 files changed, 22 insertions(+), 28 deletions(-)
+
+diff --git a/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java b/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
+index bf2fc4c5d8ca..c1aeaec2138d 100644
+--- a/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
++++ b/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
+@@ -417,6 +417,8 @@ public class SettingsProvider extends ContentProvider {
+     @GuardedBy("mLock")
+     private boolean mSyncConfigDisabledUntilReboot;
+ 
++    private float mHighestRefreshRate = RefreshRateSettingsUtils.DEFAULT_REFRESH_RATE;
++
+     @ChangeId
+     @EnabledSince(targetSdkVersion=android.os.Build.VERSION_CODES.S)
+     private static final long ENFORCE_READ_PERMISSION_FOR_MULTI_SIM_DATA_CALL = 172670679L;
+@@ -429,6 +431,10 @@ public class SettingsProvider extends ContentProvider {
+     public boolean onCreate() {
+         Settings.setInSystemServer();
+ 
++        // Query DisplayManagerService before acquiring mLock to prevent a deadlock.
++        mHighestRefreshRate =
++                RefreshRateSettingsUtils.findHighestRefreshRateForDefaultDisplay(getContext());
++
+         Handler handler;
+         synchronized (mLock) {
+             mUserManager = UserManager.get(getContext());
+@@ -3178,6 +3184,11 @@ public class SettingsProvider extends ContentProvider {
+         };
+     }
+ 
++    @VisibleForTesting
++    float getStoredHighestRefreshRate() {
++        return mHighestRefreshRate;
++    }
++
+     @VisibleForTesting
+     void injectServices(UserManager userManager, IPackageManager packageManager,
+             SystemConfigManager sysConfigManager) {
+@@ -4411,15 +4422,8 @@ public class SettingsProvider extends ContentProvider {
+             private final int mUserId;
+             private final int mDeviceId;
+ 
+-            private final Injector mInjector;
+-
+-            UpgradeController(int userId, int deviceId) {
+-                this(/* injector= */ null, userId, deviceId);
+-            }
+-
+             @VisibleForTesting
+-            UpgradeController(Injector injector, int userId, int deviceId) {
+-                mInjector = injector == null ? new Injector() : injector;
++            UpgradeController(int userId, int deviceId) {
+                 mUserId = userId;
+                 mDeviceId = deviceId;
+             }
+@@ -6749,14 +6753,13 @@ public class SettingsProvider extends ContentProvider {
+                             systemSettings.getSettingLocked(Settings.System.PEAK_REFRESH_RATE);
+                     final Setting minRefreshRateSetting =
+                             systemSettings.getSettingLocked(Settings.System.MIN_REFRESH_RATE);
+-                    float highestRefreshRate =
+-                            mInjector.findHighestRefreshRateForDefaultDisplay(getContext());
+ 
+                     if (!peakRefreshRateSetting.isNull()) {
+                         try {
+                             float peakRefreshRate =
+                                     Float.parseFloat(peakRefreshRateSetting.getValue());
+-                            if (Math.round(peakRefreshRate) == Math.round(highestRefreshRate)) {
++                            if (Math.round(peakRefreshRate)
++                                    == Math.round(getStoredHighestRefreshRate())) {
+                                 systemSettings.insertSettingLocked(
+                                         Settings.System.PEAK_REFRESH_RATE,
+                                         String.valueOf(Float.POSITIVE_INFINITY),
+@@ -6773,7 +6776,8 @@ public class SettingsProvider extends ContentProvider {
+                         try {
+                             float minRefreshRate =
+                                     Float.parseFloat(minRefreshRateSetting.getValue());
+-                            if (Math.round(minRefreshRate) == Math.round(highestRefreshRate)) {
++                            if (Math.round(minRefreshRate)
++                                    == Math.round(getStoredHighestRefreshRate())) {
+                                 systemSettings.insertSettingLocked(
+                                         Settings.System.MIN_REFRESH_RATE,
+                                         String.valueOf(Float.POSITIVE_INFINITY),
+@@ -7187,14 +7191,6 @@ public class SettingsProvider extends ContentProvider {
+             private long getBitMask(int capability) {
+                 return 1 << (capability - 1);
+             }
+-
+-            @VisibleForTesting
+-            static class Injector {
+-                float findHighestRefreshRateForDefaultDisplay(Context context) {
+-                    return RefreshRateSettingsUtils.findHighestRefreshRateForDefaultDisplay(
+-                            context);
+-                }
+-            }
+         }
+ 
+         /**
+diff --git a/packages/SettingsProvider/test/src/com/android/providers/settings/UpgradeControllerTest.java b/packages/SettingsProvider/test/src/com/android/providers/settings/UpgradeControllerTest.java
+index e94bb569a1e8..7ea78bd03aa8 100644
+--- a/packages/SettingsProvider/test/src/com/android/providers/settings/UpgradeControllerTest.java
++++ b/packages/SettingsProvider/test/src/com/android/providers/settings/UpgradeControllerTest.java
+@@ -59,23 +59,21 @@ public class UpgradeControllerTest {
+ 
+     private final Context mContext =
+             spy(new ContextWrapper(ApplicationProvider.getApplicationContext()));
+-    private final SettingsProvider.SettingsRegistry.UpgradeController.Injector mInjector =
+-            new SettingsProvider.SettingsRegistry.UpgradeController.Injector() {
+-                @Override
+-                float findHighestRefreshRateForDefaultDisplay(Context context) {
+-                    return HIGHEST_REFRESH_RATE;
+-                }
+-            };
+     private final SettingsProvider mSettingsProvider = new SettingsProvider() {
+         @Override
+         public boolean onCreate() {
+             return true;
+         }
++
++        @Override
++        float getStoredHighestRefreshRate() {
++            return HIGHEST_REFRESH_RATE;
++        }
+     };
+     private final SettingsProvider.SettingsRegistry mSettingsRegistry =
+             mSettingsProvider.new SettingsRegistry(Looper.getMainLooper());
+     private final SettingsProvider.SettingsRegistry.UpgradeController mUpgradeController =
+-            mSettingsRegistry.new UpgradeController(mInjector, USER_ID, DEVICE_ID);
++            mSettingsRegistry.new UpgradeController(USER_ID, DEVICE_ID);
+ 
+     @Mock
+     private UserManager mUserManager;

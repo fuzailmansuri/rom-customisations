@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Quince <quinceroms@gmail.com>
+Date: Wed, 9 Sep 2026 09:07:20 +0200
+Subject: [PATCH 076/149] SystemUI: Skip stale showKeyguard requests from GONE
+
+Check the relevant destination state inside the coroutine before
+requesting a transition. The central transition guard already rejects
+these stale requests; retain that guard.
+
+Change-Id: I09ccce4a385cfbb2345650ed17e557d34b4ee80b
+Signed-off-by: Quince <quinceroms@gmail.com>
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/5990c0d14d5e4fefbb00c45f370478f9d632537b
+
+---
+ .../keyguard/domain/interactor/FromGoneTransitionInteractor.kt   | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/FromGoneTransitionInteractor.kt b/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/FromGoneTransitionInteractor.kt
+index 8f4d009f3383..c59ce50b36f2 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/FromGoneTransitionInteractor.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/FromGoneTransitionInteractor.kt
+@@ -74,6 +74,7 @@ constructor(
+     fun showKeyguard() {
+         if (SceneContainerFlag.isEnabled) return
+         scope.launch("$TAG#showKeyguard") {
++            if (!inOrTransitioningToRelevantKeyguardState()) return@launch
+             startTransitionTo(KeyguardState.LOCKSCREEN, ownerReason = "showKeyguard()")
+         }
+     }

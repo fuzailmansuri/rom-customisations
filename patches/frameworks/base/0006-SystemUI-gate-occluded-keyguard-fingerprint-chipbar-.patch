@@ -1,0 +1,102 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ilia Snezhkov <iasnezhkov@gmail.com>
+Date: Thu, 17 Dec 2026 09:09:31 +0900
+Subject: [PATCH 006/149] SystemUI: gate occluded keyguard fingerprint chipbar
+ on isInteractive
+
+OccludingAppDeviceEntryInteractor.message forwards fingerprint help,
+error, and failure messages to KeyguardChipbar whenever the keyguard is
+occluded by an activity (such as a lockscreen camera) or dreaming,
+without checking powerInteractor.isInteractive.
+
+On devices with a side power-button fingerprint sensor, a failed touch
+immediately after turning the screen off while an occluding activity is
+still tearing down triggers KeyguardChipbar (which acquires
+FULL_WAKE_LOCK | ACQUIRE_CAUSES_WAKEUP) and wakes the screen back up in
+a pocket.
+
+Combine keyguardOccludedByAppOrDreaming with powerInteractor.isInteractive
+(already injected in OccludingAppDeviceEntryInteractor) so chipbar
+messages are emitted only while interactive, and add a unit test in
+OccludingAppDeviceEntryInteractorTest covering the non-interactive case.
+
+Test: Built SystemUI in an Android 17 image and verified on a side-
+      fingerprint device that failed power-button touches after screen
+      off with an occluded lockscreen camera no longer trigger
+      KeyguardChipbar wakeups. Applied cleanly to android17-qpr2-release
+      (unit test added; atest SystemUITests not run locally).
+Signed-off-by: Ilia Snezhkov <iasnezhkov@gmail.com>
+Change-Id: If061204179021cdc22e4aa8a9b981527f7c07829
+
+Source: https://android-review.googlesource.com/c/platform/frameworks/base/+/4523261
+
+---
+ .../OccludingAppDeviceEntryInteractorTest.kt  | 31 +++++++++++++++++++
+ .../OccludingAppDeviceEntryInteractor.kt      | 12 ++++++-
+ 2 files changed, 42 insertions(+), 1 deletion(-)
+
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/deviceentry/domain/interactor/OccludingAppDeviceEntryInteractorTest.kt b/packages/SystemUI/multivalentTests/src/com/android/systemui/deviceentry/domain/interactor/OccludingAppDeviceEntryInteractorTest.kt
+index f715179ff6ed..c9b66f50dfe5 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/deviceentry/domain/interactor/OccludingAppDeviceEntryInteractorTest.kt
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/deviceentry/domain/interactor/OccludingAppDeviceEntryInteractorTest.kt
+@@ -374,6 +374,37 @@ class OccludingAppDeviceEntryInteractorTest : SysuiTestCase() {
+             assertThat(message).isNull()
+         }
+ 
++    @Test
++    fun noMessage_fpErrorsWhileNotInteractive() =
++        testScope.runTest {
++            underTest = kosmos.occludingAppDeviceEntryInteractorWithMockedContext
++            val message by collectLastValue(underTest.message)
++
++            givenOnOccludingAppAndNotDreaming(true)
++            givenFingerprintAllowed(true)
++            powerRepository.setInteractive(false)
++            runCurrent()
++
++            fingerprintAuthRepository.setAuthenticationStatus(
++                ErrorFingerprintAuthenticationStatus(
++                    FingerprintManager.FINGERPRINT_ERROR_HW_UNAVAILABLE,
++                    "testError",
++                )
++            )
++            assertThat(message).isNull()
++
++            fingerprintAuthRepository.setAuthenticationStatus(
++                HelpFingerprintAuthenticationStatus(
++                    FingerprintManager.FINGERPRINT_ACQUIRED_PARTIAL,
++                    "testHelp",
++                )
++            )
++            assertThat(message).isNull()
++
++            fingerprintAuthRepository.setAuthenticationStatus(FailFingerprintAuthenticationStatus)
++            assertThat(message).isNull()
++        }
++
+     private suspend fun givenOnOccludingAppAndNotDreaming(
+         isOnOccludingApp: Boolean,
+         isOnCommunal: Boolean = false,
+diff --git a/packages/SystemUI/src/com/android/systemui/deviceentry/domain/interactor/OccludingAppDeviceEntryInteractor.kt b/packages/SystemUI/src/com/android/systemui/deviceentry/domain/interactor/OccludingAppDeviceEntryInteractor.kt
+index fa0b8b96faba..621df6ce5cdb 100644
+--- a/packages/SystemUI/src/com/android/systemui/deviceentry/domain/interactor/OccludingAppDeviceEntryInteractor.kt
++++ b/packages/SystemUI/src/com/android/systemui/deviceentry/domain/interactor/OccludingAppDeviceEntryInteractor.kt
+@@ -118,7 +118,17 @@ constructor(
+                 // before the transition or else it'll look flickery.
+                 fingerprintMessage is FingerprintLockoutMessage
+             }
+-            .ifKeyguardOccludedByAppOrDreaming(/* elseFlow */ flowOf(null))
++            .let { messages ->
++                combine(keyguardOccludedByAppOrDreaming, powerInteractor.isInteractive) {
++                        occluded,
++                        interactive ->
++                        occluded && interactive
++                    }
++                    .distinctUntilChanged()
++                    .flatMapLatest { showMessage ->
++                        if (showMessage) messages else flowOf(null)
++                    }
++            }
+ 
+     init {
+         // This seems undesirable in most cases, except when a video is playing and can PiP when

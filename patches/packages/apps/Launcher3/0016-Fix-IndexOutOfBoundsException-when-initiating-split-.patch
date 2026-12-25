@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: William Leshner <wleshner@google.com>
+Date: Fri, 14 Aug 2026 12:53:02 -0700
+Subject: [PATCH 16/30] Fix IndexOutOfBoundsException when initiating split
+ from items without ComponentKey
+
+When initiating split screen from items with an implicit intent (such as web search suggestions or URLs without an explicit ComponentName), resolvedTargetInfo.getTargetComponentKey() returns null.
+
+Previously, findLastActiveTasksAndRunCallback returned an empty array (length 0) on null ComponentKey, violating the contract expecting an array matching the input size and causing QuickstepLauncher to throw ArrayIndexOutOfBoundsException when accessing foundTasks[0].
+
+This change logs and continues when key is null, safely leaving the corresponding lastActiveTasks slot as null so QuickstepLauncher treats it as a new task (INVALID_TASK_ID) and starts split screen smoothly.
+
+TAG=agy
+CONV=0eb50957-430a-4efc-a487-972d86bda6d8
+
+Bug: 529562728
+Test: atest NexusLauncherRoboTests:SplitSelectStateControllerTest
+Flag: EXEMPT bugfix
+Change-Id: Ib88d210bf611e86b0067672430cafd9bcaf32c7f
+
+Source: https://github.com/LineageOS/android_packages_apps_Launcher3/commit/7343184804e8a199a4898180d96683e994489201
+Change-Id: I2994249ec71a15778bed5b575242d18796632dfe
+
+---
+ .../quickstep/split/SplitSelectStateController.java        | 7 +++----
+ 1 file changed, 3 insertions(+), 4 deletions(-)
+
+diff --git a/quickstep/src/com/android/quickstep/split/SplitSelectStateController.java b/quickstep/src/com/android/quickstep/split/SplitSelectStateController.java
+index 9f5f9b100a..5ec17d8058 100644
+--- a/quickstep/src/com/android/quickstep/split/SplitSelectStateController.java
++++ b/quickstep/src/com/android/quickstep/split/SplitSelectStateController.java
+@@ -336,9 +336,8 @@ public class SplitSelectStateController {
+                     final ResolvedTargetInfo resolvedTargetInfo = resolvedTargetInfos.get(i);
+                     final ComponentKey key = resolvedTargetInfo.getTargetComponentKey();
+                     if (key == null) {
+-                        Log.e(TAG, "findLastActiveTasksAndRunCallback ComponentKey is null");
+-                        callback.accept(new Task[]{});
+-                        return;
++                        Log.d(TAG, "findLastActiveTasksAndRunCallback ComponentKey is null");
++                        continue;
+                     }
+                     Task lastActiveTask = null;
+                     // Loop through tasks in reverse, since they are ordered with recent tasks last
+@@ -388,7 +387,7 @@ public class SplitSelectStateController {
+             final ComponentKey resolvedTargetComponentKey =
+                     resolvedTargetInfo.getTargetComponentKey();
+             if (resolvedTargetComponentKey == null) {
+-                break;
++                continue;
+             }
+             final String resolvedDestinationPackage =
+                     mSplitScreenAppResolver.getResolvedDestinationPackage(

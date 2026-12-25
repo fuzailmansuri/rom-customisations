@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jingtao Liu <JLIU298@ford.com>
+Date: Mon, 22 Jun 2026 11:03:27 -0400
+Subject: [PATCH 019/149] Fix system_server crash in Task.updateSurfaceSize due
+ to released SurfaceControl
+
+There is a fatal exception in the system_server process (specifically the android.ui thread), leading to a full system reboot. Simultaneously, the com.android.systemui process crashed with a java.lang.RuntimeException: bad array lengths.
+The root cause is a race condition within the Window Manager Service (WMS) during a surface lifecycle transition.
+Adding a defensive check for mSurfaceControl.isValid() in Task.updateSurfaceSize() to fix the issue. This aligns with existing AOSP patterns found in WindowState.java and SurfaceAnimator.java to handle asynchronous surface disposal.
+
+Bug: 526530300
+Test: manual testing
+
+Change-Id: Ied98b2ab723d5ed3f3699fe174e1d2d33a41babe
+Signed-off-by: Jingtao Liu <JLIU298@ford.com>
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/90bac8dfb6a44b8013c0b59efbf9f7aa5c13f30c
+
+---
+ services/core/java/com/android/server/wm/Task.java | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/services/core/java/com/android/server/wm/Task.java b/services/core/java/com/android/server/wm/Task.java
+index 23c7366cb589..d90f52f1f036 100644
+--- a/services/core/java/com/android/server/wm/Task.java
++++ b/services/core/java/com/android/server/wm/Task.java
+@@ -2552,6 +2552,7 @@ class Task extends TaskFragment {
+     void updateSurfaceSize(SurfaceControl.Transaction transaction) {
+         final boolean inSync = mSyncState != SYNC_STATE_NONE;
+         if (mSurfaceControl == null
++                || !mSurfaceControl.isValid()
+                 // Organized tasks are controlled by shell, so only manipulate those surfaces
+                 // during syncs
+                 || (isOrganized() && !inSync)) {

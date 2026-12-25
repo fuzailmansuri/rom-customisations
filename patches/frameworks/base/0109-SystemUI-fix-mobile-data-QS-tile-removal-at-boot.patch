@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Sat, 5 Dec 2026 19:28:34 +0000
+Subject: [PATCH 109/149] SystemUI: fix mobile data QS tile removal at boot
+
+mainUserId is initialized racily and mobile data tile checks it as part of its availability check.
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/f54816fa5018adf80eadc4e2948b45a87a5ec5f8
+
+---
+ .../android/systemui/user/data/repository/UserRepositoryImpl.kt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/user/data/repository/UserRepositoryImpl.kt b/packages/SystemUI/src/com/android/systemui/user/data/repository/UserRepositoryImpl.kt
+index da753622be4d..761b0db5131a 100644
+--- a/packages/SystemUI/src/com/android/systemui/user/data/repository/UserRepositoryImpl.kt
++++ b/packages/SystemUI/src/com/android/systemui/user/data/repository/UserRepositoryImpl.kt
+@@ -114,7 +114,7 @@ constructor(
+     private val _userInfos = MutableStateFlow<List<UserInfo>?>(null)
+     override val userInfos: Flow<List<UserInfo>> = _userInfos.filterNotNull()
+ 
+-    override var mainUserId: Int = UserHandle.USER_NULL
++    override var mainUserId: Int = manager.mainUser?.identifier ?: UserHandle.USER_NULL
+         private set
+ 
+     override var lastSelectedNonGuestUserId: Int = UserHandle.USER_NULL

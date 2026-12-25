@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Elie Maamari <emaamari@google.com>
+Date: Thu, 6 Aug 2026 08:21:09 +0000
+Subject: [PATCH 031/149] Fix WakeLock Leak & Permanent Doze Lockup in
+ DozeMachine
+
+Doze state transitions execute within a wakelock. If a transition aborts
+exceptionally, the wakelock release is skipped and the request queue
+retains unprocessed events. This creates a permanent wakelock leak and
+freezes doze functionality completely. We enforce queue clearing and
+lock release using a finally block.
+
+Bug: 538593433
+Test: m
+Flag: EXEMPT BUGFIX
+Change-Id: I8313241128d3b584211f0d8c6bbbfed92ace01cc
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/1554d71eed161470cb3f2389b6f6f52e504e56dd
+
+---
+ .../com/android/systemui/doze/DozeMachine.java    | 15 +++++++++------
+ 1 file changed, 9 insertions(+), 6 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/doze/DozeMachine.java b/packages/SystemUI/src/com/android/systemui/doze/DozeMachine.java
+index 7cd141813c5e..f5efe92ee76f 100644
+--- a/packages/SystemUI/src/com/android/systemui/doze/DozeMachine.java
++++ b/packages/SystemUI/src/com/android/systemui/doze/DozeMachine.java
+@@ -259,13 +259,16 @@ public class DozeMachine {
+         mQueuedRequests.add(requestedState);
+         if (runNow) {
+             mWakeLock.acquire(REASON_CHANGE_STATE);
+-            for (int i = 0; i < mQueuedRequests.size(); i++) {
+-                // Transitions in Parts can call back into requestState, which will
+-                // cause mQueuedRequests to grow.
+-                transitionTo(mQueuedRequests.get(i), pulseReason);
++            try {
++                for (int i = 0; i < mQueuedRequests.size(); i++) {
++                    // Transitions in Parts can call back into requestState, which will
++                    // cause mQueuedRequests to grow.
++                    transitionTo(mQueuedRequests.get(i), pulseReason);
++                }
++            } finally {
++                mQueuedRequests.clear();
++                mWakeLock.release(REASON_CHANGE_STATE);
+             }
+-            mQueuedRequests.clear();
+-            mWakeLock.release(REASON_CHANGE_STATE);
+         }
+     }
+ 

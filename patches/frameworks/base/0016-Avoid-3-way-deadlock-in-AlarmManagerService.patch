@@ -1,0 +1,261 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Suprabh Shukla <suprabh@google.com>
+Date: Tue, 2 Jun 2026 01:18:38 -0700
+Subject: [PATCH 016/149] Avoid 3-way deadlock in AlarmManagerService
+
+Resolve a 3-way deadlock in system_server between AlarmManagerService,
+ActivityManagerService, and UsageStatsService.
+
+The deadlock occurred because AlarmManagerService.mLock was held while
+resolving the statsTag for an Alarm via PendingIntent.getTag(), which
+triggered a synchronous binder call to ActivityManagerService (AMS). AMS
+was holding its own lock and waiting for UsageStatsService, which in
+turn was waiting for AlarmManagerService.mLock.
+
+To fix this, decoupled statsTag creation from the Alarm constructor.
+
+Bug: 493704148
+Test: atest FrameworksMockingServicesTests:com.android.server.alarm
+Flag: EXEMPT BUGFIX
+
+Change-Id: Ie61ba6adb6cbf6e55d5c4d77b9936cd3bcf03da5
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/1de33eb30832a198fb1dd9f998af33b65a1a6fd7
+
+---
+ .../java/com/android/server/alarm/Alarm.java  | 20 +++++----
+ .../server/alarm/AlarmManagerService.java     | 18 ++++----
+ .../android/server/alarm/AlarmStoreTest.java  |  8 ++--
+ .../com/android/server/alarm/AlarmTest.java   | 45 +++++++++++++++++--
+ .../alarm/BackgroundRestrictedAlarmsTest.java |  2 +-
+ 5 files changed, 67 insertions(+), 26 deletions(-)
+
+diff --git a/apex/jobscheduler/service/java/com/android/server/alarm/Alarm.java b/apex/jobscheduler/service/java/com/android/server/alarm/Alarm.java
+index 7958d81ca163..40571edc9a38 100644
+--- a/apex/jobscheduler/service/java/com/android/server/alarm/Alarm.java
++++ b/apex/jobscheduler/service/java/com/android/server/alarm/Alarm.java
+@@ -131,13 +131,12 @@ class Alarm {
+     public boolean mUsingReserveQuota;
+ 
+     Alarm(int type, long when, long requestedWhenElapsed, long windowLength, long interval,
+-            PendingIntent op, IAlarmListener rec, String listenerTag, WorkSource ws, int flags,
+-            AlarmManager.AlarmClockInfo info, int uid, String pkgName, Bundle idleOptions,
+-            int exactAllowReason) {
++            PendingIntent op, IAlarmListener rec, String listenerTag, String statsTag,
++            WorkSource ws, int flags, AlarmManager.AlarmClockInfo info, int uid, String pkgName,
++            Bundle idleOptions, int exactAllowReason) {
+         this.type = type;
+         origWhen = when;
+-        wakeup = type == AlarmManager.ELAPSED_REALTIME_WAKEUP
+-                || type == AlarmManager.RTC_WAKEUP;
++        wakeup = isWakeup(type);
+         mPolicyWhenElapsed = new long[NUM_POLICIES];
+         mPolicyWhenElapsed[REQUESTER_POLICY_INDEX] = requestedWhenElapsed;
+         mWhenElapsed = requestedWhenElapsed;
+@@ -147,7 +146,7 @@ class Alarm {
+         operation = op;
+         listener = rec;
+         this.listenerTag = listenerTag;
+-        statsTag = makeTag(op, listenerTag, type);
++        this.statsTag = statsTag;
+         workSource = ws;
+         this.flags = flags;
+         alarmClock = info;
+@@ -161,9 +160,12 @@ class Alarm {
+         priorityClass = PRIORITY_NORMAL;
+     }
+ 
+-    public static String makeTag(PendingIntent pi, String tag, int type) {
+-        final String alarmString = type == ELAPSED_REALTIME_WAKEUP || type == RTC_WAKEUP
+-                ? "*walarm*:" : "*alarm*:";
++    private static boolean isWakeup(int type) {
++        return type == AlarmManager.ELAPSED_REALTIME_WAKEUP || type == AlarmManager.RTC_WAKEUP;
++    }
++
++    static String makeTag(PendingIntent pi, String tag, int type) {
++        final String alarmString = isWakeup(type) ? "*walarm*:" : "*alarm*:";
+         return (pi != null) ? pi.getTag(alarmString) : (alarmString + tag);
+     }
+ 
+diff --git a/apex/jobscheduler/service/java/com/android/server/alarm/AlarmManagerService.java b/apex/jobscheduler/service/java/com/android/server/alarm/AlarmManagerService.java
+index 8e391b301b03..59b01d419f59 100644
+--- a/apex/jobscheduler/service/java/com/android/server/alarm/AlarmManagerService.java
++++ b/apex/jobscheduler/service/java/com/android/server/alarm/AlarmManagerService.java
+@@ -1633,8 +1633,8 @@ public class AlarmManagerService extends SystemService {
+                         alarm.repeatInterval);
+                 setImplLocked(alarm.type, alarm.origWhen + delta, nextElapsed,
+                         nextMaxElapsed - nextElapsed, alarm.repeatInterval, alarm.operation, null,
+-                        null, alarm.flags, alarm.workSource, alarm.alarmClock, alarm.uid,
+-                        alarm.packageName, null, EXACT_ALLOW_REASON_NOT_APPLICABLE);
++                        null, alarm.statsTag, alarm.flags, alarm.workSource, alarm.alarmClock,
++                        alarm.uid, alarm.packageName, null, EXACT_ALLOW_REASON_NOT_APPLICABLE);
+                 // Kernel alarms will be rescheduled as needed in setImplLocked
+             }
+         }
+@@ -2328,6 +2328,8 @@ public class AlarmManagerService extends SystemService {
+             }
+             maxElapsed = triggerElapsed + windowLength;
+         }
++        // Constructed outside of the lock as it calls out to ActivityManagerService.
++        final String statsTag = Alarm.makeTag(operation, listenerTag, type);
+         synchronized (mLock) {
+             if (DEBUG_BATCH) {
+                 Slog.v(TAG, "set(" + operation + ") : type=" + type
+@@ -2348,19 +2350,19 @@ public class AlarmManagerService extends SystemService {
+                 }
+             }
+             setImplLocked(type, triggerAtTime, triggerElapsed, windowLength, interval, operation,
+-                    directReceiver, listenerTag, flags, workSource, alarmClock, callingUid,
+-                    callingPackage, idleOptions, exactAllowReason);
++                    directReceiver, listenerTag, statsTag, flags, workSource, alarmClock,
++                    callingUid, callingPackage, idleOptions, exactAllowReason);
+         }
+     }
+ 
+     @GuardedBy("mLock")
+     private void setImplLocked(int type, long when, long whenElapsed, long windowLength,
+             long interval, PendingIntent operation, IAlarmListener directReceiver,
+-            String listenerTag, int flags, WorkSource workSource,
++            String listenerTag, String statsTag, int flags, WorkSource workSource,
+             AlarmManager.AlarmClockInfo alarmClock, int callingUid, String callingPackage,
+             Bundle idleOptions, int exactAllowReason) {
+         final Alarm a = new Alarm(type, when, whenElapsed, windowLength, interval,
+-                operation, directReceiver, listenerTag, workSource, flags, alarmClock,
++                operation, directReceiver, listenerTag, statsTag, workSource, flags, alarmClock,
+                 callingUid, callingPackage, idleOptions, exactAllowReason);
+         if (mActivityManagerInternal.isAppStartModeDisabled(callingUid, callingPackage)) {
+             Slog.w(TAG, "Not setting alarm from " + callingUid + ":" + a
+@@ -4367,8 +4369,8 @@ public class AlarmManagerService extends SystemService {
+                         alarm.repeatInterval);
+                 setImplLocked(alarm.type, alarm.origWhen + delta, nextElapsed,
+                         nextMaxElapsed - nextElapsed, alarm.repeatInterval, alarm.operation, null,
+-                        null, alarm.flags, alarm.workSource, alarm.alarmClock, alarm.uid,
+-                        alarm.packageName, null, EXACT_ALLOW_REASON_NOT_APPLICABLE);
++                        null, alarm.statsTag, alarm.flags, alarm.workSource, alarm.alarmClock,
++                        alarm.uid, alarm.packageName, null, EXACT_ALLOW_REASON_NOT_APPLICABLE);
+             }
+ 
+             if (alarm.wakeup) {
+diff --git a/services/tests/mockingservicestests/src/com/android/server/alarm/AlarmStoreTest.java b/services/tests/mockingservicestests/src/com/android/server/alarm/AlarmStoreTest.java
+index 859d2d2f2e38..5d6b343d7a10 100644
+--- a/services/tests/mockingservicestests/src/com/android/server/alarm/AlarmStoreTest.java
++++ b/services/tests/mockingservicestests/src/com/android/server/alarm/AlarmStoreTest.java
+@@ -71,14 +71,14 @@ public class AlarmStoreTest {
+         final AlarmManager.AlarmClockInfo info = new AlarmManager.AlarmClockInfo(whenElapsed,
+                 mock(PendingIntent.class));
+         return new Alarm(ELAPSED_REALTIME_WAKEUP, whenElapsed, whenElapsed, 0, 0,
+-                mock(PendingIntent.class), null, null, null, 0, info, TEST_CALLING_UID,
+-                TEST_CALLING_PACKAGE, null, EXACT_ALLOW_REASON_NOT_APPLICABLE);
++                mock(PendingIntent.class), null, null, "statsTag", null, 0, info,
++                TEST_CALLING_UID, TEST_CALLING_PACKAGE, null, EXACT_ALLOW_REASON_NOT_APPLICABLE);
+     }
+ 
+     private static Alarm createAlarm(int type, long whenElapsed, long windowLength, int flags) {
+         return new Alarm(type, whenElapsed, whenElapsed, windowLength, 0, mock(PendingIntent.class),
+-                null, null, null, flags, null, TEST_CALLING_UID, TEST_CALLING_PACKAGE, null,
+-                EXACT_ALLOW_REASON_NOT_APPLICABLE);
++                null, null, "statsTag", null, flags, null, TEST_CALLING_UID,
++                TEST_CALLING_PACKAGE, null, EXACT_ALLOW_REASON_NOT_APPLICABLE);
+     }
+ 
+     private void addAlarmsToStore(Alarm... alarms) {
+diff --git a/services/tests/mockingservicestests/src/com/android/server/alarm/AlarmTest.java b/services/tests/mockingservicestests/src/com/android/server/alarm/AlarmTest.java
+index d802b9605d52..1df16c1f3a87 100644
+--- a/services/tests/mockingservicestests/src/com/android/server/alarm/AlarmTest.java
++++ b/services/tests/mockingservicestests/src/com/android/server/alarm/AlarmTest.java
+@@ -17,6 +17,7 @@
+ package com.android.server.alarm;
+ 
+ import static android.app.AlarmManager.ELAPSED_REALTIME;
++import static android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP;
+ import static android.app.AlarmManager.FLAG_ALLOW_WHILE_IDLE;
+ import static android.app.AlarmManager.FLAG_ALLOW_WHILE_IDLE_COMPAT;
+ import static android.app.AlarmManager.FLAG_ALLOW_WHILE_IDLE_UNRESTRICTED;
+@@ -27,6 +28,7 @@ import static android.app.AlarmManager.RTC_WAKEUP;
+ import static com.android.server.alarm.Alarm.APP_STANDBY_POLICY_INDEX;
+ import static com.android.server.alarm.Alarm.NUM_POLICIES;
+ import static com.android.server.alarm.Alarm.REQUESTER_POLICY_INDEX;
++import static com.android.server.alarm.Alarm.makeTag;
+ import static com.android.server.alarm.AlarmManagerService.isExemptFromAppStandby;
+ import static com.android.server.alarm.Constants.TEST_CALLING_PACKAGE;
+ import static com.android.server.alarm.Constants.TEST_CALLING_UID;
+@@ -35,6 +37,7 @@ import static org.junit.Assert.assertEquals;
+ import static org.junit.Assert.assertFalse;
+ import static org.junit.Assert.assertTrue;
+ import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.verify;
+ import static org.mockito.Mockito.when;
+ 
+ import android.app.AlarmManager;
+@@ -54,15 +57,15 @@ public class AlarmTest {
+ 
+     private Alarm createDefaultAlarm(long requestedElapsed, long windowLength, int flags) {
+         return new Alarm(ELAPSED_REALTIME, 0, requestedElapsed, windowLength, 0,
+-                createAlarmSender(), null, null, null, flags, null, TEST_CALLING_UID,
+-                TEST_CALLING_PACKAGE, null, 0);
++                createAlarmSender(), null, null, "statsTag", null, flags, null,
++                TEST_CALLING_UID, TEST_CALLING_PACKAGE, null, 0);
+     }
+ 
+     private Alarm createAlarmClock(long requestedRtc) {
+         final AlarmManager.AlarmClockInfo info = mock(AlarmManager.AlarmClockInfo.class);
+         return new Alarm(RTC_WAKEUP, requestedRtc, requestedRtc, 0, 0, createAlarmSender(),
+-                null, null, null, FLAG_WAKE_FROM_IDLE | FLAG_STANDALONE, info, TEST_CALLING_UID,
+-                TEST_CALLING_PACKAGE, null, 0);
++                null, null, "statsTag", null, FLAG_WAKE_FROM_IDLE | FLAG_STANDALONE, info,
++                TEST_CALLING_UID, TEST_CALLING_PACKAGE, null, 0);
+     }
+ 
+     private PendingIntent createAlarmSender() {
+@@ -215,4 +218,38 @@ public class AlarmTest {
+             assertEquals(policyElapsed[i], snapshot.mPolicyWhenElapsed[i]);
+         }
+     }
++
++    @Test
++    public void makeTag_listener_wakeup() {
++        final String tag = "my_tag";
++        final String resolvedTag = makeTag(null, tag, ELAPSED_REALTIME_WAKEUP);
++        assertEquals("*walarm*:" + tag, resolvedTag);
++    }
++
++    @Test
++    public void makeTag_listener_nonWakeup() {
++        final String tag = "my_tag";
++        final String resolvedTag = makeTag(null, tag, ELAPSED_REALTIME);
++        assertEquals("*alarm*:" + tag, resolvedTag);
++    }
++
++    @Test
++    public void makeTag_pendingIntent_wakeup() {
++        final PendingIntent pi = mock(PendingIntent.class);
++        final String prefix = "*walarm*:";
++        when(pi.getTag(prefix)).thenReturn(prefix + "mocked_pi_tag");
++
++        assertEquals(prefix + "mocked_pi_tag", makeTag(pi, "my_tag", ELAPSED_REALTIME_WAKEUP));
++        verify(pi).getTag(prefix);
++    }
++
++    @Test
++    public void makeTag_pendingIntent_nonWakeup() {
++        final PendingIntent pi = mock(PendingIntent.class);
++        final String prefix = "*alarm*:";
++        when(pi.getTag(prefix)).thenReturn(prefix + "mocked_pi_tag");
++
++        assertEquals(prefix + "mocked_pi_tag", makeTag(pi, "my_tag", ELAPSED_REALTIME));
++        verify(pi).getTag(prefix);
++    }
+ }
+diff --git a/services/tests/mockingservicestests/src/com/android/server/alarm/BackgroundRestrictedAlarmsTest.java b/services/tests/mockingservicestests/src/com/android/server/alarm/BackgroundRestrictedAlarmsTest.java
+index 403b4cd7e57e..97828e437be0 100644
+--- a/services/tests/mockingservicestests/src/com/android/server/alarm/BackgroundRestrictedAlarmsTest.java
++++ b/services/tests/mockingservicestests/src/com/android/server/alarm/BackgroundRestrictedAlarmsTest.java
+@@ -45,7 +45,7 @@ public class BackgroundRestrictedAlarmsTest {
+         }
+         uidAlarms.add(new Alarm(
+                 removeIt ? RTC : RTC_WAKEUP,
+-                0, 0, 0, 0, null, null, null, null, 0, null, uid, name, null, 0));
++                0, 0, 0, 0, null, null, null, "statsTag", null, 0, null, uid, name, null, 0));
+         return all;
+     }
+ 

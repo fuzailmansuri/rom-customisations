@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Akash Srivastava <akashniki@gmail.com>
+Date: Thu, 24 Sep 2026 09:54:36 +0000
+Subject: [PATCH 121/149] SystemUI: fix lockscreen clock transition animation
+
+Source: https://github.com/Neoteric-OS/android_frameworks_base/commit/349e1e1f587c4dfd133a9d030733f8a8e9d071e1
+
+---
+ .../keyguard/ui/viewmodel/LockscreenUpperRegionViewModel.kt  | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/LockscreenUpperRegionViewModel.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/LockscreenUpperRegionViewModel.kt
+index 0789a7aa21f6..d9d18c19c2e0 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/LockscreenUpperRegionViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/LockscreenUpperRegionViewModel.kt
+@@ -100,7 +100,10 @@ constructor(
+ 
+     val shouldSkipTransition: Boolean by
+         transitionInteractor.transitionState
+-            .map { state -> state.from == KeyguardState.OFF || state.from == KeyguardState.DOZING }
++            .map { state ->
++                state.transitionState.isTransitioning() &&
++                    (state.from == KeyguardState.OFF || state.from == KeyguardState.DOZING)
++            }
+             .hydratedStateOf(initialValue = false)
+ 
+     fun evaluateClockSize(evaluateDynamicSize: () -> Decision<ClockSize>): Decision<ClockSize> {

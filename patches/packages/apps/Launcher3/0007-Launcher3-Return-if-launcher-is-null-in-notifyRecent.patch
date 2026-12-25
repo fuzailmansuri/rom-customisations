@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pranav Santhosh <59979143+npv12@users.noreply.github.com>
+Date: Tue, 29 Jul 2025 18:37:27 +0530
+Subject: [PATCH 07/30] Launcher3: Return if launcher is null in
+ notifyRecentsOfOrientation
+
+Signed-off-by: Abhay Singh Gill <abhaygill017@gmail.com>
+Source: https://github.com/Neoteric-OS/android_packages_apps_Launcher3/commit/eb44e7e506fb6b393b501f4fe98118c3b2f1b7f3
+
+---
+ .../com/android/quickstep/LauncherActivityInterface.java    | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/quickstep/src/com/android/quickstep/LauncherActivityInterface.java b/quickstep/src/com/android/quickstep/LauncherActivityInterface.java
+index 94ee838ba0..634dec1aad 100644
+--- a/quickstep/src/com/android/quickstep/LauncherActivityInterface.java
++++ b/quickstep/src/com/android/quickstep/LauncherActivityInterface.java
+@@ -278,7 +278,11 @@ public final class LauncherActivityInterface extends
+ 
+     private void notifyRecentsOfOrientation() {
+         // reset layout on swipe to home
+-        ((RecentsView) getCreatedContainer().getOverviewPanel()).reapplyActiveRotation();
++        QuickstepLauncher launcher = getCreatedContainer();
++        if (launcher == null) {
++            return;
++        }
++        ((RecentsView) launcher.getOverviewPanel()).reapplyActiveRotation();
+     }
+ 
+     @Override

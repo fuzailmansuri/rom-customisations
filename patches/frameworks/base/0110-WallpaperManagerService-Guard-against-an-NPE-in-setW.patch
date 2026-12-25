@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ido Ben-Hur <idoybh2@gmail.com>
+Date: Sun, 25 Oct 2026 13:29:11 +0200
+Subject: [PATCH 110/149] WallpaperManagerService: Guard against an NPE in
+ setWallpaperDimAmountForUid
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/9bbe12c02559a69b5f15cf375752ecfa7ef028b1
+
+---
+ .../com/android/server/wallpaper/WallpaperManagerService.java | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/services/core/java/com/android/server/wallpaper/WallpaperManagerService.java b/services/core/java/com/android/server/wallpaper/WallpaperManagerService.java
+index fa071baaa177..41daefefc5e1 100644
+--- a/services/core/java/com/android/server/wallpaper/WallpaperManagerService.java
++++ b/services/core/java/com/android/server/wallpaper/WallpaperManagerService.java
+@@ -2986,6 +2986,10 @@ public class WallpaperManagerService extends IWallpaperManager.Stub
+                 int userId = mCurrentUserId != UserHandle.USER_NULL
+                         ? mCurrentUserId : UserHandle.USER_SYSTEM;
+                 WallpaperData wallpaper = mWallpaperMap.get(userId);
++                if (wallpaper == null) {
++                    Slog.e(TAG, "setWallpaperDimAmountForUid: wallpaper is null");
++                    return;
++                }
+                 if (displayId < 0) {
+                     WallpaperData lockWallpaper = mLockWallpaperMap.get(userId);
+ 

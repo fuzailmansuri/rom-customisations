@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Akash Srivastava <akashniki@gmail.com>
+Date: Mon, 12 Oct 2026 12:03:01 +0000
+Subject: [PATCH 123/149] SystemUI: Don't flash the PIN confirm button when
+ auto-confirm is on
+
+Source: https://github.com/Neoteric-OS/android_frameworks_base/commit/28825b47736e16e2125c506730451e6a485a5120
+
+---
+ .../systemui/bouncer/ui/viewmodel/PinBouncerViewModel.kt    | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/bouncer/ui/viewmodel/PinBouncerViewModel.kt b/packages/SystemUI/src/com/android/systemui/bouncer/ui/viewmodel/PinBouncerViewModel.kt
+index 769ccbd1dc13..5c2917288e7d 100644
+--- a/packages/SystemUI/src/com/android/systemui/bouncer/ui/viewmodel/PinBouncerViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/bouncer/ui/viewmodel/PinBouncerViewModel.kt
+@@ -121,7 +121,11 @@ constructor(
+                     )
+             )
+ 
+-    private val _confirmButtonAppearance = MutableStateFlow(ActionButtonAppearance.Hidden)
++    private val _confirmButtonAppearance =
++        MutableStateFlow(
++            if (interactor.isAutoConfirmEnabled.value) ActionButtonAppearance.Hidden
++            else ActionButtonAppearance.Shown
++        )
+     /** Appearance of the confirm button. */
+     val confirmButtonAppearance: StateFlow<ActionButtonAppearance> =
+         _confirmButtonAppearance.asStateFlow()

@@ -1,0 +1,99 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chandru S <chandruis@google.com>
+Date: Wed, 2 Sep 2026 20:21:00 +0000
+Subject: [PATCH 128/149] Fix SIM bouncer message getting reset whenever there
+ are 2 sims and the user is in PUK flow
+
+Fixes: 527983870
+Test: unit test
+Flag: EXEMPT bugfix
+Cherrypick-From: https://googleplex-android-review.googlesource.com/q/commit:018165169e5935333c4f391d0bb695f08c90f5a0
+Merged-In: I0a09e6ee03bab1aac7b0cf69f8d20bd445ca1324
+Change-Id: I0a09e6ee03bab1aac7b0cf69f8d20bd445ca1324
+
+Source: https://github.com/LineageOS/android_frameworks_base/commit/ed230c065dff6f1cfd85061b9e7fdd891647801a
+
+---
+ .../interactor/SimBouncerInteractorTest.kt    | 16 +++++++++++
+ .../domain/interactor/SimBouncerInteractor.kt | 28 +++++++++----------
+ 2 files changed, 30 insertions(+), 14 deletions(-)
+
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/bouncer/domain/interactor/SimBouncerInteractorTest.kt b/packages/SystemUI/multivalentTests/src/com/android/systemui/bouncer/domain/interactor/SimBouncerInteractorTest.kt
+index 81e3001ccc48..38116e184acc 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/bouncer/domain/interactor/SimBouncerInteractorTest.kt
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/bouncer/domain/interactor/SimBouncerInteractorTest.kt
+@@ -150,6 +150,14 @@ class SimBouncerInteractorTest : SysuiTestCase() {
+ 
+         assertThat(underTest.getDefaultMessage())
+             .isEqualTo(resources.getString(R.string.kg_puk_enter_puk_hint_multi, "sim"))
++
++        bouncerSimRepository.setSimPukUserInput("puk entered", "")
++        assertThat(underTest.getDefaultMessage())
++            .isEqualTo(resources.getString(R.string.kg_puk_enter_pin_hint))
++
++        bouncerSimRepository.setSimPukUserInput("puk entered", "pin entered")
++        assertThat(underTest.getDefaultMessage())
++            .isEqualTo(resources.getString(R.string.kg_enter_confirm_pin_hint))
+     }
+ 
+     @Test
+@@ -171,6 +179,14 @@ class SimBouncerInteractorTest : SysuiTestCase() {
+ 
+         assertThat(underTest.getDefaultMessage())
+             .isEqualTo(resources.getString(R.string.kg_puk_enter_puk_hint))
++
++        bouncerSimRepository.setSimPukUserInput("puk entered", "")
++        assertThat(underTest.getDefaultMessage())
++            .isEqualTo(resources.getString(R.string.kg_puk_enter_pin_hint))
++
++        bouncerSimRepository.setSimPukUserInput("puk entered", "pin entered")
++        assertThat(underTest.getDefaultMessage())
++            .isEqualTo(resources.getString(R.string.kg_enter_confirm_pin_hint))
+     }
+ 
+     @Test
+diff --git a/packages/SystemUI/src/com/android/systemui/bouncer/domain/interactor/SimBouncerInteractor.kt b/packages/SystemUI/src/com/android/systemui/bouncer/domain/interactor/SimBouncerInteractor.kt
+index c39225e417c6..cca27b400fcb 100644
+--- a/packages/SystemUI/src/com/android/systemui/bouncer/domain/interactor/SimBouncerInteractor.kt
++++ b/packages/SystemUI/src/com/android/systemui/bouncer/domain/interactor/SimBouncerInteractor.kt
+@@ -97,26 +97,26 @@ constructor(
+         val displayName = info?.displayName
+         var msg: String =
+             when {
+-                count < 2 && isPuk -> {
++                isPuk -> {
+                     when {
+-                        repository.simPukInputModel.enteredSimPuk.isNullOrEmpty() ->
+-                            resources.getString(R.string.kg_puk_enter_puk_hint)
++                        repository.simPukInputModel.enteredSimPuk.isNullOrEmpty() -> {
++                            if (count >= 2 && !TextUtils.isEmpty(displayName)) {
++                                resources.getString(
++                                    R.string.kg_puk_enter_puk_hint_multi,
++                                    displayName,
++                                )
++                            } else {
++                                resources.getString(R.string.kg_puk_enter_puk_hint)
++                            }
++                        }
+                         repository.simPukInputModel.enteredSimPin.isNullOrEmpty() ->
+                             resources.getString(R.string.kg_puk_enter_pin_hint)
+                         else -> resources.getString(R.string.kg_enter_confirm_pin_hint)
+                     }
+                 }
+-                count < 2 -> resources.getString(R.string.kg_sim_pin_instructions)
+-                else -> {
+-                    when {
+-                        !TextUtils.isEmpty(displayName) && isPuk ->
+-                            resources.getString(R.string.kg_puk_enter_puk_hint_multi, displayName)
+-                        !TextUtils.isEmpty(displayName) ->
+-                            resources.getString(R.string.kg_sim_pin_instructions_multi, displayName)
+-                        isPuk -> resources.getString(R.string.kg_puk_enter_puk_hint)
+-                        else -> resources.getString(R.string.kg_sim_pin_instructions)
+-                    }
+-                }
++                count >= 2 && !TextUtils.isEmpty(displayName) ->
++                    resources.getString(R.string.kg_sim_pin_instructions_multi, displayName)
++                else -> resources.getString(R.string.kg_sim_pin_instructions)
+             }
+ 
+         if (isEsimLocked) {

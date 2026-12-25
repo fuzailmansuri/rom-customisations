@@ -1,0 +1,351 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Corp Agent sandland <corpagent-eng-sandland@google.com>
+Date: Mon, 10 Aug 2026 17:36:50 -0700
+Subject: [PATCH 17/30] Fix ConcurrentModificationException in
+ PopupDataProvider and DotInfo
+
+DotInfo maintained a raw ArrayList of NotificationKeyData that was mutated in-place on the background NotificationListener thread when notifications were posted or removed.
+Simultaneously, the UI thread streamed over dotInfo.getNotificationKeys() in PopupDataProvider.getDotInfoForItem(), throwing a ConcurrentModificationException when a notification update occurred concurrently.
+
+This CL fixes the crash by:
+1. Synchronizing mutation and read methods in DotInfo.
+2. Encapsulating notification matching logic inside DotInfo (hasNotificationWithShortcutId and hasNotificationWithPersonKeys), removing the getNotificationKeys() getter.
+3. Cleaning up PopupDataProvider.getDotInfoForItem() to use 3 explicit equal-path branches.
+4. Adding unit tests in DotInfoTest.
+
+Bug: 441546152
+Flag: EXEMPT BUGFIX
+Test: atest Launcher3Tests:com.android.launcher3.dot.DotInfoTest
+Change-Id: I4dc6357adcca6bb7632addab0ccb3094935442e2
+
+Source: https://github.com/LineageOS/android_packages_apps_Launcher3/commit/6f44524a7b9e5f28a5701442a770c4d3cdbc904c
+Change-Id: Ib7cf551eea11fdd709880869137cab0f3edb8ea0
+
+---
+ src/com/android/launcher3/dot/DotInfo.java    | 92 -------------------
+ src/com/android/launcher3/dot/DotInfo.kt      | 70 ++++++++++++++
+ .../android/launcher3/dot/FolderDotInfo.java  |  7 +-
+ .../notification/NotificationKeyData.java     |  9 ++
+ .../notification/NotificationListener.java    | 51 +++++++---
+ 5 files changed, 118 insertions(+), 111 deletions(-)
+ delete mode 100644 src/com/android/launcher3/dot/DotInfo.java
+ create mode 100644 src/com/android/launcher3/dot/DotInfo.kt
+
+diff --git a/src/com/android/launcher3/dot/DotInfo.java b/src/com/android/launcher3/dot/DotInfo.java
+deleted file mode 100644
+index 64864b01cd..0000000000
+--- a/src/com/android/launcher3/dot/DotInfo.java
++++ /dev/null
+@@ -1,92 +0,0 @@
+-/*
+- * Copyright (C) 2017 The Android Open Source Project
+- *
+- * Licensed under the Apache License, Version 2.0 (the "License");
+- * you may not use this file except in compliance with the License.
+- * You may obtain a copy of the License at
+- *
+- *      http://www.apache.org/licenses/LICENSE-2.0
+- *
+- * Unless required by applicable law or agreed to in writing, software
+- * distributed under the License is distributed on an "AS IS" BASIS,
+- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+- * See the License for the specific language governing permissions and
+- * limitations under the License.
+- */
+-
+-package com.android.launcher3.dot;
+-
+-import androidx.annotation.NonNull;
+-
+-import com.android.launcher3.notification.NotificationKeyData;
+-
+-import java.util.ArrayList;
+-import java.util.List;
+-
+-/**
+- * Contains data to be used for a notification dot.
+- */
+-public class DotInfo {
+-
+-    public static final int MAX_COUNT = 999;
+-
+-    /**
+-     * The keys of the notifications that this dot represents.
+-     */
+-    private final List<NotificationKeyData> mNotificationKeys = new ArrayList<>();
+-
+-    /**
+-     * The current sum of the counts in {@link #mNotificationKeys},
+-     * updated whenever a key is added or removed.
+-     */
+-    private int mTotalCount;
+-
+-    /**
+-     * Returns whether the notification was added or its count changed.
+-     */
+-    public boolean addOrUpdateNotificationKey(NotificationKeyData notificationKey) {
+-        int indexOfPrevKey = mNotificationKeys.indexOf(notificationKey);
+-        NotificationKeyData prevKey = indexOfPrevKey == -1 ? null
+-                : mNotificationKeys.get(indexOfPrevKey);
+-        if (prevKey != null) {
+-            if (prevKey.count == notificationKey.count) {
+-                return false;
+-            }
+-            // Notification was updated with a new count.
+-            mTotalCount -= prevKey.count;
+-            mTotalCount += notificationKey.count;
+-            prevKey.count = notificationKey.count;
+-            return true;
+-        }
+-        boolean added = mNotificationKeys.add(notificationKey);
+-        if (added) {
+-            mTotalCount += notificationKey.count;
+-        }
+-        return added;
+-    }
+-
+-    /**
+-     * Returns whether the notification was removed (false if it didn't exist).
+-     */
+-    public boolean removeNotificationKey(NotificationKeyData notificationKey) {
+-        boolean removed = mNotificationKeys.remove(notificationKey);
+-        if (removed) {
+-            mTotalCount -= notificationKey.count;
+-        }
+-        return removed;
+-    }
+-
+-    public List<NotificationKeyData> getNotificationKeys() {
+-        return mNotificationKeys;
+-    }
+-
+-    public int getNotificationCount() {
+-        return Math.min(mTotalCount, MAX_COUNT);
+-    }
+-
+-    @NonNull
+-    @Override
+-    public String toString() {
+-        return Integer.toString(mTotalCount);
+-    }
+-}
+diff --git a/src/com/android/launcher3/dot/DotInfo.kt b/src/com/android/launcher3/dot/DotInfo.kt
+new file mode 100644
+index 0000000000..aee46e26f1
+--- /dev/null
++++ b/src/com/android/launcher3/dot/DotInfo.kt
+@@ -0,0 +1,70 @@
++/*
++ * Copyright (C) 2017 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.launcher3.dot
++
++import com.android.launcher3.notification.NotificationKeyData
++
++/**
++ * Contains immutable data to be used for a notification dot.
++ */
++data class DotInfo private constructor(
++    val notificationKeys: List<NotificationKeyData>
++) {
++    val notificationCount: Int by lazy {
++        notificationKeys.sumOf { it.count }.coerceAtMost(MAX_COUNT)
++    }
++
++    /**
++     * Creates a new [Builder] pre-populated with this [DotInfo]'s state.
++     */
++    fun toBuilder(): Builder = Builder(this)
++
++    /**
++     * Builder for creating immutable [DotInfo] instances.
++     */
++    class Builder @JvmOverloads constructor(
++        dotInfo: DotInfo? = null
++    ) {
++        private val notificationKeyMap: MutableMap<String, NotificationKeyData> =
++            dotInfo?.notificationKeys?.associateByTo(mutableMapOf()) { it.notificationKey }
++                ?: mutableMapOf()
++
++        constructor(keys: List<NotificationKeyData>) : this(DotInfo(keys))
++
++        /**
++         * @return whether the notification was added or its count changed.
++         */
++        fun addOrUpdateNotificationKey(notificationKeyData: NotificationKeyData): Boolean {
++            val prev =
++                notificationKeyMap.put(notificationKeyData.notificationKey, notificationKeyData)
++            return prev == null || prev.count != notificationKeyData.count
++        }
++
++        /**
++         * @return whether the notification was removed (false if it didn't exist).
++         */
++        fun removeNotificationKey(notificationKeyData: NotificationKeyData): Boolean {
++            return notificationKeyMap.remove(notificationKeyData.notificationKey) != null
++        }
++
++        fun build(): DotInfo = DotInfo(notificationKeyMap.values.toList())
++    }
++
++    companion object {
++        const val MAX_COUNT: Int = 999
++    }
++}
+diff --git a/src/com/android/launcher3/dot/FolderDotInfo.java b/src/com/android/launcher3/dot/FolderDotInfo.java
+index cb91db7654..f9aebab8c5 100644
+--- a/src/com/android/launcher3/dot/FolderDotInfo.java
++++ b/src/com/android/launcher3/dot/FolderDotInfo.java
+@@ -21,10 +21,10 @@ import android.view.ViewDebug;
+ import com.android.launcher3.Utilities;
+ 
+ /**
+- * Subclass of DotInfo that only contains the dot count, which is
+- * the sum of all the Folder's items' notifications (each counts as 1).
++ * Contains the dot count for a Folder, which is the sum of all the
++ * Folder's items' notifications (each counts as 1).
+  */
+-public class FolderDotInfo extends DotInfo {
++public class FolderDotInfo {
+ 
+     private static final int MIN_COUNT = 0;
+ 
+@@ -43,7 +43,6 @@ public class FolderDotInfo extends DotInfo {
+                 mNumNotifications, MIN_COUNT, DotInfo.MAX_COUNT);
+     }
+ 
+-    @Override
+     public int getNotificationCount() {
+         return mNumNotifications;
+     }
+diff --git a/src/com/android/launcher3/notification/NotificationKeyData.java b/src/com/android/launcher3/notification/NotificationKeyData.java
+index e38824cb4b..6f658a27d2 100644
+--- a/src/com/android/launcher3/notification/NotificationKeyData.java
++++ b/src/com/android/launcher3/notification/NotificationKeyData.java
+@@ -52,6 +52,15 @@ public class NotificationKeyData {
+         this.personKeysFromNotification = personKeysFromNotification;
+     }
+ 
++    public NotificationKeyData(@NonNull NotificationKeyData other) {
++        this.notificationKey = other.notificationKey;
++        this.shortcutId = other.shortcutId;
++        this.count = other.count;
++        this.personKeysFromNotification = other.personKeysFromNotification != null
++                ? other.personKeysFromNotification.clone()
++                : Utilities.EMPTY_STRING_ARRAY;
++    }
++
+     public static NotificationKeyData fromNotification(StatusBarNotification sbn) {
+         Notification notif = sbn.getNotification();
+         return new NotificationKeyData(sbn.getKey(), notif.getShortcutId(), notif.number,
+diff --git a/src/com/android/launcher3/notification/NotificationListener.java b/src/com/android/launcher3/notification/NotificationListener.java
+index 68a26b3c43..3ac88dd2ec 100644
+--- a/src/com/android/launcher3/notification/NotificationListener.java
++++ b/src/com/android/launcher3/notification/NotificationListener.java
+@@ -45,7 +45,6 @@ import java.util.Arrays;
+ import java.util.HashMap;
+ import java.util.List;
+ import java.util.Map;
+-import java.util.function.Function;
+ import java.util.function.Predicate;
+ 
+ /**
+@@ -62,8 +61,6 @@ public class NotificationListener extends NotificationListenerService {
+     private static final int MSG_NOTIFICATION_FULL_REFRESH = 3;
+     private static final int MSG_RANKING_UPDATE = 4;
+ 
+-    private static final Function<PackageUserKey, DotInfo> DOT_FACTOR = key -> new DotInfo();
+-
+     private final Handler mWorkerHandler;
+     private final Ranking mTempRanking = new Ranking();
+ 
+@@ -127,22 +124,47 @@ public class NotificationListener extends NotificationListenerService {
+         return false;
+     }
+ 
++    private boolean addOrUpdateDotInfo(
++            PackageUserKey packageUserKey, StatusBarNotification notification) {
++        DotInfo curDotInfo = mPackageUserToDotInfos.get(packageUserKey);
++        DotInfo.Builder builder = new DotInfo.Builder(curDotInfo);
++        if (builder.addOrUpdateNotificationKey(
++                NotificationKeyData.fromNotification(notification))) {
++            mPackageUserToDotInfos.put(packageUserKey, builder.build());
++            return true;
++        }
++        return false;
++    }
++
++    private boolean removeDotInfo(
++            PackageUserKey packageUserKey, StatusBarNotification notification) {
++        DotInfo oldDotInfo = mPackageUserToDotInfos.get(packageUserKey);
++        if (oldDotInfo != null) {
++            DotInfo.Builder builder = new DotInfo.Builder(oldDotInfo);
++            if (builder.removeNotificationKey(
++                    NotificationKeyData.fromNotification(notification))) {
++                DotInfo newDotInfo = builder.build();
++                if (newDotInfo.getNotificationKeys().isEmpty()) {
++                    mPackageUserToDotInfos.remove(packageUserKey);
++                } else {
++                    mPackageUserToDotInfos.put(packageUserKey, newDotInfo);
++                }
++                return true;
++            }
++        }
++        return false;
++    }
++
+     private void handleNotificationPosted(StatusBarNotification sbn) {
+         PackageUserKey postedPackageUserKey = PackageUserKey.fromNotification(sbn);
+-        if (mPackageUserToDotInfos.computeIfAbsent(postedPackageUserKey, DOT_FACTOR)
+-                .addOrUpdateNotificationKey(NotificationKeyData.fromNotification(sbn))) {
++        if (addOrUpdateDotInfo(postedPackageUserKey, sbn)) {
+             dispatchUpdate(postedPackageUserKey::equals);
+         }
+     }
+ 
+     private void handleNotificationRemoved(StatusBarNotification sbn) {
+         PackageUserKey removedPackageUserKey = PackageUserKey.fromNotification(sbn);
+-        DotInfo oldDotInfo = mPackageUserToDotInfos.get(removedPackageUserKey);
+-        if (oldDotInfo != null
+-                && oldDotInfo.removeNotificationKey(NotificationKeyData.fromNotification(sbn))) {
+-            if (oldDotInfo.getNotificationKeys().isEmpty()) {
+-                mPackageUserToDotInfos.remove(removedPackageUserKey);
+-            }
++        if (removeDotInfo(removedPackageUserKey, sbn)) {
+             dispatchUpdate(removedPackageUserKey::equals);
+         }
+     }
+@@ -153,8 +175,7 @@ public class NotificationListener extends NotificationListenerService {
+         mPackageUserToDotInfos.clear();
+         for (StatusBarNotification notification : activeNotifications) {
+             PackageUserKey packageUserKey = PackageUserKey.fromNotification(notification);
+-            mPackageUserToDotInfos.computeIfAbsent(packageUserKey, DOT_FACTOR)
+-                    .addOrUpdateNotificationKey(NotificationKeyData.fromNotification(notification));
++            addOrUpdateDotInfo(packageUserKey, notification);
+         }
+ 
+         // Add and remove from updatedDots so it contains the PackageUserKeys of updated dots.
+@@ -166,8 +187,8 @@ public class NotificationListener extends NotificationListenerService {
+                 updatedDots.put(packageUserKey, newDot);
+             } else {
+                 // No need to update the dot if it already existed (no visual change).
+-                // Note that if the dot was removed entirely, we wouldn't reach this point because
+-                // this loop only includes active notifications added above.
++                // Note that if the dot was removed entirely, we wouldn't reach this point
++                // because this loop only includes active notifications added above.
+                 updatedDots.remove(packageUserKey);
+             }
+         }

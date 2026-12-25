@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: John Galt <johngaltfirstrun@gmail.com>
+Date: Mon, 24 Aug 2026 11:02:21 -0400
+Subject: [PATCH 02/30] QuickstepBackgroundBlur: fix and protect against
+ RenderThread crash
+
+Source: https://github.com/Neoteric-OS/android_packages_apps_Launcher3/commit/d04f3549ef2b5b7c77af3a006af297e6eb7db726
+
+---
+ .../launcher3/util/QuickstepBackgroundBlurHelper.kt    | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/quickstep/src/com/android/launcher3/util/QuickstepBackgroundBlurHelper.kt b/quickstep/src/com/android/launcher3/util/QuickstepBackgroundBlurHelper.kt
+index cbe566af38..f4b4345a97 100644
+--- a/quickstep/src/com/android/launcher3/util/QuickstepBackgroundBlurHelper.kt
++++ b/quickstep/src/com/android/launcher3/util/QuickstepBackgroundBlurHelper.kt
+@@ -78,12 +78,22 @@ constructor(
+         folderIcon.setIconVisible(false)
+ 
+         val dragLayer = activityContext.dragLayer
++
++        // Exclude other folders attached to the drag layer to protect against
++        // a possible RenderThread crash
++        val openFolders =
++            (0 until dragLayer.childCount)
++                .mapNotNull { dragLayer.getChildAt(it) as? Folder }
++        openFolders.forEach { it.visibility = View.INVISIBLE }
++
+         val canvas =
+             workspaceBlurRenderNode.beginRecording(dragLayer.getWidth(), dragLayer.getHeight())
+         dragLayer.draw(canvas)
+         workspaceBlurRenderNode.endRecording()
+         workspaceBlurRenderNode.setPosition(0, 0, dragLayer.getWidth(), dragLayer.getHeight())
+ 
++        openFolders.forEach { it.visibility = View.VISIBLE; it.invalidate() }
++
+         folderIcon.folderName.visibility = folderNameVisibility
+         folderIcon.setIconVisible(isIconVisible)
+     }

@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Akash Srivastava <akashniki@gmail.com>
+Date: Tue, 13 Oct 2026 20:05:10 +0000
+Subject: [PATCH 122/149] SystemUI: Don't snap seeked shared elements in
+ transitions without user input
+
+A transition replacing an interrupted one never seeked, so it jumped straight to the target.
+
+Source: https://github.com/Neoteric-OS/android_frameworks_base/commit/9a215ef47362df19487961580f89864e0f48aa7f
+
+---
+ .../transformation/SeekSharedElementToValueUntilRelease.kt | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/packages/SystemUI/compose/scene/src/com/android/compose/animation/scene/transformation/SeekSharedElementToValueUntilRelease.kt b/packages/SystemUI/compose/scene/src/com/android/compose/animation/scene/transformation/SeekSharedElementToValueUntilRelease.kt
+index e9b1a414f383..16529fbfc233 100644
+--- a/packages/SystemUI/compose/scene/src/com/android/compose/animation/scene/transformation/SeekSharedElementToValueUntilRelease.kt
++++ b/packages/SystemUI/compose/scene/src/com/android/compose/animation/scene/transformation/SeekSharedElementToValueUntilRelease.kt
+@@ -121,6 +121,7 @@ private fun <T, V : AnimationVector> TransitionBuilder.seekSharedElementToValueU
+             private var lastToValue = undefinedValue
+             private var lastValue = undefinedValue
+             private var triggerAnimatable: Animatable<T, V>? = null
++            private var hasSeeked = false
+ 
+             override fun PropertyTransformationScope.transform(
+                 element: ElementKey,
+@@ -131,6 +132,11 @@ private fun <T, V : AnimationVector> TransitionBuilder.seekSharedElementToValueU
+             ): T {
+                 return if (transition.isUserInputOngoing) {
+                         seek(transition, fromValue, toValue)
++                    } else if (!hasSeeked) {
++                        // Never driven by user input in this transition (e.g. it replaced an
++                        // interrupted one): interpolate like a regular shared element instead of
++                        // snapping to the target.
++                        lerp(fromValue, toValue, transition.progress)
+                     } else {
+                         trigger(
+                             transition = transition,
+@@ -148,6 +154,7 @@ private fun <T, V : AnimationVector> TransitionBuilder.seekSharedElementToValueU
+                 fromValue: T,
+                 toValue: T,
+             ): T {
++                hasSeeked = true
+                 if (lastFromValue != fromValue || lastToValue != toValue) {
+                     lastFromValue = fromValue
+                     lastToValue = toValue

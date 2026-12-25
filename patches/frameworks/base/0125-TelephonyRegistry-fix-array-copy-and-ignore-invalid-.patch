@@ -1,0 +1,128 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Qiang Chen <cqiang@qti.qualcomm.com>
+Date: Thu, 11 Jun 2026 08:15:11 +0530
+Subject: [PATCH 125/149] TelephonyRegistry: fix array copy and ignore invalid
+ phoneId callbacks
+
+Fix TelephonyRegistry to copy each data array from its own source
+instead of using mCallState for all of them.
+
+Also replace IllegalArgumentException with warning logs and early
+return for invalid phoneId in carrier privilege/config callbacks to
+avoid crashes during phone process restart or DSDS/SSSS transitions.
+
+fuzailmansuri: Update the SIM count before the carrier service and config checks, so a change right after a SIM switch isn't dropped.
+
+Change-Id: Ie0a53cafb504de6881a97ebfa2f9fe3b2871f32d
+CRs-Fixed: 4559768
+Source: https://github.com/Neoteric-OS/android_frameworks_base/commit/0b33ba4e5906e587d6f822aebee02b12e8082006
+
+---
+ .../com/android/server/TelephonyRegistry.java | 42 ++++++++++++-------
+ 1 file changed, 27 insertions(+), 15 deletions(-)
+
+diff --git a/services/core/java/com/android/server/TelephonyRegistry.java b/services/core/java/com/android/server/TelephonyRegistry.java
+index ee20dde90922..682bffd2671d 100644
+--- a/services/core/java/com/android/server/TelephonyRegistry.java
++++ b/services/core/java/com/android/server/TelephonyRegistry.java
+@@ -728,9 +728,9 @@ public class TelephonyRegistry extends ITelephonyRegistry.Stub {
+                         + " to " + mNumPhones);
+             }
+             mCallState = copyOf(mCallState, mNumPhones);
+-            mDataActivity = copyOf(mCallState, mNumPhones);
+-            mDataConnectionState = copyOf(mCallState, mNumPhones);
+-            mDataConnectionNetworkType = copyOf(mCallState, mNumPhones);
++            mDataActivity = copyOf(mDataActivity, mNumPhones);
++            mDataConnectionState = copyOf(mDataConnectionState, mNumPhones);
++            mDataConnectionNetworkType = copyOf(mDataConnectionNetworkType, mNumPhones);
+             mCallIncomingNumber = copyOf(mCallIncomingNumber, mNumPhones);
+             mServiceState = copyOf(mServiceState, mNumPhones);
+             mVoiceActivationState = copyOf(mVoiceActivationState, mNumPhones);
+@@ -3383,7 +3383,8 @@ public class TelephonyRegistry extends ITelephonyRegistry.Stub {
+ 
+         synchronized (mRecords) {
+             if (!validatePhoneId(phoneId)) {
+-                throw new IllegalArgumentException("Invalid slot index: " + phoneId);
++                loge("Invalid phone ID " + phoneId);
++                return;
+             }
+             Record r = add(
+                     callback.asBinder(), Binder.getCallingUid(), Binder.getCallingPid(), false);
+@@ -3451,7 +3452,8 @@ public class TelephonyRegistry extends ITelephonyRegistry.Stub {
+ 
+         synchronized (mRecords) {
+             if (!validatePhoneId(phoneId)) {
+-                throw new IllegalArgumentException("Invalid slot index: " + phoneId);
++                loge("Invalid phone ID " + phoneId);
++                return;
+             }
+             mCarrierPrivilegeStates.set(
+                     phoneId, new Pair<>(privilegedPackageNames, privilegedUids));
+@@ -3478,17 +3480,18 @@ public class TelephonyRegistry extends ITelephonyRegistry.Stub {
+     @Override
+     public void notifyCarrierServiceChanged(int phoneId, @Nullable String packageName, int uid) {
+         if (!checkNotifyPermission("notifyCarrierServiceChanged")) return;
+-        if (!validatePhoneId(phoneId)) return;
+-        if (VDBG) {
+-            log("notifyCarrierServiceChanged: phoneId=" + phoneId
+-                    + ", package=" + pii(packageName) + ", uid=" + uid);
+-        }
+ 
+         // In case this is triggered from the caller who has handled multiple SIM config change
+         // firstly, we need to update the status (mNumPhone and mCarrierServiceStates) firstly.
+         // This is almost a no-op if there is no multiple SIM config change in advance.
+         onMultiSimConfigChanged();
+ 
++        if (!validatePhoneId(phoneId)) return;
++        if (VDBG) {
++            log("notifyCarrierServiceChanged: phoneId=" + phoneId
++                    + ", package=" + pii(packageName) + ", uid=" + uid);
++        }
++
+         synchronized (mRecords) {
+             mCarrierServiceStates.set(
+                     phoneId, new Pair<>(packageName, uid));
+@@ -3554,13 +3557,19 @@ public class TelephonyRegistry extends ITelephonyRegistry.Stub {
+     @Override
+     public void notifyCarrierConfigChanged(int phoneId, int subId, int carrierId,
+             int specificCarrierId) {
+-        if (!validatePhoneId(phoneId)) {
+-            throw new IllegalArgumentException("Invalid phoneId: " + phoneId);
+-        }
+         if (!checkNotifyPermission("notifyCarrierConfigChanged")) {
+             loge("Caller has no notify permission!");
+             return;
+         }
++
++        // The caller may already have handled a multiple SIM config change, so update mNumPhones
++        // before checking phoneId against it.
++        onMultiSimConfigChanged();
++
++        if (!validatePhoneId(phoneId)) {
++            loge("Invalid phone ID " + phoneId + " for " + subId);
++            return;
++        }
+         if (VDBG) {
+             log("notifyCarrierConfigChanged: phoneId=" + phoneId + ", subId=" + subId
+                     + ", carrierId=" + carrierId + ", specificCarrierId=" + specificCarrierId);
+@@ -4009,6 +4018,7 @@ public class TelephonyRegistry extends ITelephonyRegistry.Stub {
+         synchronized (mRecords) {
+             int phoneId = getPhoneIdFromSubId(subId);
+             if (!validatePhoneId(phoneId)) {
++                loge("Invalid phone ID " + phoneId);
+                 return;
+             }
+             mIsPurchaseModeActive[phoneId] = isEnabled;
+@@ -4765,8 +4775,10 @@ public class TelephonyRegistry extends ITelephonyRegistry.Stub {
+     }
+ 
+     private boolean validatePhoneId(int phoneId) {
+-        // Call getActiveModemCount to get the latest value instead of depending on mNumPhone
+-        boolean valid = (phoneId >= 0) && (phoneId < getTelephonyManager().getActiveModemCount());
++        // Use mNumPhones (kept in sync with the arrays under synchronized(mRecords)) rather than
++        // calling getActiveModemCount() live. During the SSSS->DSDS transition window, modem
++        // count may already return 2 while the arrays are still length=1, causing AIOOBE.
++        boolean valid = (phoneId >= 0) && (phoneId < mNumPhones);
+         if (VDBG) log("validatePhoneId: " + valid);
+         return valid;
+     }

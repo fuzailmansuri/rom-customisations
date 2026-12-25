@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: John Galt <johngaltfirstrun@gmail.com>
+Date: Mon, 18 May 2026 12:42:15 -0400
+Subject: [PATCH 18/30] Launcher3: Use Math.exp in SpringAnimationBuilder
+
+Source: https://github.com/yaap/packages_apps_Launcher3/commit/39ca4722b46900b807a4e5707a3a3c5bf6e1aa2c (this part only)
+Change-Id: I1cb2b033e02b33430a8a7ce5b33e65e4816f4305
+
+---
+ src/com/android/launcher3/anim/SpringAnimationBuilder.java | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/com/android/launcher3/anim/SpringAnimationBuilder.java b/src/com/android/launcher3/anim/SpringAnimationBuilder.java
+index df9f97919c..5ddc63cca0 100644
+--- a/src/com/android/launcher3/anim/SpringAnimationBuilder.java
++++ b/src/com/android/launcher3/anim/SpringAnimationBuilder.java
+@@ -221,7 +221,7 @@ public class SpringAnimationBuilder {
+     }
+ 
+     private double exponentialComponent(double t) {
+-        return Math.pow(Math.E, - beta * t / 2);
++        return Math.exp(- beta * t / 2);
+     }
+ 
+     private double cosSinX(double t) {

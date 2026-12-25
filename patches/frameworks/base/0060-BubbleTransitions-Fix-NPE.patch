@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: inferno0230 <mail@inferno0230.in>
+Date: Fri, 21 Aug 2026 00:34:14 +0530
+Subject: [PATCH 060/149] BubbleTransitions: Fix NPE
+
+Pretty sure this is PL meme but lets just keep
+the fix here.
+
+Change-Id: Ice4de62485ec0d91b1fe763c7103eed752f4b128
+Signed-off-by: inferno0230 <mail@inferno0230.in>
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/29fba14adfce3c940339da9ebd496b699e841ee9
+
+---
+ .../wm/shell/bubbles/transitions/BubbleTransitions.java   | 8 +++++---
+ 1 file changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/bubbles/transitions/BubbleTransitions.java b/libs/WindowManager/Shell/src/com/android/wm/shell/bubbles/transitions/BubbleTransitions.java
+index 244a25c7e6fa..c9f93910c37f 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/bubbles/transitions/BubbleTransitions.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/bubbles/transitions/BubbleTransitions.java
+@@ -1287,9 +1287,11 @@ public class BubbleTransitions {
+             final Rect bounds = new Rect();
+             mPositioner.getTaskViewRestBounds(bounds);
+             final WindowContainerToken bubbleRootTask =
+-                    Objects.requireNonNull(mBubbleHelper.getAppBubbleRootTaskToken());
+-            wct.setBounds(bubbleRootTask, bounds);
+-            wct.setAlwaysOnTop(bubbleRootTask, true);
++                    mBubbleHelper.getAppBubbleRootTaskToken();
++            if (bubbleRootTask != null) {
++                wct.setBounds(bubbleRootTask, bounds);
++                wct.setAlwaysOnTop(bubbleRootTask, true);
++            }
+ 
+             BubbleLog.d("LaunchOrConvertToBubble.handleRequest(), set root bounds %s", bounds);
+             if (BubbleFlagHelper.isBubbleTransitionPlannerEnabled()) {

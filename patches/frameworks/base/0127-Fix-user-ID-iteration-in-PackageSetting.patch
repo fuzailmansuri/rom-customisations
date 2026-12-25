@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Keith Mok <keithmok@google.com>
+Date: Sun, 30 Aug 2026 06:57:35 +0000
+Subject: [PATCH 127/149] Fix user ID iteration in PackageSetting
+
+In PackageSetting.setFirstInstallTimeFromReplaced, the loop iterated
+over array indices (0, 1, ...) using a variable named userId, rather
+than iterating over the actual user IDs contained in the userIds array.
+
+Because getUserStateOrDefault and modifyUserState query mUserStates by
+the real Android user ID, passing the array index caused secondary user
+IDs (such as work profiles or private space users with IDs 10, 11, etc.)
+to look up non-existent user state entries and fail to restore their
+first install timestamps upon package replacement.
+
+Fix this by using an enhanced for-loop over userIds to query and modify
+the state for each actual user ID.
+
+Flag: EXEMPT BUGFIX
+Bug: 554642202
+Test: presubmit
+CONV=ce0d7163-2f34-4c65-b5b7-d82e077217c8
+TAG=agy
+
+Change-Id: I33e970086c3a1128ba57a4350053bd7a5a244c37
+
+Source: https://github.com/LineageOS/android_frameworks_base/commit/ac875e2e26aba969542d5f20d1b430c61ebefdf9
+
+---
+ services/core/java/com/android/server/pm/PackageSetting.java | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/services/core/java/com/android/server/pm/PackageSetting.java b/services/core/java/com/android/server/pm/PackageSetting.java
+index 78e4ab8aad62..4039dcf088f3 100644
+--- a/services/core/java/com/android/server/pm/PackageSetting.java
++++ b/services/core/java/com/android/server/pm/PackageSetting.java
+@@ -423,7 +423,7 @@ public class PackageSetting extends SettingBase implements PackageStateInternal
+      */
+     public PackageSetting setFirstInstallTimeFromReplaced(PackageStateInternal replacedPkgSetting,
+             int[] userIds) {
+-        for (int userId = 0; userId < userIds.length; userId++) {
++        for (int userId : userIds) {
+             final long previousFirstInstallTime =
+                     replacedPkgSetting.getUserStateOrDefault(userId).getFirstInstallTimeMillis();
+             if (previousFirstInstallTime != 0) {

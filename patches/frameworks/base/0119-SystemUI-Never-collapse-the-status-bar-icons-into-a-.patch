@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rbnj <rbnj2112@gmail.com>
+Date: Sat, 12 Dec 2026 15:28:56 +0000
+Subject: [PATCH 119/149] SystemUI: Never collapse the status bar icons into a
+ lone overflow dot
+
+StatusIconContainer stops placing icons as soon as one of them does not
+leave a full dot slot (status_bar_icon_size_sp) of room. That check runs
+from the rightmost icon, so when the icon itself is wider than the
+container minus a dot slot the loop breaks before placing anything and
+every icon is turned into STATE_DOT or HIDDEN. Since MAX_DOTS is 1, the
+whole row is replaced by a single dot, and only the battery - a sibling
+of the container in system_icons - stays visible.
+
+The stacked mobile row is wide enough to hit this once its network
+traffic readout is shown: 174 px without it, 237 px with "2.15 MB/s" at
+420 dpi, against a container of roughly 326 px on the home status bar.
+The bar could therefore collapse and recover depending on whether the
+readout happened to be displayed.
+
+Never apply the space check to the rightmost icon: keep it on screen and
+let the dot go to its left. Overflow can no longer blank the status bar,
+and the non-degenerate overflow path is unchanged.
+
+Test: manual - status bar with network traffic live and many icons on A059
+Source: https://github.com/Neoteric-OS/android_frameworks_base/commit/afc9e45948c9b4bb3a3b0da76987116ae99e96a2
+
+---
+ .../systemui/statusbar/phone/StatusIconContainer.java    | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/StatusIconContainer.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/StatusIconContainer.java
+index e02051df38cb..2b64ec6f1af3 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/StatusIconContainer.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/StatusIconContainer.java
+@@ -363,8 +363,13 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
+         int firstUnderflowIndex = -1;
+         for (int i = totalVisible - 1; i >= 0; i--) {
+             StatusIconState state = mLayoutStates.get(i);
+-            // Allow room for underflow if we found we need it in onMeasure
+-            if ((mNeedsUnderflow && (state.getXTranslation() < (contentStart + mUnderflowWidth)))
++            // Allow room for underflow if we found we need it in onMeasure.
++            // Never apply the width check to the rightmost icon (visible == 0): if that icon is
++            // wider than the space left for a dot (e.g. the stacked mobile row once its network
++            // traffic readout is shown), breaking on it would turn every icon into a single dot
++            // and leave the status bar empty. Keep that icon instead and put the dot next to it.
++            if ((mNeedsUnderflow && visible > 0
++                    && (state.getXTranslation() < (contentStart + mUnderflowWidth)))
+                     || (mShouldRestrictIcons && (visible >= maxVisible))) {
+                 firstUnderflowIndex = i;
+                 break;

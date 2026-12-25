@@ -1,0 +1,364 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rbnj <rbnj2112@gmail.com>
+Date: Fri, 11 Dec 2026 09:54:01 +0000
+Subject: [PATCH 101/149] SystemUI: Retry flashlight discovery after boot
+
+A fast boot can deliver the torch-ready callback during reconnect
+cooldown and leave the QS tile stuck at NotFound.
+
+Retry failed discovery with a bounded startup backoff and retain ready
+callbacks that arrive during cooldown. Stop retrying once the rear
+flash camera is found.
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/029aa977593fc5a738cc3655c2cc21bceb55fce2
+
+---
+ .../repository/FlashlightRepositoryTest.kt    |  66 ++++++++---
+ .../data/repository/FlashlightRepository.kt   | 103 ++++++++++--------
+ .../systemui/camera/CameraManagerKosmos.kt    |   2 +-
+ 3 files changed, 113 insertions(+), 58 deletions(-)
+
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/flashlight/data/repository/FlashlightRepositoryTest.kt b/packages/SystemUI/multivalentTests/src/com/android/systemui/flashlight/data/repository/FlashlightRepositoryTest.kt
+index 2347e76d7898..2cb262e4bfcd 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/flashlight/data/repository/FlashlightRepositoryTest.kt
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/flashlight/data/repository/FlashlightRepositoryTest.kt
+@@ -48,6 +48,8 @@ import org.mockito.Mockito
+ import org.mockito.Mockito.never
+ import org.mockito.Mockito.times
+ import org.mockito.Mockito.verify
++import org.mockito.kotlin.doReturn
++import org.mockito.kotlin.whenever
+ 
+ @MediumTest
+ @EnableFlags(com.android.systemui.Flags.FLAG_FLASHLIGHT_STRENGTH)
+@@ -551,9 +553,30 @@ class FlashlightRepositoryTest : SysuiTestCase() {
+         }
+ 
+     @Test
+-    fun initiallyFailLoadingThenFlashlightBecomesAvailable_afterCooldown_userEnables_connectsAndEnables() =
++    fun emptyCameraListAtBoot_torchReadyDuringCooldown_recovers() =
+         kosmos.runTest {
+-            injectCameraCharacteristics(false, CameraCharacteristics.LENS_FACING_BACK)
++            doReturn(emptyArray<String>()).whenever(cameraManager).cameraIdList
++            val state by collectLastValue(underTest.state)
++            startFlashlightRepository(true)
++
++            assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
++
++            advanceTimeBy(INITIAL_RECONNECT_COOLDOWN / 2)
++            doReturn(arrayOf(DEFAULT_ID)).whenever(cameraManager).cameraIdList
++            injectCameraCharacteristics()
++            assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
++
++            advanceTimeBy(INITIAL_RECONNECT_COOLDOWN / 2)
++            assertThat(state)
++                .isEqualTo(
++                    FlashlightModel.Available.Level(false, DEFAULT_DEFAULT_LEVEL, DEFAULT_MAX_LEVEL)
++                )
++        }
++
++    @Test
++    fun cameraAppearsWithoutTorchCallback_retriesAndUserCanEnable() =
++        kosmos.runTest {
++            doReturn(emptyArray<String>()).whenever(cameraManager).cameraIdList
+ 
+             val state by collectLastValue(underTest.state)
+ 
+@@ -561,9 +584,12 @@ class FlashlightRepositoryTest : SysuiTestCase() {
+ 
+             assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
+ 
+-            injectCameraCharacteristics(true, CameraCharacteristics.LENS_FACING_BACK)
+-            advanceTimeBy(RECONNECT_COOLDOWN.inWholeMilliseconds + 1000)
+-            assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
++            doReturn(arrayOf(DEFAULT_ID)).whenever(cameraManager).cameraIdList
++            advanceTimeBy(INITIAL_RECONNECT_COOLDOWN)
++            assertThat(state)
++                .isEqualTo(
++                    FlashlightModel.Available.Level(false, DEFAULT_DEFAULT_LEVEL, DEFAULT_MAX_LEVEL)
++                )
+ 
+             underTest.setEnabled(true)
+ 
+@@ -574,7 +600,7 @@ class FlashlightRepositoryTest : SysuiTestCase() {
+         }
+ 
+     @Test
+-    fun initiallyFailLoadingThenFlashlightBecomesAvailable_afterCooldown_userSetsLevel_connectsAndSetLevel() =
++    fun flashlightFoundOnRetry_userCanSetLevel() =
+         kosmos.runTest {
+             injectCameraCharacteristics(false, CameraCharacteristics.LENS_FACING_BACK)
+ 
+@@ -585,9 +611,12 @@ class FlashlightRepositoryTest : SysuiTestCase() {
+             assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
+ 
+             injectCameraCharacteristics(true, CameraCharacteristics.LENS_FACING_BACK)
+-            advanceTimeBy(RECONNECT_COOLDOWN.inWholeMilliseconds + 1000)
++            advanceTimeBy(INITIAL_RECONNECT_COOLDOWN)
+ 
+-            assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
++            assertThat(state)
++                .isEqualTo(
++                    FlashlightModel.Available.Level(false, DEFAULT_DEFAULT_LEVEL, DEFAULT_MAX_LEVEL)
++                )
+ 
+             underTest.setLevel(BASE_TORCH_LEVEL)
+ 
+@@ -598,7 +627,7 @@ class FlashlightRepositoryTest : SysuiTestCase() {
+         }
+ 
+     @Test
+-    fun initiallyFailLoadingThenFlashlightBecomesAvailable_afterCooldown_torchModeEnabledCallbackFromSystem_connectsAndSetLevel() =
++    fun torchReadyDuringCooldownAfterStartupRetries_recovers() =
+         kosmos.runTest {
+             injectCameraCharacteristics(false, CameraCharacteristics.LENS_FACING_BACK)
+ 
+@@ -608,12 +637,13 @@ class FlashlightRepositoryTest : SysuiTestCase() {
+ 
+             assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
+ 
+-            advanceTimeBy(RECONNECT_COOLDOWN.inWholeMilliseconds + 1000)
++            advanceTimeBy(STARTUP_RETRY_DURATION)
+             runCurrent()
+ 
+             injectCameraCharacteristics(true, CameraCharacteristics.LENS_FACING_BACK)
+-            runCurrent()
++            assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
+ 
++            advanceTimeBy(MAX_RECONNECT_COOLDOWN)
+             assertThat(state)
+                 .isEqualTo(
+                     FlashlightModel.Available.Level(false, DEFAULT_DEFAULT_LEVEL, DEFAULT_MAX_LEVEL)
+@@ -621,7 +651,7 @@ class FlashlightRepositoryTest : SysuiTestCase() {
+         }
+ 
+     @Test
+-    fun initiallyFailLoadingThenFlashlightBecomesAvailable_beforeCooldown_userSetsLevel_doesNotConnect() =
++    fun userSetsLevelDuringCooldown_doesNotTurnOnTorch() =
+         kosmos.runTest {
+             injectCameraCharacteristics(false, CameraCharacteristics.LENS_FACING_BACK)
+ 
+@@ -632,11 +662,17 @@ class FlashlightRepositoryTest : SysuiTestCase() {
+             assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
+ 
+             injectCameraCharacteristics(true, CameraCharacteristics.LENS_FACING_BACK)
+-            advanceTimeBy(RECONNECT_COOLDOWN.inWholeMilliseconds - 1000)
++            advanceTimeBy(INITIAL_RECONNECT_COOLDOWN / 2)
+ 
+             underTest.setLevel(BASE_TORCH_LEVEL)
+ 
+             assertThat(state).isEqualTo(FlashlightModel.Unavailable.Temporarily.NotFound)
++
++            advanceTimeBy(INITIAL_RECONNECT_COOLDOWN / 2)
++            assertThat(state)
++                .isEqualTo(
++                    FlashlightModel.Available.Level(false, DEFAULT_DEFAULT_LEVEL, DEFAULT_MAX_LEVEL)
++                )
+         }
+ 
+     @Test
+@@ -709,7 +745,9 @@ class FlashlightRepositoryTest : SysuiTestCase() {
+         private const val DEFAULT_DEFAULT_LEVEL = 21
+         private const val DEFAULT_MAX_LEVEL = 45
+         private const val DEFAULT_ID = "ID"
+-        private val RECONNECT_COOLDOWN = 30.seconds
++        private val INITIAL_RECONNECT_COOLDOWN = 2.seconds
++        private val STARTUP_RETRY_DURATION = 62.seconds
++        private val MAX_RECONNECT_COOLDOWN = 30.seconds
+         private val USER_INFOS =
+             listOf(
+                 UserInfo(/* id= */ 100, /* name= */ "First user", /* flags= */ 0),
+diff --git a/packages/SystemUI/src/com/android/systemui/flashlight/data/repository/FlashlightRepository.kt b/packages/SystemUI/src/com/android/systemui/flashlight/data/repository/FlashlightRepository.kt
+index 14065ee43aeb..e03972984f67 100644
+--- a/packages/SystemUI/src/com/android/systemui/flashlight/data/repository/FlashlightRepository.kt
++++ b/packages/SystemUI/src/com/android/systemui/flashlight/data/repository/FlashlightRepository.kt
+@@ -37,12 +37,12 @@ import com.android.systemui.util.println
+ import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
+ import java.io.PrintWriter
+ import java.util.concurrent.ConcurrentHashMap
+-import java.util.concurrent.atomic.AtomicBoolean
+ import javax.inject.Inject
+ import kotlin.time.Duration.Companion.seconds
+ import kotlinx.coroutines.CoroutineDispatcher
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.ExperimentalCoroutinesApi
++import kotlinx.coroutines.Job
+ import kotlinx.coroutines.asExecutor
+ import kotlinx.coroutines.channels.awaitClose
+ import kotlinx.coroutines.delay
+@@ -56,6 +56,8 @@ import kotlinx.coroutines.flow.flowOf
+ import kotlinx.coroutines.flow.onEach
+ import kotlinx.coroutines.flow.stateIn
+ import kotlinx.coroutines.launch
++import kotlinx.coroutines.sync.Mutex
++import kotlinx.coroutines.sync.withLock
+ import kotlinx.coroutines.withTimeoutOrNull
+ 
+ /**
+@@ -114,7 +116,13 @@ constructor(
+ 
+     private val flashlightInfo = MutableStateFlow<FlashlightInfo>(FlashlightInfo.NotSupported)
+ 
+-    private var canAttemptReconnect = AtomicBoolean(true)
++    private val discoveryMutex = Mutex()
++
++    // Guarded by discoveryMutex.
++    private val startupRetryDelays =
++        ArrayDeque(listOf(2.seconds, 5.seconds, 10.seconds, 15.seconds, MAX_RECONNECT_COOLDOWN))
++    private var reconnectJob: Job? = null
++    private var torchReadyDuringCooldown = false
+ 
+     private var _deviceSupportsFlashlight = false
+ 
+@@ -145,52 +153,62 @@ constructor(
+ 
+     /**
+      * Does nothing if already loaded successfully or not supported. Emits
+-     * [FlashlightInfo.Supported.ErrorLoading] if flashlight is supported but cannot be loaded
++     * [FlashlightInfo.Supported.ErrorLoading] if flashlight is supported but cannot be loaded.
++     * Torch-ready callbacks can request another attempt even while a cooldown is in progress.
+      *
+      * @return flashlight info loaded
+      */
+-    private suspend fun connectToCameraLoadFlashlightInfo(): Boolean =
+-        when (flashlightInfo.value) {
+-            is FlashlightInfo.NotSupported -> false
+-            is FlashlightInfo.Supported.LoadedSuccessfully -> true
+-            is FlashlightInfo.Supported.Initial,
+-            FlashlightInfo.Supported.ErrorLoading -> {
+-                if (canAttemptReconnect.getAndSet(false)) {
+-                    updateReconnect()
+-                    var foundCamera: Boolean
+-                    try {
+-                        foundCamera = loadFlashlightInfo() != null
+-                    } catch (exception: Exception) {
+-                        foundCamera = false
+-                        logger.w("Could not find a camera: ${exception.message}")
+-                    }
+-                    if (!foundCamera) {
+-                        flashlightInfo.emit(FlashlightInfo.Supported.ErrorLoading)
++    private suspend fun connectToCameraLoadFlashlightInfo(
++        retryAfterCooldown: Boolean = false
++    ): Boolean =
++        discoveryMutex.withLock {
++            when (flashlightInfo.value) {
++                is FlashlightInfo.NotSupported -> false
++                is FlashlightInfo.Supported.LoadedSuccessfully -> true
++                is FlashlightInfo.Supported.Initial,
++                FlashlightInfo.Supported.ErrorLoading -> {
++                    if (reconnectJob == null) {
++                        tryLoadFlashlightInfoLocked()
++                    } else {
++                        if (retryAfterCooldown) {
++                            torchReadyDuringCooldown = true
++                        }
++                        false
+                     }
+-                    foundCamera
+-                } else {
+-                    logger.d(
+-                        "Need to wait for ${RECONNECT_COOLDOWN.inWholeSeconds} seconds from" +
+-                            " last attempt before trying to reconnect."
+-                    )
+-                    false
+                 }
+             }
+         }
+ 
+-    /** Prevent reconnect attempts until [RECONNECT_COOLDOWN] later. */
+-    private fun updateReconnect() {
+-        bgScope.launch {
+-            delay(RECONNECT_COOLDOWN)
+-            RECONNECT_COOLDOWN = when (RECONNECT_COOLDOWN) {
+-                2.seconds -> 5.seconds
+-                5.seconds -> 10.seconds
+-                10.seconds -> 15.seconds
+-                15.seconds -> 30.seconds
+-                else -> RECONNECT_COOLDOWN
++    private fun tryLoadFlashlightInfoLocked(): Boolean {
++        val foundCamera =
++            try {
++                loadFlashlightInfo() != null
++            } catch (exception: Exception) {
++                logger.w("Could not find a camera: ${exception.message}")
++                false
+             }
+-            canAttemptReconnect.set(true)
++        if (!foundCamera) {
++            flashlightInfo.value = FlashlightInfo.Supported.ErrorLoading
++            scheduleReconnectLocked()
+         }
++        return foundCamera
++    }
++
++    private fun scheduleReconnectLocked() {
++        // Retry startup discovery even without a callback. After the startup retries, keep a
++        // cooldown but only retry if CameraManager reports that the torch is ready.
++        val startupDelay = startupRetryDelays.removeFirstOrNull()
++        reconnectJob =
++            bgScope.launch {
++                delay(startupDelay ?: MAX_RECONNECT_COOLDOWN)
++                discoveryMutex.withLock {
++                    reconnectJob = null
++                    if (startupDelay != null || torchReadyDuringCooldown) {
++                        torchReadyDuringCooldown = false
++                        tryLoadFlashlightInfoLocked()
++                    }
++                }
++            }
+     }
+ 
+     /**
+@@ -203,7 +221,7 @@ constructor(
+      * @return the id of a connected camera that has flashlight, or null if none connected.
+      * @throws CameraAccessException if the camera device have been disconnected
+      */
+-    private suspend fun loadFlashlightInfo(): String? {
++    private fun loadFlashlightInfo(): String? {
+         val ids = cameraManager.cameraIdList
+ 
+         fun isBackFlashCamera(id: String): Boolean {
+@@ -232,9 +250,8 @@ constructor(
+             if (default != null) {
+                 defaultEnabledLevelForUser[currentUserId] = default
+             }
+-            flashlightInfo.emit(
++            flashlightInfo.value =
+                 FlashlightInfo.Supported.LoadedSuccessfully(selectedId, default, max)
+-            )
+         }
+ 
+         return selectedId
+@@ -331,7 +348,7 @@ constructor(
+         val callbackFromSystem =
+             object : TorchCallback() {
+                 override fun onTorchModeChanged(camId: String, enabled: Boolean) {
+-                    bgScope.launch { connectToCameraLoadFlashlightInfo() }
++                    bgScope.launch { connectToCameraLoadFlashlightInfo(retryAfterCooldown = true) }
+                 }
+             }
+         trySend(FlashlightModel.Unavailable.Temporarily.NotFound)
+@@ -478,7 +495,7 @@ constructor(
+ 
+     private companion object {
+         private const val BASE_TORCH_LEVEL = 1
+-        private var RECONNECT_COOLDOWN = 2.seconds
++        private val MAX_RECONNECT_COOLDOWN = 30.seconds
+         private val RECONNECT_TIMEOUT = 2.seconds
+     }
+ }
+diff --git a/packages/SystemUI/tests/utils/src/com/android/systemui/camera/CameraManagerKosmos.kt b/packages/SystemUI/tests/utils/src/com/android/systemui/camera/CameraManagerKosmos.kt
+index df77341c6c3b..502eea21b795 100644
+--- a/packages/SystemUI/tests/utils/src/com/android/systemui/camera/CameraManagerKosmos.kt
++++ b/packages/SystemUI/tests/utils/src/com/android/systemui/camera/CameraManagerKosmos.kt
+@@ -73,7 +73,7 @@ private fun mockCameraManager(): CameraManager {
+     doAnswer { invocation: InvocationOnMock ->
+             val cb = invocation.getArgument<CameraManager.TorchCallback>(1)
+             val newlyAdded = callbacks.add(cb)
+-            if (newlyAdded) {
++            if (newlyAdded && cameraId in cameraManager.cameraIdList) {
+                 cb.onTorchModeChanged(cameraId, enabled)
+             }
+             Unit

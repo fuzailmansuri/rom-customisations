@@ -1,0 +1,84 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Weng Su <wengsu@google.com>
+Date: Fri, 21 Aug 2026 05:57:40 +0800
+Subject: [PATCH 01/11] [Settings] Fix memory leak in
+ WepNetworksPreferenceController
+
+- Use AtomicReference to break the reference chain from the retained
+  WifiManager callback to the Controller/Context.
+- Ensure the flow is closed immediately as it is a one-shot query.
+
+Bug: 540154960
+Flag: EXEMPT BUGFIX
+Test: Manual testing, see more in b/540154960#comment9.
+  atest WepNetworksPreferenceControllerTest
+Change-Id: I0508f34f47985510511b94d5a53753eda787f6c0
+
+Source: https://github.com/LineageOS/android_packages_apps_Settings/commit/8fab46ead61c7190dbb92000c294dc4693361068
+
+---
+ .../wifi/WepNetworksPreferenceController.kt   | 25 ++++++++++++-------
+ 1 file changed, 16 insertions(+), 9 deletions(-)
+
+diff --git a/src/com/android/settings/wifi/WepNetworksPreferenceController.kt b/src/com/android/settings/wifi/WepNetworksPreferenceController.kt
+index 55cd3c6a4b9..e26e7952bd0 100644
+--- a/src/com/android/settings/wifi/WepNetworksPreferenceController.kt
++++ b/src/com/android/settings/wifi/WepNetworksPreferenceController.kt
+@@ -35,6 +35,7 @@ import com.android.settingslib.spa.widget.preference.SwitchPreference
+ import com.android.settingslib.spa.widget.preference.SwitchPreferenceModel
+ import com.android.wifi.flags.Flags
+ import com.android.wifitrackerlib.WifiEntry
++import java.util.concurrent.atomic.AtomicReference
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.asExecutor
+ import kotlinx.coroutines.channels.awaitClose
+@@ -76,9 +77,7 @@ class WepNetworksPreferenceController(context: Context, preferenceKey: String) :
+ 
+                 override val onCheckedChange: ((Boolean) -> Unit)? = { newChecked ->
+                     val wifiInfo = wifiManager.connectionInfo
+-                    if (!newChecked &&
+-                        wifiInfo.currentSecurityType == WifiEntry.SECURITY_WEP
+-                    ) {
++                    if (!newChecked && wifiInfo.currentSecurityType == WifiEntry.SECURITY_WEP) {
+                         openDialog = true
+                     } else {
+                         wifiManager.setWepAllowed(newChecked)
+@@ -102,7 +101,8 @@ class WepNetworksPreferenceController(context: Context, preferenceKey: String) :
+                 title = stringResource(R.string.wifi_settings_wep_networks_disconnect_title),
+                 text = {
+                     Text(stringResource(R.string.wifi_settings_wep_networks_disconnect_summary))
+-                })
++                },
++            )
+         }
+     }
+ 
+@@ -112,16 +112,23 @@ class WepNetworksPreferenceController(context: Context, preferenceKey: String) :
+                 true -> R.string.wifi_allow_wep_networks_summary
+                 false -> R.string.wifi_allow_wep_networks_summary_carrier_not_allow
+                 null -> R.string.summary_placeholder
+-            })
++            }
++        )
+ 
+     private val isWepSupportedFlow =
+         flow { emit(wifiManager.isWepSupported) }.flowOn(Dispatchers.Default)
+ 
+     val wepAllowedFlow =
+         OverridableFlow(
+-            callbackFlow {
+-                wifiManager.queryWepAllowed(Dispatchers.Default.asExecutor(), ::trySend)
++            callbackFlow<Boolean> {
++                val producerScopeRef = AtomicReference(this)
++                wifiManager.queryWepAllowed(Dispatchers.Default.asExecutor()) {
++                    val scope = producerScopeRef.getAndSet(null)
++                    scope?.trySend(it)
++                    scope?.close()
++                }
+ 
+-                awaitClose {}
+-            })
++                awaitClose { producerScopeRef.set(null) }
++            }
++        )
+ }

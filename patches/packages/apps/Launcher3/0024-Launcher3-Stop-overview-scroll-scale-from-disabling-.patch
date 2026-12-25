@@ -1,0 +1,259 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Akash Srivastava <akashniki@gmail.com>
+Date: Wed, 9 Dec 2026 21:25:53 +0100
+Subject: [PATCH 24/30] Launcher3: Stop overview scroll scale from disabling
+ TaskView scaling
+
+The overview scrolling scale animation wrote child.setScaleX/Y directly,
+and to stop TaskView overwriting it, TaskView#applyScale() was made a
+no-op on phones. That silently dropped every other TaskView scale on
+phones: dismissScale, modalScale and animateToIconScale never applied,
+and updateFullscreenParams() (corner radius) was skipped with them.
+
+Feed the scroll scale into TaskView as one more factor (curveScale, the
+same slot AOSP android17-qpr2 TaskView uses for its own scroll effects)
+so it composes with the others, and restore applyScale() on phones.
+
+Also cut the per-frame cost:
+- Dismiss springs recomputed the scale of every page from each running
+  spring's update listener, i.e. O(n^2) per frame while reflowing. They
+  now only update the TaskView they move.
+- curveScale skips applyScale() when the value is unchanged, so pages
+  pinned at the minimum scale cost nothing while scrolling.
+- The live tile scale is read straight from the running TaskView
+  instead of re-scanning children and remote targets.
+
+Change-Id: Ifcf75f3275d3b0a5cab523321d32cc1974e5566c
+
+Source: https://github.com/neoteric-os/android_packages_apps_Launcher3/commit/aa80d2d17ef63a175ec0b3de6b2a62df4d82a9eb
+Change-Id: Ifbcd341cbbe753d558f120238f1b6e18fd81bd95
+
+---
+ .../quickstep/views/RecentsDismissUtils.kt    |   6 +-
+ .../android/quickstep/views/RecentsView.java  | 135 ++++++++++--------
+ .../com/android/quickstep/views/TaskView.kt   |  17 ++-
+ 3 files changed, 90 insertions(+), 68 deletions(-)
+
+diff --git a/quickstep/src/com/android/quickstep/views/RecentsDismissUtils.kt b/quickstep/src/com/android/quickstep/views/RecentsDismissUtils.kt
+index 3b922f614c..e4cd72911a 100644
+--- a/quickstep/src/com/android/quickstep/views/RecentsDismissUtils.kt
++++ b/quickstep/src/com/android/quickstep/views/RecentsDismissUtils.kt
+@@ -506,7 +506,7 @@ constructor(
+             SpringAnimation(taskView, FloatPropertyCompat.createFloatPropertyCompat(springProperty))
+                 .setSpring(createExpressiveDismissSpringForce(dampingOffsetRatio))
+         neighboringTaskViewSpringAnimation.addUpdateListener { _, _, _ ->
+-            recentsView.doScrollScale()
++            recentsView.doScrollScale(taskView)
+         }
+         // Update live tile on spring animation.
+         if (taskView.isRunningTask && recentsView.enableDrawingLiveTile) {
+@@ -718,10 +718,10 @@ constructor(
+                         )
+                         .setSpring(createExpressiveGridReflowSpringForce(dismissedTaskGap))
+                         .setStartValue(startValue)
+-                // The carousel scale is driven by distance from the centre, so it has to be
++                // The scroll scale is driven by distance from the centre, so it has to be
+                 // recomputed as the task translates into the gap.
+                 taskViewSpringAnimation.addUpdateListener { _, _, _ ->
+-                    recentsView.doScrollScale()
++                    recentsView.doScrollScale(taskView)
+                 }
+                 // Update live tile on spring animation.
+                 if (taskView.isRunningTask && recentsView.enableDrawingLiveTile) {
+diff --git a/quickstep/src/com/android/quickstep/views/RecentsView.java b/quickstep/src/com/android/quickstep/views/RecentsView.java
+index 9154e61f1b..82fffc3846 100644
+--- a/quickstep/src/com/android/quickstep/views/RecentsView.java
++++ b/quickstep/src/com/android/quickstep/views/RecentsView.java
+@@ -5749,78 +5749,93 @@ public abstract class RecentsView<
+         doScrollScale();
+     }
+ 
+-    protected void doScrollScale() {
+-        if (mPageScrolls == null || showAsGrid()
+-                || mContainer.getDeviceProfile().getDeviceProperties().isLargeScreen())
+-            return;
++    private boolean isScrollScaleEnabled() {
++        return mPageScrolls != null && !showAsGrid()
++                && !mContainer.getDeviceProfile().getDeviceProperties().isLargeScreen();
++    }
+ 
++    /** Returns the scroll position that scroll scale should be measured against. */
++    private int getScrollScaleScroll() {
+         //nick@lmo-20231004 if rotating launcher is enabled, rotation works differently
+         // There are many edge cases (going from landscape app to recents, rotating in recents etc)
+         boolean touchInLandscape = mOrientationState.getTouchRotation() != ROTATION_0
+-                                && mOrientationState.getTouchRotation() != ROTATION_180;
++                && mOrientationState.getTouchRotation() != ROTATION_180;
+         boolean layoutInLandscape = mOrientationState.getRecentsActivityRotation() != ROTATION_0
+-                                && mOrientationState.getRecentsActivityRotation() != ROTATION_180;
++                && mOrientationState.getRecentsActivityRotation() != ROTATION_180;
+         boolean canRotateRecents = mOrientationState.isRecentsActivityRotationAllowed();
+-        int childCount = Math.min(mPageScrolls.length, getChildCount());
+-        int curScroll = !canRotateRecents && touchInLandscape && !layoutInLandscape
+-                             ? getScrollY() : getScrollX();
++        return !canRotateRecents && touchInLandscape && !layoutInLandscape
++                ? getScrollY() : getScrollX();
++    }
+ 
+-        for (int i = 0; i < childCount; i++) {
+-            View child = getChildAt(i);
+-            int scaleArea = child.getWidth() + mPageSpacing;
+-            int childPosition = mPageScrolls[i];
+-            if (child instanceof TaskView) {
+-                TaskView taskView = (TaskView) child;
+-                childPosition += Math.round(
+-                        taskView.getPrimaryDismissTranslationProperty().get(taskView));
+-            }
+-            int scrollDelta = Math.abs(curScroll - childPosition);
+-            if (scrollDelta > scaleArea) {
+-                child.setScaleX(mScrollScale);
+-                child.setScaleY(mScrollScale);
+-            } else {
+-                float scale = mapToRange(scrollDelta, 0, scaleArea, 1f, mScrollScale, LINEAR);
+-                child.setScaleX(scale);
+-                child.setScaleY(scale);
+-            }
+-            if (!(child instanceof TaskView && mRemoteTargetHandles != null)) continue;
+-            TaskView tv = (TaskView) child;
+-            if (tv.getTaskViewId() != mRunningTaskViewId) continue;
+-            for (RemoteTargetHandle rth : mRemoteTargetHandles) {
+-                TransformParams params = rth.getTransformParams();
+-                RemoteAnimationTargets targets = params.getTargetSet();
+-                for (int id : tv.getTaskIds()) {
+-                    if (targets != null && targets.findTask(id) != null) {
+-                        rth.getTaskViewSimulator().scrollScale.value =
+-                                getPagedOrientationHandler().getPrimaryValue(
+-                                    tv.getScaleX(),
+-                                    tv.getScaleY()
+-                                );
+-                    }
+-                }
+-            }
++    /**
++     * Scales a page down as it moves away from the centre of the screen. TaskViews take the scale
++     * through {@link TaskView#setCurveScale}, so it composes with their dismiss, modal and
++     * animate-to-icon scales instead of overwriting them.
++     */
++    private void applyScrollScale(View child, int index, int curScroll) {
++        int scaleArea = child.getWidth() + mPageSpacing;
++        int childPosition = mPageScrolls[index];
++        TaskView taskView = child instanceof TaskView tv ? tv : null;
++        if (taskView != null) {
++            childPosition += Math.round(
++                    taskView.getPrimaryDismissTranslationProperty().get(taskView));
++        }
++        int scrollDelta = Math.abs(curScroll - childPosition);
++        float scale = scrollDelta >= scaleArea
++                ? mScrollScale
++                : mapToRange(scrollDelta, 0, scaleArea, 1f, mScrollScale, LINEAR);
++        if (taskView != null) {
++            taskView.setCurveScale(scale);
++        } else {
++            child.setScaleX(scale);
++            child.setScaleY(scale);
+         }
+     }
+ 
+-    public float getScrollScale(RemoteTargetHandle rth) {
+-        if (mPageScrolls == null) {
+-            return 1f;
+-        }
++    protected void doScrollScale() {
++        if (!isScrollScaleEnabled()) return;
++
++        int curScroll = getScrollScaleScroll();
+         int childCount = Math.min(mPageScrolls.length, getChildCount());
+         for (int i = 0; i < childCount; i++) {
+-            View child = getChildAt(i);
+-            if (!(child instanceof TaskView && !showAsGrid())) continue;
+-            TaskView tv = (TaskView) child;
+-            if (tv.getTaskViewId() != mRunningTaskViewId) continue;
+-            TransformParams params = rth.getTransformParams();
+-            RemoteAnimationTargets targets = params.getTargetSet();
+-            for (int id : tv.getTaskIds()) {
+-                if (targets != null && targets.findTask(id) != null) {
+-                    return getPagedOrientationHandler().getPrimaryValue(
+-                                tv.getScaleX(),
+-                                tv.getScaleY()
+-                           );
+-                }
++            applyScrollScale(getChildAt(i), i, curScroll);
++        }
++        updateLiveTileScrollScale();
++    }
++
++    /**
++     * Updates the scroll scale of a single TaskView. Use this rather than
++     * {@link #doScrollScale()} when only that TaskView has moved (e.g. from its own dismiss
++     * spring), so a frame doesn't recompute every page once per running spring.
++     */
++    void doScrollScale(TaskView taskView) {
++        if (!isScrollScaleEnabled()) return;
++
++        int index = indexOfChild(taskView);
++        if (index < 0 || index >= mPageScrolls.length) return;
++        applyScrollScale(taskView, index, getScrollScaleScroll());
++        if (taskView.getTaskViewId() == mRunningTaskViewId) {
++            updateLiveTileScrollScale();
++        }
++    }
++
++    /** Mirrors the running TaskView's scroll scale onto the live tile's TaskViewSimulators. */
++    private void updateLiveTileScrollScale() {
++        if (mRemoteTargetHandles == null) return;
++        for (RemoteTargetHandle rth : mRemoteTargetHandles) {
++            rth.getTaskViewSimulator().scrollScale.value = getScrollScale(rth);
++        }
++    }
++
++    public float getScrollScale(RemoteTargetHandle rth) {
++        if (showAsGrid()) return 1f;
++        TaskView runningTaskView = getRunningTaskView();
++        if (runningTaskView == null) return 1f;
++        RemoteAnimationTargets targets = rth.getTransformParams().getTargetSet();
++        if (targets == null) return 1f;
++        for (int id : runningTaskView.getTaskIds()) {
++            if (targets.findTask(id) != null) {
++                return runningTaskView.getCurveScale();
+             }
+         }
+         return 1f;
+diff --git a/quickstep/src/com/android/quickstep/views/TaskView.kt b/quickstep/src/com/android/quickstep/views/TaskView.kt
+index d9da416c69..2c57397ed7 100644
+--- a/quickstep/src/com/android/quickstep/views/TaskView.kt
++++ b/quickstep/src/com/android/quickstep/views/TaskView.kt
+@@ -396,6 +396,16 @@ constructor(
+             applyScale()
+         }
+ 
++    // Scale computed from the task's distance to the centre while scrolling overview on phones
++    // (see RecentsView#doScrollScale). It is deliberately not reset in resetViewTransforms(), as
++    // that is called while quick switching; RecentsView recomputes it on every scroll and layout.
++    var curveScale = 1f
++        set(value) {
++            if (field == value) return
++            field = value
++            applyScale()
++        }
++
+     private var dismissTranslationX = 0f
+         set(value) {
+             field = value
+@@ -1773,15 +1783,12 @@ constructor(
+     fun getSizeAdjustment(fullscreenEnabled: Boolean) = if (fullscreenEnabled) nonGridScale else 1f
+ 
+     private fun applyScale() {
+-        /* This is now only for grid mode on tablets. Unconditionally calling this breaks
+-         * our overview scrolling animation. Block this method, otherwise we have to
+-         * introduce a multivalue scale fusion class to handle this. */
+-        if (!container.deviceProfile.deviceProperties.isLargeScreen) return
+         val scale =
+             persistentScale *
+                 dismissScale *
+                 animateToIconScale *
+-                Utilities.mapRange(modalness, 1f, modalScale)
++                Utilities.mapRange(modalness, 1f, modalScale) *
++                curveScale
+         scaleX = scale
+         scaleY = scale
+         updateFullscreenParams()

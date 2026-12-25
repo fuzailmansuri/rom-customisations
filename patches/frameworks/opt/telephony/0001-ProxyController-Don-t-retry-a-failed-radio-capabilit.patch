@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: chandu078 <chandudyavanapelli03@gmail.com>
+Date: Tue, 15 Dec 2026 05:42:53 +0000
+Subject: [PATCH 1/2] ProxyController: Don't retry a failed radio capability
+ revert
+
+Clear the transaction when reverting a failed radio capability switch
+fails as well, instead of reverting again.
+
+This fixes an endless loop of radio capability requests on modems that
+reject the current RAF, such as some Qualcomm modems reporting
+RAF_UNKNOWN for the second phone, which made both SIMs drop and rejoin
+the network over and over after moving the default data subscription.
+
+Fixes: https://github.com/LineageOS/issues/issues/1320
+Assisted-by: LLM
+Change-Id: If5db682330fa0bce7e562327b20085b1ecb9ea29
+Source: https://review.lineageos.org/c/LineageOS/android_frameworks_opt_telephony/+/522016
+
+---
+ .../com/android/internal/telephony/ProxyController.java  | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/src/java/com/android/internal/telephony/ProxyController.java b/src/java/com/android/internal/telephony/ProxyController.java
+index c9111977f5..ec3f3ebb92 100644
+--- a/src/java/com/android/internal/telephony/ProxyController.java
++++ b/src/java/com/android/internal/telephony/ProxyController.java
+@@ -95,6 +95,7 @@ public class ProxyController {
+     private int[] mSetRadioAccessFamilyStatus;
+     private int mRadioAccessFamilyStatusCounter;
+     private boolean mTransactionFailed = false;
++    private boolean mTransactionIsRevert = false;
+ 
+     private String[] mCurrentLogicalModemIds;
+     private String[] mNewLogicalModemIds;
+@@ -600,10 +601,17 @@ public class ProxyController {
+ 
+             // Reinitialize
+             clearTransaction();
++        } else if (mTransactionIsRevert) {
++            // Reverting failed too, retrying it would loop forever.
++            loge("onFinishRadioCapabilityResponse: revert failed, giving up");
++            intent = new Intent(TelephonyIntents.ACTION_SET_RADIO_CAPABILITY_FAILED);
++            mRadioCapabilitySessionId = mUniqueIdGenerator.getAndIncrement();
++            clearTransaction();
+         } else {
+             intent = new Intent(TelephonyIntents.ACTION_SET_RADIO_CAPABILITY_FAILED);
+             // now revert.
+             mTransactionFailed = false;
++            mTransactionIsRevert = true;
+             RadioAccessFamily[] rafs = new RadioAccessFamily[mPhones.length];
+             for (int phoneId = 0; phoneId < mPhones.length; phoneId++) {
+                 rafs[phoneId] = new RadioAccessFamily(phoneId, mOldRadioAccessFamily[phoneId]);
+@@ -627,6 +635,7 @@ public class ProxyController {
+                 mNewRadioAccessFamily[i] = 0;
+                 mTransactionFailed = false;
+             }
++            mTransactionIsRevert = false;
+ 
+             if (isWakeLockHeld()) {
+                 logd("clearTransaction:checking wakelock held and releasing");

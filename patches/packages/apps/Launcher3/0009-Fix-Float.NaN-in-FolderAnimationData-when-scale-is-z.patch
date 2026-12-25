@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Wen-Chien Wang <wcwang@google.com>
+Date: Thu, 13 Aug 2026 00:32:42 +0000
+Subject: [PATCH 09/30] Fix Float.NaN in FolderAnimationData when scale is zero
+
+When scaleRelativeToDragLayer evaluates to 0 (e.g., when the folder
+icon or taskbar view has a scale of 0), calculating folderScale as
+`initialFolderScale / scaleRelativeToDragLayer` evaluates to
+`0f / 0f = Float.NaN`. This causes `initialIconScale` to become NaN
+down the line and crashes with `IllegalArgumentException: Cannot set
+'scaleX' to Float.NaN`.
+
+This change:
+- Computes folderScale directly as `previewSize / baseIconSize`
+  instead of dividing initialFolderScale by scaleRelativeToDragLayer.
+- Guards scaledPreviewOffsetX against division by zero when
+  scaleRelativeToDragLayer <= 0f.
+
+Bug: 542485668
+Test: atest NexusLauncherTests:com.android.launcher3.taskbar.TaskbarHoverToolTipControllerTest#onHover_hoverEnterFolderOpen_noToolTip
+Flag: EXEMPT bugfix
+Change-Id: Ibac13e3b1c9364ff6b34cd5950ff6bdadbd754da
+
+Source: https://github.com/LineageOS/android_packages_apps_Launcher3/commit/4d724224c324e1de67dbf5338da6a7704734d83f
+
+---
+ .../launcher3/folder/FolderAnimationData.kt      | 16 +++++++++++-----
+ 1 file changed, 11 insertions(+), 5 deletions(-)
+
+diff --git a/src/com/android/launcher3/folder/FolderAnimationData.kt b/src/com/android/launcher3/folder/FolderAnimationData.kt
+index 36efa9f046..26458aff21 100644
+--- a/src/com/android/launcher3/folder/FolderAnimationData.kt
++++ b/src/com/android/launcher3/folder/FolderAnimationData.kt
+@@ -75,8 +75,9 @@ data class FolderAnimationData(
+                 )
+             val scaledFolderRadius: Int = previewBackground.scaledRadius
+             val baseIconSize: Float = getBubbleTextView(itemsInPreview[0]).iconSize.toFloat()
++            val folderScale: Float = if (baseIconSize > 0f) previewSize / baseIconSize else 1f
+             val initialFolderSize = (scaledFolderRadius * 2) * scaleRelativeToDragLayer
+-            val initialFolderScale = previewSize / baseIconSize * scaleRelativeToDragLayer
++            val initialFolderScale = folderScale * scaleRelativeToDragLayer
+ 
+             // Get offsets for Previews and Content
+             val initialPreviewItemOffsetX =
+@@ -107,10 +108,17 @@ data class FolderAnimationData(
+              * Background can have a scaled radius in drag and drop mode, so we need to add the
+              * difference to keep the preview items centered.
+              */
++            val scaledPreviewOffsetX =
++                if (scaleRelativeToDragLayer > 0f) {
++                    (initialPreviewItemOffsetX / scaleRelativeToDragLayer).toInt() +
++                        folderRadiusDifference
++                } else {
++                    folderRadiusDifference
++                }
+             return FolderAnimationData(
+                 isOpening = isOpening,
+                 startScale = if (isOpening) initialFolderScale else 1f,
+-                folderScale = initialFolderScale / scaleRelativeToDragLayer,
++                folderScale = folderScale,
+                 xDistance = (initialX - layoutParams.x).toFloat(),
+                 yDistance = (initialY - layoutParams.y).toFloat(),
+                 contentHeightDifference = contentHeightDifference,
+@@ -118,9 +126,7 @@ data class FolderAnimationData(
+                 initialFolderScale = initialFolderScale,
+                 initialFolderSize = initialFolderSize,
+                 previewOffsetX = initialPreviewItemOffsetX + contentOffsetX,
+-                scaledPreviewOffsetX =
+-                    (initialPreviewItemOffsetX / scaleRelativeToDragLayer).toInt() +
+-                        folderRadiusDifference,
++                scaledPreviewOffsetX = scaledPreviewOffsetX,
+                 contentOffsetY = contentOffsetY,
+                 defaultDuration =
+                     content.resources.getInteger(R.integer.config_materialFolderExpandDuration),

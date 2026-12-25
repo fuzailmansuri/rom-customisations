@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Shen Lin <shhenlin@gmail.com>
+Date: Thu, 2 Mar 2023 11:38:27 +0800
+Subject: [PATCH 03/30] Launcher3: Fix potential
+ ConcurrentModificationException
+
+The workspaceItemInfos passed in may be modified elsewhere at the same
+time as this executor is running, we can introduce a new ArrayList
+object initialized with all original workspaceItemInfos to avoid
+ConcurrentModificationException as a tricky workaround.
+
+fuzailmansuri: Kept only the copy of the list, without the unused imports.
+
+Bug: 271324475
+Test: atest
+Change-Id: I087e2b780a35743b8f9cb1371dd13fa241737f8c
+Source: https://github.com/Neoteric-OS/android_packages_apps_Launcher3/commit/f530f7e83e8066dac69095eb6e3af2c59a206d0c
+
+---
+ src/com/android/launcher3/folder/FolderNameProvider.java | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/src/com/android/launcher3/folder/FolderNameProvider.java b/src/com/android/launcher3/folder/FolderNameProvider.java
+index 3d21c1f519..c25c797401 100644
+--- a/src/com/android/launcher3/folder/FolderNameProvider.java
++++ b/src/com/android/launcher3/folder/FolderNameProvider.java
+@@ -92,9 +92,11 @@ public class FolderNameProvider {
+             Log.d(TAG, "getSuggestedFolderName:" + nameInfos.toString());
+         }
+ 
++        // Work on a copy: the caller's list can change on another thread meanwhile
++        final ArrayList<WorkspaceItemInfo> candidates = new ArrayList<>(workspaceItemInfos);
+         // If all the icons are from work profile,
+         // Then, suggest "Work" as the folder name
+-        Set<UserHandle> users = workspaceItemInfos.stream().map(w -> w.user)
++        Set<UserHandle> users = candidates.stream().map(w -> w.user)
+                 .collect(Collectors.toSet());
+         if (users.size() == 1 && !users.contains(Process.myUserHandle())) {
+             setAsLastSuggestion(nameInfos, getWorkFolderName(context));
+@@ -102,7 +104,7 @@ public class FolderNameProvider {
+ 
+         // If all the icons are from same package (e.g., main icon, shortcut, shortcut)
+         // Then, suggest the package's title as the folder name
+-        Set<String> packageNames = workspaceItemInfos.stream()
++        Set<String> packageNames = candidates.stream()
+                 .map(WorkspaceItemInfo::getTargetComponent)
+                 .filter(Objects::nonNull)
+                 .map(ComponentName::getPackageName)

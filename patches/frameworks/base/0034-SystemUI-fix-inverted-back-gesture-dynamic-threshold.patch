@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Akash Srivastava <akashniki@gmail.com>
+Date: Sun, 30 Aug 2026 21:07:17 +0000
+Subject: [PATCH 034/149] SystemUI: fix inverted back gesture dynamic threshold
+ range
+
+deactivationTriggerThreshold's getter negates, so the range was built
+112..-112 and was always empty. isInDynamicRange never held, so finger
+jitter reset the touch delta and the panel dropped out of ACTIVE
+mid-swipe, leaving the arrow visible but back never triggering.
+
+Change-Id: I60ca1205f9081ce646c9d0136f5720f12a0988c0
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/0c1a37fac4bc6516aadcc9174a2977057d24ff78
+
+---
+ .../android/systemui/navigationbar/gestural/EdgePanelParams.kt | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/EdgePanelParams.kt b/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/EdgePanelParams.kt
+index 283ae7f84c59..87172f9ae89c 100644
+--- a/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/EdgePanelParams.kt
++++ b/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/EdgePanelParams.kt
+@@ -151,7 +151,8 @@ data class EdgePanelParams(private var resources: Resources) {
+             getDimen(R.dimen.navigation_edge_action_reactivation_drag_threshold)
+         deactivationTriggerThreshold =
+             getDimen(R.dimen.navigation_edge_action_deactivation_drag_threshold)
+-        dynamicTriggerThresholdRange = reactivationTriggerThreshold..deactivationTriggerThreshold
++        // deactivationTriggerThreshold's getter negates, so the range must be built low..high
++        dynamicTriggerThresholdRange = deactivationTriggerThreshold..reactivationTriggerThreshold
+         swipeProgressThreshold = getDimen(R.dimen.navigation_edge_action_progress_threshold)
+ 
+         entryWidthInterpolator = PathInterpolator(.19f, 1.27f, .71f, .86f)

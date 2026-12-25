@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Tue, 23 Jun 2026 18:11:17 +0000
+Subject: [PATCH 088/149] don't auto-remove always-on VPN when its service
+ becomes unresolvable
+
+Based on https://github.com/GrapheneOS/platform_frameworks_base/pull/384
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/0c22dc98dc404200d80bf8d986f723b390050463
+
+---
+ .../core/java/com/android/server/connectivity/Vpn.java     | 7 +------
+ 1 file changed, 1 insertion(+), 6 deletions(-)
+
+diff --git a/services/core/java/com/android/server/connectivity/Vpn.java b/services/core/java/com/android/server/connectivity/Vpn.java
+index e01960a71598..b68150c41418 100644
+--- a/services/core/java/com/android/server/connectivity/Vpn.java
++++ b/services/core/java/com/android/server/connectivity/Vpn.java
+@@ -1153,13 +1153,8 @@ public class Vpn {
+             if (alwaysOnPackage == null) {
+                 return true;
+             }
+-            // Remove always-on VPN if it's not supported.
+             if (!isAlwaysOnPackageSupported(alwaysOnPackage)) {
+-                // Do not remove the always-on setting due to the restricted ability in safe mode.
+-                // The always-on VPN can then start after the device reboots to normal mode.
+-                if (!mContext.getPackageManager().isSafeMode()) {
+-                    setAlwaysOnPackage(null, false, null);
+-                }
++                Log.i(TAG, "startAlwaysOnVpn: isAlwaysOnPackageSupported returned false for " + alwaysOnPackage, new Throwable());
+                 return false;
+             }
+             // Skip if the service is already established. This isn't bulletproof: it's not bound

@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Shai Barack <shayba@google.com>
+Date: Tue, 21 Jul 2026 14:38:26 -0700
+Subject: [PATCH 026/149] Fix ThemeKey memory leak in Resources
+
+ThemeKey.clone() was doing a shallow copy, sharing the mResId and mForce
+arrays with the original ThemeKey. If the original Theme was subsequently
+modified (e.g. by applying more styles), the cloned key stored in
+ThemedResourceCache's ArrayMap would also have its arrays modified.
+However, its hashcode field remained unchanged (as it is a primitive copy).
+This mismatch between hashcode and array content breaks the ArrayMap's
+internal sorted hashes array, making the entry unreachable and causing
+a memory leak of the ThemeKey and the cached resources.
+
+Fix this by making ThemeKey.clone() perform a deep copy of the arrays,
+consistent with ThemeKey.setTo().
+
+Fixes: 537440674
+Test: build frameworks/base
+Flag: EXEMPT BUGFIX
+Change-Id: I45196512c6d5cfa2f592f42f838ff49e0a3596c2
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/e8a6612c84668b96272fc624b0dd5b8d6865cc57
+
+---
+ core/java/android/content/res/Resources.java | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/core/java/android/content/res/Resources.java b/core/java/android/content/res/Resources.java
+index e5ac32f9f093..aca1ec080e8f 100644
+--- a/core/java/android/content/res/Resources.java
++++ b/core/java/android/content/res/Resources.java
+@@ -2146,8 +2146,8 @@ public class Resources {
+         @Override
+         public ThemeKey clone() {
+             final ThemeKey other = new ThemeKey();
+-            other.mResId = mResId;
+-            other.mForce = mForce;
++            other.mResId = mResId == null ? null : mResId.clone();
++            other.mForce = mForce == null ? null : mForce.clone();
+             other.mCount = mCount;
+             other.mHashCode = mHashCode;
+             return other;

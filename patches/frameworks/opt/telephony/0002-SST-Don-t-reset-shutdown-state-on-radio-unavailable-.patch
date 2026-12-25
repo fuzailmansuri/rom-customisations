@@ -1,0 +1,119 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Christian Hoffmann <chrmhoffmann@gmail.com>
+Date: Sat, 19 Dec 2026 18:36:40 +0100
+Subject: [PATCH 2/2] SST: Don't reset shutdown state on radio unavailable
+ during device shutdown
+
+Since the removal of the dynamic_modem_shutdown flag (943132a565),
+pollStateInternal() always clears mDeviceShuttingDown once the radio
+becomes unavailable. During a real device shutdown this makes
+Phone.isShuttingDown() return false, so UiccController no longer
+ignores the CARDSTATE_ABSENT status the RIL reports while the modem
+goes down. The subscriptions are marked inactive and
+MultiSimSettingController resets the default voice, data and SMS
+subscriptions to INVALID, showing the "SIM settings changed"
+notification on the next boot.
+
+Track ACTION_SHUTDOWN, which ShutdownThread sends before shutting down
+the radios, and keep mDeviceShuttingDown set when the device is really
+powering off. Dynamic modem shutdown keeps working as before.
+
+Fixes: https://github.com/LineageOS/issues/issues/1133
+Assisted-by: LLM
+Change-Id: Ifcb0749597b091a540c31e8caadbad97abc560f0
+Source: https://review.lineageos.org/c/LineageOS/android_frameworks_opt_telephony/+/523171
+
+---
+ .../telephony/ServiceStateTracker.java        | 19 +++++++++++++++++-
+ .../telephony/ServiceStateTrackerTest.java    | 20 +++++++++++++++++++
+ 2 files changed, 38 insertions(+), 1 deletion(-)
+
+diff --git a/src/java/com/android/internal/telephony/ServiceStateTracker.java b/src/java/com/android/internal/telephony/ServiceStateTracker.java
+index 0d2bdeccfa..95d3deb6df 100644
+--- a/src/java/com/android/internal/telephony/ServiceStateTracker.java
++++ b/src/java/com/android/internal/telephony/ServiceStateTracker.java
+@@ -313,6 +313,12 @@ public class ServiceStateTracker extends Handler {
+     private boolean mImsRegistrationOnOff = false;
+     @UnsupportedAppUsage(maxTargetSdk = Build.VERSION_CODES.R, trackingBug = 170729553)
+     private boolean mDeviceShuttingDown = false;
++    /**
++     * Set once {@link Intent#ACTION_SHUTDOWN} is received. Unlike {@link #mDeviceShuttingDown},
++     * which is cleared when the modem becomes unavailable to allow a dynamic modem shutdown to
++     * be reversed, this is never cleared: the device is really powering off.
++     */
++    private boolean mSystemShuttingDown = false;
+     private CarrierDisplayNameData mCarrierDisplayNameData =
+             new CarrierDisplayNameData.Builder().build();
+     /** Keep track of SPN display rules, so we only broadcast intent if something changes. */
+@@ -546,6 +552,9 @@ public class ServiceStateTracker extends Handler {
+                 if (!mLastKnownNetworkCountry.equals(lastKnownNetworkCountry)) {
+                     updateCarrierDisplayName();
+                 }
++            } else if (action.equals(Intent.ACTION_SHUTDOWN)) {
++                log("ACTION_SHUTDOWN");
++                mSystemShuttingDown = true;
+             }
+         }
+     };
+@@ -733,6 +742,8 @@ public class ServiceStateTracker extends Handler {
+         IntentFilter filter = new IntentFilter();
+         filter.addAction(Intent.ACTION_LOCALE_CHANGED);
+         filter.addAction(TelephonyManager.ACTION_NETWORK_COUNTRY_CHANGED);
++        // Monitor real device shutdown
++        filter.addAction(Intent.ACTION_SHUTDOWN);
+         context.registerReceiver(mIntentReceiver, filter);
+ 
+         mCi.setOnRestrictedStateChanged(this, EVENT_RESTRICTED_STATE_CHANGED, null);
+@@ -2752,7 +2763,12 @@ public class ServiceStateTracker extends Handler {
+         switch (mCi.getRadioState()) {
+             case TelephonyManager.RADIO_POWER_UNAVAILABLE:
+                 handlePollStateInternalForRadioOffOrUnavailable(false);
+-                mDeviceShuttingDown = false;
++                // Keep the shutdown state during a real device shutdown, otherwise the
++                // subscriptions get deactivated when the modem goes away and the default
++                // voice/data/SMS subscriptions are reset.
++                if (!mSystemShuttingDown) {
++                    mDeviceShuttingDown = false;
++                }
+                 pollStateDone();
+                 break;
+ 
+@@ -4457,6 +4473,7 @@ public class ServiceStateTracker extends Handler {
+                 + hasMessages(EVENT_POWER_OFF_RADIO_IMS_DEREG_TIMEOUT));
+         pw.println(" mRadioPowerOffReasons=" + mRadioPowerOffReasons);
+         pw.println(" mDeviceShuttingDown=" + mDeviceShuttingDown);
++        pw.println(" mSystemShuttingDown=" + mSystemShuttingDown);
+         pw.println(" mCellInfoMinIntervalMs=" + mCellInfoMinIntervalMs);
+ 
+         mLocaleTracker.dump(fd, pw, args);
+diff --git a/tests/telephonytests/src/com/android/internal/telephony/ServiceStateTrackerTest.java b/tests/telephonytests/src/com/android/internal/telephony/ServiceStateTrackerTest.java
+index 36f1a2f126..f935f286b9 100644
+--- a/tests/telephonytests/src/com/android/internal/telephony/ServiceStateTrackerTest.java
++++ b/tests/telephonytests/src/com/android/internal/telephony/ServiceStateTrackerTest.java
+@@ -443,6 +443,26 @@ public class ServiceStateTrackerTest extends TelephonyTest {
+         assertEquals(TelephonyManager.RADIO_POWER_ON, mSimulatedCommands.getRadioState());
+     }
+ 
++    @Test
++    public void testSetRadioPowerAfterDeviceShutdownRequest() {
++        sst.setRadioPower(true);
++        processAllMessages();
++
++        // A real device shutdown: ShutdownThread sends ACTION_SHUTDOWN before shutting down
++        // the radios.
++        mContext.sendBroadcast(new Intent(Intent.ACTION_SHUTDOWN));
++        processAllMessages();
++        sst.requestShutdown();
++        processAllMessages();
++        assertEquals(TelephonyManager.RADIO_POWER_UNAVAILABLE, mSimulatedCommands.getRadioState());
++
++        // The shutdown state must survive the modem becoming unavailable.
++        assertTrue(sst.isDeviceShuttingDown());
++        sst.setRadioPower(true);
++        processAllMessages();
++        assertEquals(TelephonyManager.RADIO_POWER_UNAVAILABLE, mSimulatedCommands.getRadioState());
++    }
++
+     @Test
+     public void testSetRadioPowerWaitForAllDataDisconnectedShutDown() throws Exception {
+         // Set up DSDS environment

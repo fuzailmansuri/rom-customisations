@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Saikiran <bjsaikiran@gmail.com>
+Date: Thu, 26 Nov 2026 14:23:30 +0000
+Subject: [PATCH 131/149] BackgroundBlurDrawable: Skip the resend before the
+ first blur frame
+
+When a blur region loses its position in the same frame it was added,
+before the frame callback has run, onRenderNodePositionChanged() tries
+to resend the transaction for that frame with mLastFrameBlurRegions,
+which is still null. getBlurRegionsForFrameLocked() then reads the
+length of the null array on the RenderThread and the app aborts. The
+launcher hit this when opening a home folder.
+
+Only resend when regions were already sent for the frame; otherwise the
+update stays queued and goes out with the next frame.
+
+F droid.launcher3: thread.cc:2860] No pending exception expected: java.lang.NullPointerException: Attempt to get length of null array
+F droid.launcher3: thread.cc:2860]   at float[][] com.android.internal.graphics.drawable.BackgroundBlurDrawable$Aggregator.getBlurRegionsForFrameLocked(long, com.android.internal.graphics.drawable.BackgroundBlurDrawable$BlurRegion[], boolean) (BackgroundBlurDrawable.java:477)
+F droid.launcher3: thread.cc:2860]   at void com.android.internal.graphics.drawable.BackgroundBlurDrawable$Aggregator.handleDispatchBlurTransactionLocked(long, com.android.internal.graphics.drawable.BackgroundBlurDrawable$BlurRegion[], boolean) (BackgroundBlurDrawable.java:503)
+F droid.launcher3: thread.cc:2860]   at void com.android.internal.graphics.drawable.BackgroundBlurDrawable$Aggregator.onRenderNodePositionChanged(long, java.lang.Runnable) (BackgroundBlurDrawable.java:407)
+F droid.launcher3: thread.cc:2860]   at void com.android.internal.graphics.drawable.BackgroundBlurDrawable$1.positionLost(long) (BackgroundBlurDrawable.java:99)
+F droid.launcher3: thread.cc:2860]   at void android.graphics.RenderNode$CompositePositionUpdateListener.positionLost(long) (RenderNode.java:418)
+F droid.launcher3: thread.cc:2860]   at boolean android.graphics.RenderNode$PositionUpdateListener.callPositionLost(java.lang.ref.WeakReference, long) (RenderNode.java:371)
+F droid.launcher3: runtime.cc:761] Runtime aborting...
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/95d3e0b65e23ca309cc79f22105b48f935ad66cb
+
+---
+ .../internal/graphics/drawable/BackgroundBlurDrawable.java    | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/core/java/com/android/internal/graphics/drawable/BackgroundBlurDrawable.java b/core/java/com/android/internal/graphics/drawable/BackgroundBlurDrawable.java
+index dd1797156f00..72fcddbbf5d8 100644
+--- a/core/java/com/android/internal/graphics/drawable/BackgroundBlurDrawable.java
++++ b/core/java/com/android/internal/graphics/drawable/BackgroundBlurDrawable.java
+@@ -385,7 +385,9 @@ public final class BackgroundBlurDrawable extends Drawable {
+                 }
+                 frameRtUpdates.add(update);
+ 
+-                if (mLastFrameNumber == frameNumber) {
++                // No regions were sent yet when the frame callback has not run; the update then
++                // stays queued for the next frame.
++                if (mLastFrameNumber == frameNumber && mLastFrameBlurRegions != null) {
+                     // The transaction for this frame has already been sent, so we have to manually
+                     // trigger sending a transaction here in order to apply this position update
+                     handleDispatchBlurTransactionLocked(frameNumber, mLastFrameBlurRegions, true);

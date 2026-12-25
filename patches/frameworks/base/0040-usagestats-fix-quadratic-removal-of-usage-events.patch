@@ -1,0 +1,249 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Wed, 25 Nov 2026 07:46:53 +0000
+Subject: [PATCH 040/149] usagestats: fix quadratic removal of usage events
+
+(cherry picked from commit 5b978f93d18623886f91b31e8bc8d86eeac358b2)
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/fb1b4b561ae23a1967b7f2ec6f289814eac946e7
+
+---
+ core/java/android/app/usage/EventList.java    | 15 +++++++
+ .../server/usage/IntervalStatsTests.java      | 30 ++++++++++++++
+ .../android/server/usage/IntervalStats.java   | 40 +++++++------------
+ .../server/usage/UsageStatsDatabase.java      | 19 +++------
+ 4 files changed, 66 insertions(+), 38 deletions(-)
+
+diff --git a/core/java/android/app/usage/EventList.java b/core/java/android/app/usage/EventList.java
+index 19a34b01815d..2fe61b1a2bf0 100644
+--- a/core/java/android/app/usage/EventList.java
++++ b/core/java/android/app/usage/EventList.java
+@@ -19,6 +19,7 @@ package android.app.usage;
+ import android.app.usage.UsageEvents.Event;
+ 
+ import java.util.ArrayList;
++import java.util.function.Predicate;
+ 
+ /**
+  * A container to keep {@link Event usage events} in non-descending order of their
+@@ -133,6 +134,20 @@ public class EventList {
+         }
+     }
+ 
++    /**
++     * Removes all of the events matching the given filter in a single pass over the list.
++     * <p/>
++     * Removing a batch of events via {@link #remove(int)} shifts the rest of the list for each of
++     * them, which is quadratic and can take minutes for a list with hundreds of thousands of
++     * events. Use this instead of calling {@link #remove(int)} in a loop.
++     *
++     * @param filter returns {@code true} for the events to remove
++     * @return {@code true} if any events were removed
++     */
++    public boolean removeIf(Predicate<Event> filter) {
++        return mEvents.removeIf(filter);
++    }
++
+     /**
+      * Finds the index of the first event whose timestamp is greater than or equal to the given
+      * timestamp.
+diff --git a/services/tests/servicestests/src/com/android/server/usage/IntervalStatsTests.java b/services/tests/servicestests/src/com/android/server/usage/IntervalStatsTests.java
+index c8d9bfb1e096..0ff2f13ba247 100644
+--- a/services/tests/servicestests/src/com/android/server/usage/IntervalStatsTests.java
++++ b/services/tests/servicestests/src/com/android/server/usage/IntervalStatsTests.java
+@@ -43,6 +43,7 @@ import org.junit.runner.RunWith;
+ 
+ import java.io.ByteArrayInputStream;
+ import java.lang.reflect.Field;
++import java.util.ArrayList;
+ import java.util.Arrays;
+ import java.util.Locale;
+ 
+@@ -281,6 +282,35 @@ public final class IntervalStatsTests {
+         assertThat(intervalStats.packageStats.size()).isEqualTo(NUMBER_OF_PACKAGES - 1);
+     }
+ 
++    @Test
++    public void testBadDataOnDeobfuscation_keepsOrderOfRemainingEvents() {
++        final IntervalStats intervalStats = new IntervalStats();
++        populateIntervalStats(intervalStats);
++
++        final PackagesTokenData packagesTokenData = new PackagesTokenData();
++        intervalStats.obfuscateData(packagesTokenData);
++
++        final int removedPackageToken = 2;
++        final ArrayList<UsageEvents.Event> expectedEvents = new ArrayList<>();
++        for (int i = 0; i < intervalStats.events.size(); i++) {
++            final UsageEvents.Event event = intervalStats.events.get(i);
++            if (event.mPackageToken != removedPackageToken) {
++                expectedEvents.add(event);
++            }
++        }
++        assertThat(expectedEvents.size()).isLessThan(NUMBER_OF_EVENTS);
++
++        packagesTokenData.tokensToPackagesMap.remove(removedPackageToken);
++
++        assertThat(intervalStats.deobfuscateData(packagesTokenData)).isTrue();
++        // the events of the removed package are interleaved with the events of the other packages;
++        // none of the other events should have been removed or reordered
++        assertThat(intervalStats.events.size()).isEqualTo(expectedEvents.size());
++        for (int i = 0; i < expectedEvents.size(); i++) {
++            assertThat(intervalStats.events.get(i)).isSameInstanceAs(expectedEvents.get(i));
++        }
++    }
++
+     @Test
+     public void testBadPackageDataOnDeobfuscation() {
+         final IntervalStats intervalStats = new IntervalStats();
+diff --git a/services/usage/java/com/android/server/usage/IntervalStats.java b/services/usage/java/com/android/server/usage/IntervalStats.java
+index 6148584bebbe..9476eb98695c 100644
+--- a/services/usage/java/com/android/server/usage/IntervalStats.java
++++ b/services/usage/java/com/android/server/usage/IntervalStats.java
+@@ -519,17 +519,15 @@ public class IntervalStats {
+      * @return {@code true} if any events were omitted while deobfuscating, {@code false} otherwise.
+      */
+     private boolean deobfuscateEvents(PackagesTokenData packagesTokenData) {
+-        boolean dataOmitted = false;
+         final ArraySet<Integer> omittedTokens = new ArraySet<>();
+-        for (int i = this.events.size() - 1; i >= 0; i--) {
+-            final Event event = this.events.get(i);
++        // Omit the events which can't be parsed in a single pass. There can be a huge number of
++        // them, e.g. after uninstalling a package which reported a lot of events.
++        final boolean dataOmitted = this.events.removeIf(event -> {
+             final int packageToken = event.mPackageToken;
+             event.mPackage = packagesTokenData.getPackageString(packageToken);
+             if (event.mPackage == null) {
+                 omittedTokens.add(packageToken);
+-                this.events.remove(i);
+-                dataOmitted = true;
+-                continue;
++                return true;
+             }
+ 
+             if (event.mClassToken != PackagesTokenData.UNASSIGNED_TOKEN) {
+@@ -555,9 +553,7 @@ public class IntervalStats {
+                     if (event.mShortcutId == null) {
+                         Slog.v(TAG, "Unable to parse shortcut " + event.mShortcutIdToken
+                                 + " for package " + packageToken);
+-                        this.events.remove(i);
+-                        dataOmitted = true;
+-                        continue;
++                        return true;
+                     }
+                     break;
+                 case NOTIFICATION_INTERRUPTION:
+@@ -567,9 +563,7 @@ public class IntervalStats {
+                         Slog.v(TAG, "Unable to parse notification channel "
+                                 + event.mNotificationChannelIdToken + " for package "
+                                 + packageToken);
+-                        this.events.remove(i);
+-                        dataOmitted = true;
+-                        continue;
++                        return true;
+                     }
+                     break;
+                 case LOCUS_ID_SET:
+@@ -577,9 +571,7 @@ public class IntervalStats {
+                     if (event.mLocusId == null) {
+                         Slog.v(TAG, "Unable to parse locus " + event.mLocusIdToken
+                                 + " for package " + packageToken);
+-                        this.events.remove(i);
+-                        dataOmitted = true;
+-                        continue;
++                        return true;
+                     }
+                     break;
+                 case USER_INTERACTION:
+@@ -589,9 +581,7 @@ public class IntervalStats {
+                         String action = packagesTokenData.getString(packageToken,
+                                 event.mUserInteractionExtrasToken.mActionToken);
+                         if (TextUtils.isEmpty(category) || TextUtils.isEmpty(action)) {
+-                            this.events.remove(i);
+-                            dataOmitted = true;
+-                            continue;
++                            return true;
+                         }
+                         event.mExtras = new PersistableBundle();
+                         event.mExtras.putString(UsageStatsManager.EXTRA_EVENT_CATEGORY, category);
+@@ -601,7 +591,8 @@ public class IntervalStats {
+                     }
+                     break;
+             }
+-        }
++            return false;
++        });
+         if (dataOmitted) {
+             Slog.d(TAG, "Unable to parse event packages: "
+                     + Arrays.toString(omittedTokens.toArray()));
+@@ -693,18 +684,16 @@ public class IntervalStats {
+      * task root package and class names, and shortcut and notification channel ids.
+      */
+     private void obfuscateEventsData(PackagesTokenData packagesTokenData) {
+-        for (int i = events.size() - 1; i >= 0; i--) {
+-            final Event event = events.get(i);
++        events.removeIf(event -> {
+             if (event == null) {
+-                continue;
++                return false;
+             }
+ 
+             final int packageToken = packagesTokenData.getPackageTokenOrAdd(
+                     event.mPackage, event.mTimeStamp);
+             // don't obfuscate events from packages that have been removed
+             if (packageToken == PackagesTokenData.UNASSIGNED_TOKEN) {
+-                events.remove(i);
+-                continue;
++                return true;
+             }
+             event.mPackageToken = packageToken;
+             if (!TextUtils.isEmpty(event.mClass)) {
+@@ -758,7 +747,8 @@ public class IntervalStats {
+                     }
+                     break;
+             }
+-        }
++            return false;
++        });
+     }
+ 
+     private static void obfuscateEventsExtras(Event event, PackagesTokenData packagesTokenData,
+diff --git a/services/usage/java/com/android/server/usage/UsageStatsDatabase.java b/services/usage/java/com/android/server/usage/UsageStatsDatabase.java
+index 55f315e6d3ac..838c647d2a53 100644
+--- a/services/usage/java/com/android/server/usage/UsageStatsDatabase.java
++++ b/services/usage/java/com/android/server/usage/UsageStatsDatabase.java
+@@ -683,14 +683,10 @@ public class UsageStatsDatabase {
+         }
+ 
+         // prune old events
+-        for (int i = stats.events.size() - 1; i >= 0; i--) {
+-            final UsageEvents.Event event = stats.events.get(i);
++        dataPruned |= stats.events.removeIf(event -> {
+             final Long timeInstalled = installedPackages.get(event.mPackage);
+-            if (timeInstalled == null || timeInstalled > event.mTimeStamp) {
+-                stats.events.remove(i);
+-                dataPruned = true;
+-            }
+-        }
++            return timeInstalled == null || timeInstalled > event.mTimeStamp;
++        });
+ 
+         return dataPruned;
+     }
+@@ -791,13 +787,10 @@ public class UsageStatsDatabase {
+             }
+ 
+             // filter out events
+-            for (int i = stats.events.size() - 1; i >= 0; i--) {
+-                final UsageEvents.Event event = stats.events.get(i);
++            stats.events.removeIf(event -> {
+                 final Long timeRemoved = removedPackagesMap.get(event.mPackage);
+-                if (timeRemoved != null && timeRemoved > event.mTimeStamp) {
+-                    stats.events.remove(i);
+-                }
+-            }
++                return timeRemoved != null && timeRemoved > event.mTimeStamp;
++            });
+         }
+     }
+ 

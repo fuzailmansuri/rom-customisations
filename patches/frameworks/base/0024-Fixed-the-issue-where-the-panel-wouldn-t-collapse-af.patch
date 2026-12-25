@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: konglingjie <konglingjie1@xiaomi.corp-partner.google.com>
+Date: Mon, 13 Jul 2026 15:38:29 +0800
+Subject: [PATCH 024/149] Fixed the issue where the panel wouldn't collapse
+ after clear all.
+
+If the current notification list contains only one group notification, and that group notification includes both OnGoing notifications and normal notifications,
+the Clear All button will be displayed in android 17.
+However, when Clear All is executed, there is no animation; normal notifications will be removed directly without animation, and the panel does not collapse. This is because viewsToAnimateAway is empty, but rowsToDismissInBackground is not empty.
+
+bug:531917470
+
+Change-Id: I44ee42ef3e77f01328e365b4c55e7aca93267089
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/9c410d8ba50a25b10b1a61cc0d3d841c8279c32c
+
+---
+ .../stack/NotificationStackScrollLayout.java             | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayout.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayout.java
+index 8ebc4fae5a0f..472f5c320075 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayout.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayout.java
+@@ -6285,7 +6285,7 @@ public class NotificationStackScrollLayout
+             List<ExpandableNotificationRow> children = parent.getAttachedChildren();
+             if (isVisibleOrIsVisibleInShelf(parent) && children != null) {
+                 for (ExpandableNotificationRow child : children) {
+-                    if (includeChildInClearAll(parent, selection)) {
++                    if (includeChildInClearAll(child, selection)) {
+                         viewsToRemove.add(child);
+                     }
+                 }
+@@ -6328,6 +6328,13 @@ public class NotificationStackScrollLayout
+         };
+         if (viewsToAnimateAway.isEmpty()) {
+             dismissInBackend.accept(true);
++            if (closeShade && !rowsToDismissInBackend.isEmpty()) {
++                post(() -> {
++                    if (mIsExpanded) {
++                        mClearAllFinishedWhilePanelExpandedRunnable.run();
++                    }
++                });
++            }
+             return;
+         }
+         // Disable normal animations

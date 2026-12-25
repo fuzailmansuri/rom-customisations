@@ -1,0 +1,100 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Akash Srivastava <akashniki@gmail.com>
+Date: Wed, 9 Dec 2026 21:26:43 +0100
+Subject: [PATCH 25/30] Launcher3: Scale overview settle duration to the
+ remaining scroll
+
+Port of AOSP android17-qpr2-release commit 2e8b1e2ee21f ("Scale recents
+view scroller animation duration to scroll delta for swipe to overview"),
+which Pixel Launcher ships enabled.
+
+When a swipe up ends in overview on a page other than the one the
+scroller is heading to, the settle scroll used the swipe duration
+regardless of distance, so long snaps were squeezed into it and looked
+abrupt. The duration is now at least the scroll delta in ms, and the
+MAX_SWIPE_DURATION cap is shortened for short distances.
+
+Differences from upstream:
+- Unconditional, rather than behind com.android.launcher3.
+  gesture_papercuts_part1 (not declared in this tree; enabled in cp4a).
+- The capped snap re-reads getNextPage() after the first snap, as this
+  code did before. Upstream caches it beforehand, so the capped snap
+  can redirect to the page the first snap just moved away from.
+
+Change-Id: I2259efca5b20e8bb818cc8d307b9407c8daef6ac
+
+Source: https://github.com/neoteric-os/android_packages_apps_Launcher3/commit/ae4f7ea5580e80fd2ea924ca509acd67c5816114
+Change-Id: Ie7bfcf41cab3e0cbe0a40506d466fb89533f9d49
+
+---
+ .../com/android/quickstep/AbsSwipeUpHandler.java   | 10 ++++++++--
+ src/com/android/launcher3/PagedView.java           | 14 +++++++-------
+ 2 files changed, 15 insertions(+), 9 deletions(-)
+
+diff --git a/quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java b/quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java
+index 7facc9fb47..60830a1a03 100644
+--- a/quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java
++++ b/quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java
+@@ -1677,11 +1677,17 @@ public abstract class AbsSwipeUpHandler<
+                 if (mRecentsView.getNextPage() != nearestPage) {
+                     // We shouldn't really scroll to the next page when swiping up to recents.
+                     // Only allow settling on the next page if it's nearest to the center.
+-                    mRecentsView.snapToPage(nearestPage, Math.toIntExact(duration));
++                    // Scale the settle duration to the distance left to scroll (1ms per px), so
++                    // far pages don't get squeezed into the swipe duration.
++                    mRecentsView.snapToPage(nearestPage, Math.toIntExact(Math.max(duration,
++                            Math.abs(mRecentsView.getScrollDelta(nearestPage)))));
+                     isScrolling = true;
+                 }
+                 if (mRecentsView.getScroller().getDuration() > MAX_SWIPE_DURATION) {
+-                    mRecentsView.snapToPage(mRecentsView.getNextPage(), (int) MAX_SWIPE_DURATION);
++                    // Re-read the next page: the snap above may have changed it.
++                    int nextPage = mRecentsView.getNextPage();
++                    mRecentsView.snapToPage(nextPage, Math.toIntExact(Math.min(MAX_SWIPE_DURATION,
++                            Math.abs(mRecentsView.getScrollDelta(nextPage)))));
+                     isScrolling = true;
+                 }
+                 if (!mGestureState.isHandlingAtomicEvent() || isScrolling) {
+diff --git a/src/com/android/launcher3/PagedView.java b/src/com/android/launcher3/PagedView.java
+index 6e86220bed..6f1f22235a 100644
+--- a/src/com/android/launcher3/PagedView.java
++++ b/src/com/android/launcher3/PagedView.java
+@@ -1722,13 +1722,15 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
+         return (float) Math.sin(f);
+     }
+ 
++    public int getScrollDelta(int whichPage) {
++        return getScrollForPage(whichPage) - mOrientationHandler.getPrimaryScroll(this);
++    }
++
+     protected boolean snapToPageWithVelocity(int whichPage, int velocity) {
+         whichPage = validateNewPage(whichPage);
+         int halfScreenSize = mOrientationHandler.getMeasuredSize(this) / 2;
+ 
+-        final int newLoc = getScrollForPage(whichPage);
+-        int delta = newLoc - mOrientationHandler.getPrimaryScroll(this);
+-        int duration = 0;
++        int delta = getScrollDelta(whichPage);
+ 
+         if (Math.abs(velocity) < mMinFlingVelocity) {
+             // If the velocity is low enough, then treat this more as an automatic page advance
+@@ -1750,7 +1752,7 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
+         // we want the page's snap velocity to approximately match the velocity at which the
+         // user flings, so we scale the duration by a value near to the derivative of the scroll
+         // interpolator at zero, ie. 5. We use 4 to make it a little slower.
+-        duration = 4 * Math.round(1000 * Math.abs(distance / velocity));
++        int duration = 4 * Math.round(1000 * Math.abs(distance / velocity));
+ 
+         return snapToPage(whichPage, delta, duration);
+     }
+@@ -1774,9 +1776,7 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
+     protected boolean snapToPage(int whichPage, int duration, boolean immediate) {
+         whichPage = validateNewPage(whichPage);
+ 
+-        int newLoc = getScrollForPage(whichPage);
+-        final int delta = newLoc - mOrientationHandler.getPrimaryScroll(this);
+-        return snapToPage(whichPage, delta, duration, immediate);
++        return snapToPage(whichPage, getScrollDelta(whichPage), duration, immediate);
+     }
+ 
+     protected boolean snapToPage(int whichPage, int delta, int duration) {

@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Akash Srivastava <akashniki@gmail.com>
+Date: Tue, 15 Sep 2026 19:05:17 +0000
+Subject: [PATCH 22/30] Launcher3: Guard overview scroll scale against null
+ page scrolls
+
+Source: https://github.com/neoteric-os/android_packages_apps_Launcher3/commit/56088244892484370d39ef8f71b0031c3d0a7e33
+Change-Id: I7f912d5adc8cc6e29958a8ce126863413c28c9ba
+
+---
+ quickstep/src/com/android/quickstep/views/RecentsView.java | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/quickstep/src/com/android/quickstep/views/RecentsView.java b/quickstep/src/com/android/quickstep/views/RecentsView.java
+index b9ddb32988..a7b627fe84 100644
+--- a/quickstep/src/com/android/quickstep/views/RecentsView.java
++++ b/quickstep/src/com/android/quickstep/views/RecentsView.java
+@@ -5750,7 +5750,8 @@ public abstract class RecentsView<
+     }
+ 
+     protected void doScrollScale() {
+-        if (showAsGrid() || mContainer.getDeviceProfile().getDeviceProperties().isLargeScreen())
++        if (mPageScrolls == null || showAsGrid()
++                || mContainer.getDeviceProfile().getDeviceProperties().isLargeScreen())
+             return;
+ 
+         //nick@lmo-20231004 if rotating launcher is enabled, rotation works differently
+@@ -5801,6 +5802,9 @@ public abstract class RecentsView<
+     }
+ 
+     public float getScrollScale(RemoteTargetHandle rth) {
++        if (mPageScrolls == null) {
++            return 1f;
++        }
+         int childCount = Math.min(mPageScrolls.length, getChildCount());
+         for (int i = 0; i < childCount; i++) {
+             View child = getChildAt(i);

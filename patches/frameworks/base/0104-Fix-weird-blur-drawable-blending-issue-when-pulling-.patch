@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tracy Zhou <tracyzhou@google.com>
+Date: Thu, 30 Apr 2026 14:45:39 -0700
+Subject: [PATCH 104/149] Fix weird blur drawable blending issue when pulling
+ up bouncer
+
+Bug: 503179221
+Flag: com.android.systemui.enable_lockscreen_blur
+Test: no more weird blur remains!
+Change-Id: I1a6ac3ee6845129209c1b521d3b4351d86e67ab4
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/e70fca33980919fb11f7bb61829b4964b95e8fae
+
+---
+ .../systemui/keyguard/ui/binder/DeviceEntryIconViewBinder.kt | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/DeviceEntryIconViewBinder.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/DeviceEntryIconViewBinder.kt
+index 42fddd2d897b..2e2afa5d8d72 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/DeviceEntryIconViewBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/DeviceEntryIconViewBinder.kt
+@@ -285,6 +285,11 @@ object DeviceEntryIconViewBinder {
+                                         R.dimen.fingerprint_icon_blur_radius
+                                     )
+                                 )
++                                // Alpha blending doesn't work correctly with the default.
++                                // Seems like the default mode is revealing content behind
++                                // and without a fully opaque blur surface, it's not fading
++                                // out blur correctly transitioning to for example bouncer.
++                                setXfermode(null)
+                                 setVisible(false, false)
+                             }
+                         bgView.addOnLayoutChangeListener(layoutChangeListener)

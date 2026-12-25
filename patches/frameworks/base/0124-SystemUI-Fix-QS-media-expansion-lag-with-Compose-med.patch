@@ -1,0 +1,95 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: HELLBOY017 <abhaygill017@gmail.com>
+Date: Fri, 11 Dec 2026 06:31:09 +0530
+Subject: [PATCH 124/149] SystemUI: Fix QS media expansion lag with Compose
+ media
+
+MediaViewModel.cards and currentIndex read the legacy isVisible() lambda,
+which in QS resolves to expansionState.progress. Every expansion frame
+therefore invalidated the derived state, recreated all MediaCardViewModel
+instances, and forced the whole Compose media carousel to recompose,
+causing noticeable QS expand/collapse lag when media is active.
+
+When MediaControlsInComposeFlag is enabled, bypass the legacy "freeze the
+card list while hidden" logic: the Compose carousel manages its own
+visibility and can track the session list and carousel index directly.
+Keep the existing behavior unchanged when the flag is disabled.
+
+Source: https://github.com/Neoteric-OS/android_frameworks_base/commit/c78516be128ea21f61413ec522932b75698546f3
+
+---
+ .../remedia/ui/viewmodel/MediaViewModel.kt    | 37 ++++++++++++++-----
+ 1 file changed, 27 insertions(+), 10 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/media/remedia/ui/viewmodel/MediaViewModel.kt b/packages/SystemUI/src/com/android/systemui/media/remedia/ui/viewmodel/MediaViewModel.kt
+index 73b11595dc6f..58dd38817374 100644
+--- a/packages/SystemUI/src/com/android/systemui/media/remedia/ui/viewmodel/MediaViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/media/remedia/ui/viewmodel/MediaViewModel.kt
+@@ -38,6 +38,7 @@ import com.android.systemui.media.controls.util.MediaUiEventLogger
+ import com.android.systemui.media.remedia.domain.interactor.MediaInteractor
+ import com.android.systemui.media.remedia.domain.model.MediaActionModel
+ import com.android.systemui.media.remedia.domain.model.MediaSessionModel
++import com.android.systemui.media.remedia.shared.flag.MediaControlsInComposeFlag
+ import com.android.systemui.media.remedia.shared.model.MediaColorScheme
+ import com.android.systemui.media.remedia.shared.model.MediaSessionState
+ import com.android.systemui.plugins.FalsingManager
+@@ -76,11 +77,15 @@ constructor(
+ 
+     /** The index of the currently visible card across different locations of media carousel */
+     val currentIndex: Int by derivedStateOf {
+-        // allow update cards index on locations if the number of cards stays the same.
+-        if (isVisible() || interactor.sessions.size == latestVersion.size) {
+-            latestCurrentIndex = interactor.currentCarouselIndex
++        if (MediaControlsInComposeFlag.isEnabled) {
++            interactor.currentCarouselIndex
++        } else {
++            // allow update cards index on locations if the number of cards stays the same.
++            if (isVisible() || interactor.sessions.size == latestVersion.size) {
++                latestCurrentIndex = interactor.currentCarouselIndex
++            }
++            latestCurrentIndex
+         }
+-        latestCurrentIndex
+     }
+ 
+     /** Whether media carousel should scroll to the first card in the list after composition */
+@@ -380,13 +385,22 @@ constructor(
+                 }
+             }
+             .let {
+-                if (isVisible()) {
+-                    if (latestVersion.size != it.size) {
+-                        mediaLogger.logMediaCarouselSize(it.size)
++                if (MediaControlsInComposeFlag.isEnabled) {
++                    // The Compose carousel controls its own visibility and doesn't need the
++                    // legacy "freeze the card list while hidden" behavior. Reading isVisible()
++                    // here would also make this derived state depend on QS expansion progress,
++                    // recreating every card (and recomposing the whole carousel) on every frame
++                    // of the QS expand/collapse animation.
++                    it
++                } else {
++                    if (isVisible()) {
++                        if (latestVersion.size != it.size) {
++                            mediaLogger.logMediaCarouselSize(it.size)
++                        }
++                        latestVersion = it
+                     }
+-                    latestVersion = it
++                    latestVersion
+                 }
+-                latestVersion
+             }
+     }
+ 
+@@ -425,7 +439,10 @@ constructor(
+     /** Notifies that the card at [cardIndex] has been selected in the UI. */
+     fun onCardSelected(cardIndex: Int) {
+         if (cardIndex == selectedCardIndex) return
+-        check(!isVisible() || cardIndex >= 0 && cardIndex < cards.size) {
++        check(
++            MediaControlsInComposeFlag.isEnabled || !isVisible() ||
++                cardIndex >= 0 && cardIndex < cards.size
++        ) {
+             "Invalid card index $cardIndex"
+         }
+         selectedCardIndex = cardIndex

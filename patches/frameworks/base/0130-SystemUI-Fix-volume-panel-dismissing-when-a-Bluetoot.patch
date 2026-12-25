@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Quince <quinceroms@gmail.com>
+Date: Sat, 18 Jul 2026 16:07:08 +0200
+Subject: [PATCH 130/149] SystemUI: Fix volume panel dismissing when a
+ Bluetooth device connects
+
+Source: https://github.com/yaap/frameworks_base/commit/17c4951498ecec8e91a574d1a11a94e7f1fa3658 (without the volume controller change)
+Change-Id: If9fdbde81d8ee915a3ed3287795d8846c461494e
+
+---
+ .../data/repository/DeviceSettingServiceConnection.kt | 11 ++++++++++-
+ .../systemui/media/dialog/MediaSwitchingController.kt |  4 +++-
+ 2 files changed, 13 insertions(+), 2 deletions(-)
+
+diff --git a/packages/SettingsLib/src/com/android/settingslib/bluetooth/devicesettings/data/repository/DeviceSettingServiceConnection.kt b/packages/SettingsLib/src/com/android/settingslib/bluetooth/devicesettings/data/repository/DeviceSettingServiceConnection.kt
+index 10631399c87c..fc7ef4fe3b42 100644
+--- a/packages/SettingsLib/src/com/android/settingslib/bluetooth/devicesettings/data/repository/DeviceSettingServiceConnection.kt
++++ b/packages/SettingsLib/src/com/android/settingslib/bluetooth/devicesettings/data/repository/DeviceSettingServiceConnection.kt
+@@ -217,6 +217,9 @@ class DeviceSettingServiceConnection(
+         } catch (e: RemoteException) {
+             Log.i(TAG, "Fail to get config", e)
+             continuation.resume(null)
++        } catch (e: RuntimeException) {
++            Log.w(TAG, "Provider rejected config request, treating as no config", e)
++            continuation.resume(null)
+         }
+     }
+ 
+@@ -436,7 +439,13 @@ class DeviceSettingServiceConnection(
+                     Log.w(TAG, "Fail to bind service $intent")
+                     launch { send(ServiceConnectionStatus.Failed) }
+                 }
+-                awaitClose { context.unbindService(serviceConnection) }
++                awaitClose {
++                    try {
++                        context.unbindService(serviceConnection)
++                    } catch (e: IllegalArgumentException) {
++                        Log.w(TAG, "Service already unbound for $intent", e)
++                    }
++                }
+             }
+             .flowOn(backgroundCoroutineContext)
+     }
+diff --git a/packages/SystemUI/src/com/android/systemui/media/dialog/MediaSwitchingController.kt b/packages/SystemUI/src/com/android/systemui/media/dialog/MediaSwitchingController.kt
+index 231d04b07753..6257ceca34ab 100644
+--- a/packages/SystemUI/src/com/android/systemui/media/dialog/MediaSwitchingController.kt
++++ b/packages/SystemUI/src/com/android/systemui/media/dialog/MediaSwitchingController.kt
+@@ -1097,7 +1097,9 @@ constructor(
+                     return
+                 }
+ 
+-                if (newState == PlaybackState.STATE_STOPPED) {
++                if (newState == PlaybackState.STATE_STOPPED &&
++                        mCurrentState != PlaybackState.STATE_NONE
++                ) {
+                     mCallback.onMediaStoppedOrPaused()
+                 }
+                 mCurrentState = newState

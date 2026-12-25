@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Khargosxh18 <khargosxh18@gmail.com>
+Date: Wed, 25 Nov 2026 13:33:38 +0000
+Subject: [PATCH 23/30] Launcher3: Skip non-running tasks in scroll scale loops
+
+Calling findTask() on every background TaskView was causing noticeable
+jank and spamming the log:
+
+E RemoteAnimationTargets: taskId: 329 not found. apps contains: [325]
+E RemoteAnimationTargets: taskId: 323 not found. apps contains: [325]
+E RemoteAnimationTargets: taskId: 333 not found. apps contains: [325]
+
+Only the running TaskView has remote targets anyway, so skip the rest.
+Signed-off-by: Khargosxh18 <khargosxh18@gmail.com>
+
+Source: https://github.com/neoteric-os/android_packages_apps_Launcher3/commit/ad1817af2cdb04194be5fc3474ba03e46c7c24cf
+Change-Id: I3b0da9e93fecf26922ede97f5a976912ed5505fc
+
+---
+ quickstep/src/com/android/quickstep/views/RecentsView.java | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/quickstep/src/com/android/quickstep/views/RecentsView.java b/quickstep/src/com/android/quickstep/views/RecentsView.java
+index a7b627fe84..9154e61f1b 100644
+--- a/quickstep/src/com/android/quickstep/views/RecentsView.java
++++ b/quickstep/src/com/android/quickstep/views/RecentsView.java
+@@ -5785,6 +5785,7 @@ public abstract class RecentsView<
+             }
+             if (!(child instanceof TaskView && mRemoteTargetHandles != null)) continue;
+             TaskView tv = (TaskView) child;
++            if (tv.getTaskViewId() != mRunningTaskViewId) continue;
+             for (RemoteTargetHandle rth : mRemoteTargetHandles) {
+                 TransformParams params = rth.getTransformParams();
+                 RemoteAnimationTargets targets = params.getTargetSet();
+@@ -5810,6 +5811,7 @@ public abstract class RecentsView<
+             View child = getChildAt(i);
+             if (!(child instanceof TaskView && !showAsGrid())) continue;
+             TaskView tv = (TaskView) child;
++            if (tv.getTaskViewId() != mRunningTaskViewId) continue;
+             TransformParams params = rth.getTransformParams();
+             RemoteAnimationTargets targets = params.getTargetSet();
+             for (int id : tv.getTaskIds()) {

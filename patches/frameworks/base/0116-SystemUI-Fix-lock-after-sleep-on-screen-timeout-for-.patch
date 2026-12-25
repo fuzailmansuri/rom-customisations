@@ -1,0 +1,206 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: HELLBOY017 <abhaygill017@gmail.com>
+Date: Sat, 14 Nov 2026 05:34:02 +0530
+Subject: [PATCH 116/149] SystemUI: Fix lock after sleep on screen timeout for
+ untracked sleep reasons
+
+The flexiglass keyguard only scheduled the delayed-lock timer when the
+device fell asleep with reason TIMEOUT or POWER_BUTTON. Any other sleep
+reason mapped to WakeSleepReason.OTHER (e.g. GO_TO_SLEEP_REASON_INATTENTIVE,
+ACCESSIBILITY, FORCE_SUSPEND, HDMI, DISPLAY_GROUPS_TURNED_OFF), for which
+DeviceUnlockedInteractor expects a (delayed) lock but
+LockAfterDelayInteractor never started the lock timer. As a result the
+delayed lock never happened and the device stayed unlocked indefinitely:
+waking it up after the screen timed out returned straight to the
+previously used app without requiring authentication.
+
+Fix this by:
+
+- Mapping GO_TO_SLEEP_REASON_INATTENTIVE to TIMEOUT, matching the legacy
+  behavior in WindowManagerPolicyConstants#translateSleepReasonToOffReason,
+  so inattentive sleep gets the same delayed lock as a screen timeout.
+- Starting the "lock after screen timeout" timer for every remaining
+  sleep reason in LockAfterDelayInteractor, skipping only the reasons
+  that lock immediately by design (sleep button, fold, lid close) and
+  the existing power button special cases. This makes the flexiglass
+  path schedule a delayed lock for all reasons, mirroring the legacy
+  KeyguardViewMediator behavior, whichever keyguard path is active.
+
+Test: atest LockAfterDelayInteractorTest DeviceUnlockedInteractorTest
+Test: atest KeyguardDelayedLockTest
+Change-Id: I58f7158dd8ca088f4bc5c478089053e2f9236ceb
+Signed-off-by: HELLBOY017 <abhaygill017@gmail.com>
+Source: https://github.com/Neoteric-OS/android_frameworks_base/commit/735c55dd7a7ae46223025a1b1f7aa4a01710bee2
+
+---
+ .../DeviceUnlockedInteractorTest.kt           | 28 +++++++++
+ .../LockAfterDelayInteractorTest.kt           | 60 +++++++++++++++++++
+ .../interactor/LockAfterDelayInteractor.kt    | 19 +++++-
+ .../power/shared/model/WakeSleepReason.kt     |  7 ++-
+ 4 files changed, 112 insertions(+), 2 deletions(-)
+
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/deviceentry/domain/interactor/DeviceUnlockedInteractorTest.kt b/packages/SystemUI/multivalentTests/src/com/android/systemui/deviceentry/domain/interactor/DeviceUnlockedInteractorTest.kt
+index fddd02821ff2..b65950f426f1 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/deviceentry/domain/interactor/DeviceUnlockedInteractorTest.kt
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/deviceentry/domain/interactor/DeviceUnlockedInteractorTest.kt
+@@ -294,6 +294,34 @@ class DeviceUnlockedInteractorTest : SysuiTestCase() {
+             assertThat(deviceUnlockStatus?.isUnlocked).isFalse()
+         }
+ 
++    @Test
++    fun deviceUnlockStatus_isResetToFalse_whenDeviceGoesToSleep_unknownSleepReason_afterDelay() =
++        testScope.runTest {
++            val delay = 5000
++            setLockAfterScreenTimeout(delay)
++            val deviceUnlockStatus by collectLastValue(underTest.deviceUnlockStatus)
++
++            kosmos.biometricUnlockInteractor.setBiometricUnlockState(
++                unlockStateInt = BiometricUnlockController.MODE_DISMISS,
++                biometricUnlockSource = BiometricUnlockSource.FINGERPRINT_SENSOR,
++            )
++            runCurrent()
++            assertThat(deviceUnlockStatus?.isUnlocked).isTrue()
++
++            kosmos.powerInteractor.setAsleepForTest(
++                sleepReason = PowerManager.GO_TO_SLEEP_REASON_FORCE_SUSPEND
++            )
++            kosmos.fakeKeyguardRepository.lockAfterDelayState.value =
++                LockAfterDelayTimerState.RUNNING
++            runCurrent()
++            assertThat(deviceUnlockStatus?.isUnlocked).isTrue()
++
++            kosmos.fakeKeyguardRepository.lockAfterDelayState.value =
++                LockAfterDelayTimerState.ELAPSED
++            runCurrent()
++            assertThat(deviceUnlockStatus?.isUnlocked).isFalse()
++        }
++
+     @Test
+     fun deviceUnlockStatus_whenDeviceGoesToSleep_thenWakesUpBeforeLockTimerElapses_isTrue() =
+         testScope.runTest {
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/domain/interactor/LockAfterDelayInteractorTest.kt b/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/domain/interactor/LockAfterDelayInteractorTest.kt
+index b6ba270d9b96..088a740ea2be 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/domain/interactor/LockAfterDelayInteractorTest.kt
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/keyguard/domain/interactor/LockAfterDelayInteractorTest.kt
+@@ -232,6 +232,66 @@ class LockAfterDelayInteractorTest : SysuiTestCase() {
+             verifyActiveLockTimerEntered()
+         }
+ 
++    @Test
++    fun test_lockTimerActiveAndElapses_onInattentiveSleep() =
++        testScope.runTest {
++            val user = kosmos.fakeUserRepository.asMainUser()
++            val state by collectValues(underTest.lockAfterDelayState)
++
++            captureBroadcastReceiver()
++
++            assertThat(state)
++                .isEqualTo(
++                    listOf(
++                        LockAfterDelayTimerState.INACTIVE // Default.
++                    )
++                )
++
++            fakeSettings.putIntForUser(
++                Settings.Secure.LOCK_SCREEN_LOCK_AFTER_TIMEOUT,
++                TEST_SCREEN_OFF_TIMEOUT_MS.toInt(),
++                user.id,
++            )
++            runCurrent()
++
++            kosmos.powerInteractor.setAsleepForTest(
++                sleepReason = PowerManager.GO_TO_SLEEP_REASON_INATTENTIVE
++            )
++            runCurrent()
++
++            verifyActiveLockTimerEntered()
++        }
++
++    @Test
++    fun test_lockTimerActiveAndElapses_onUnknownSleepReason() =
++        testScope.runTest {
++            val user = kosmos.fakeUserRepository.asMainUser()
++            val state by collectValues(underTest.lockAfterDelayState)
++
++            captureBroadcastReceiver()
++
++            assertThat(state)
++                .isEqualTo(
++                    listOf(
++                        LockAfterDelayTimerState.INACTIVE // Default.
++                    )
++                )
++
++            fakeSettings.putIntForUser(
++                Settings.Secure.LOCK_SCREEN_LOCK_AFTER_TIMEOUT,
++                TEST_SCREEN_OFF_TIMEOUT_MS.toInt(),
++                user.id,
++            )
++            runCurrent()
++
++            kosmos.powerInteractor.setAsleepForTest(
++                sleepReason = PowerManager.GO_TO_SLEEP_REASON_FORCE_SUSPEND
++            )
++            runCurrent()
++
++            verifyActiveLockTimerEntered()
++        }
++
+     @Test
+     fun test_lockTimerActiveAndElapses_onDreaming() =
+         testScope.runTest {
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/LockAfterDelayInteractor.kt b/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/LockAfterDelayInteractor.kt
+index f8f9aa62a5b3..3114b43e3a9a 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/LockAfterDelayInteractor.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/LockAfterDelayInteractor.kt
+@@ -302,6 +302,11 @@ constructor(
+ 
+     /**
+      * Determines whether a wakefulness event should start the "lock after screen timeout" timer.
++     *
++     * This must return `true` for every sleep reason where DeviceUnlockedInteractor expects a
++     * (delayed) lock, i.e. every reason that isn't locked immediately by design (sleep button,
++     * fold, lid close). If the timer isn't started for such a reason, the expected delayed lock
++     * never happens and the device remains unlocked indefinitely, even after waking up.
+      */
+     suspend fun wakefulnessStateTriggersDelayedLock(wakefulness: WakefulnessModel): Boolean {
+         if (!wakefulness.isAsleep()) {
+@@ -325,7 +330,19 @@ constructor(
+             return true
+         }
+ 
+-        return false
++        // Reasons that lock immediately by design don't need the timer.
++        if (
++            wakefulness.lastSleepReason == WakeSleepReason.SLEEP_BUTTON ||
++                wakefulness.lastSleepReason == WakeSleepReason.FOLD ||
++                wakefulness.lastSleepReason == WakeSleepReason.LID_CLOSE
++        ) {
++            return false
++        }
++
++        // Any remaining reason should still (eventually) lock the device after the delay, to
++        // match the behavior of the legacy keyguard, which schedules a delayed lock for all of
++        // these reasons.
++        return true
+     }
+ 
+     companion object {
+diff --git a/packages/SystemUI/src/com/android/systemui/power/shared/model/WakeSleepReason.kt b/packages/SystemUI/src/com/android/systemui/power/shared/model/WakeSleepReason.kt
+index 87d9bbc7524b..d98dc3e970c4 100644
+--- a/packages/SystemUI/src/com/android/systemui/power/shared/model/WakeSleepReason.kt
++++ b/packages/SystemUI/src/com/android/systemui/power/shared/model/WakeSleepReason.kt
+@@ -85,7 +85,12 @@ enum class WakeSleepReason(
+             return when (reason) {
+                 PowerManager.GO_TO_SLEEP_REASON_POWER_BUTTON -> POWER_BUTTON
+                 PowerManager.GO_TO_SLEEP_REASON_SLEEP_BUTTON -> SLEEP_BUTTON
+-                PowerManager.GO_TO_SLEEP_REASON_TIMEOUT -> TIMEOUT
++                // Group inattentive sleep with timeout, matching
++                // WindowManagerPolicyConstants#translateSleepReasonToOffReason, so the delayed
++                // lock after sleeping also applies to inattentive sleep. Otherwise, the device
++                // would remain unlocked indefinitely after an inattentive sleep.
++                PowerManager.GO_TO_SLEEP_REASON_TIMEOUT,
++                PowerManager.GO_TO_SLEEP_REASON_INATTENTIVE -> TIMEOUT
+                 PowerManager.GO_TO_SLEEP_REASON_DEVICE_FOLD -> FOLD
+                 PowerManager.GO_TO_SLEEP_REASON_LID_SWITCH -> LID_CLOSE
+                 else -> OTHER

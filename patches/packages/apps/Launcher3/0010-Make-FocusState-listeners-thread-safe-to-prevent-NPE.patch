@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Brandon Dayauon <brdayauon@google.com>
+Date: Tue, 25 Aug 2026 17:58:48 +0000
+Subject: [PATCH 10/30] Make FocusState listeners thread safe to prevent NPE
+
+Supposedly FocusState had listeners in a mutableSetOf (unsynchronized). When listeners are modified between coroutine, lifecycle threads at the same time as WMShell focus transitions happen, there could be unsynchronized concurrent access that may let the iterator to read wrong null references leading to NPE.
+
+This CL just changes mutableSetOf to CopyOnWriteArrayList. Looking at the crashes this seems to only happen on Desktop form factors which I do not have access to.
+
+bug: 549630566
+Test: presubmit
+Flag: EXEMPT BUGFIX
+Change-Id: I2dd7f7f8917edb1b1c868bd4ee2a2ee0f092bab6
+
+Source: https://github.com/LineageOS/android_packages_apps_Launcher3/commit/54e911b6961f9c0fb245f819273aadde97067059
+
+---
+ quickstep/src/com/android/quickstep/FocusState.kt | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/quickstep/src/com/android/quickstep/FocusState.kt b/quickstep/src/com/android/quickstep/FocusState.kt
+index a1bead20d6..afc1acb54d 100644
+--- a/quickstep/src/com/android/quickstep/FocusState.kt
++++ b/quickstep/src/com/android/quickstep/FocusState.kt
+@@ -24,6 +24,7 @@ import androidx.annotation.VisibleForTesting
+ import com.android.launcher3.util.Executors
+ import com.android.wm.shell.shared.IFocusTransitionListener.Stub
+ import com.android.wm.shell.shared.IShellTransitions
++import java.util.concurrent.CopyOnWriteArrayList
+ 
+ /** Class to track focus state of displays and windows */
+ class FocusState {
+@@ -35,9 +36,9 @@ class FocusState {
+             listeners.forEach { it.onFocusedDisplayChanged(value) }
+         }
+ 
+-    private var listeners = mutableSetOf<FocusChangeListener>()
++    private val listeners = CopyOnWriteArrayList<FocusChangeListener>()
+ 
+-    fun addListener(l: FocusChangeListener) = listeners.add(l)
++    fun addListener(l: FocusChangeListener) = listeners.addIfAbsent(l)
+ 
+     fun removeListener(l: FocusChangeListener) = listeners.remove(l)
+ 

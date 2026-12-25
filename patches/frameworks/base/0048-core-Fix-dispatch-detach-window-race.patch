@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rmp22 <195054967+rmp22@users.noreply.github.com>
+Date: Thu, 14 May 2026 15:03:04 +0800
+Subject: [PATCH 048/149] core: Fix dispatch detach window race
+
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: java.lang.NullPointerException: Attempt to invoke virtual method 'void android.view.View.dispatchDetachedFromWindow()' on a null object reference
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.view.ViewGroup.dispatchDetachedFromWindow(ViewGroup.java:3982)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.view.ViewGroup.dispatchDetachedFromWindow(ViewGroup.java:3982)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.view.ViewGroup.dispatchDetachedFromWindow(ViewGroup.java:3982)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.view.ViewGroup.dispatchDetachedFromWindow(ViewGroup.java:3982)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.view.ViewGroup.dispatchDetachedFromWindow(ViewGroup.java:3982)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.view.ViewRootImpl.dispatchDetachedFromWindow(ViewRootImpl.java:6780)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.view.ViewRootImpl.doDie(ViewRootImpl.java:10414)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.view.ViewRootImpl.die(ViewRootImpl.java:10386)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.view.WindowManagerGlobal.removeViewLocked(WindowManagerGlobal.java:697)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.view.WindowManagerGlobal.removeView(WindowManagerGlobal.java:640)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.view.WindowManagerImpl.removeViewImmediate(WindowManagerImpl.java:254)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.app.ActivityThread.handleDestroyActivity(ActivityThread.java:6600)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.app.ActivityThread.handleRelaunchActivityInner(ActivityThread.java:6860)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.app.ActivityThread.handleRelaunchActivity(ActivityThread.java:6775)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.app.servertransaction.ActivityRelaunchItem.execute(ActivityRelaunchItem.java:108)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.app.servertransaction.ActivityTransactionItem.execute(ActivityTransactionItem.java:63)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.app.servertransaction.TransactionExecutor.executeNonLifecycleItem(TransactionExecutor.java:133)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.app.servertransaction.TransactionExecutor.executeTransactionItems(TransactionExecutor.java:103)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.app.servertransaction.TransactionExecutor.execute(TransactionExecutor.java:80)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2966)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:132)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.os.Looper.dispatchMessage(Looper.java:333)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:263)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:367)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:9331)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:566)
+05-13 22:38:24.714  2803  2803 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:929)
+
+Change-Id: I18762e293750c5529a679c48ad47aaf1dbf51a97
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/5b7c9a295aace580b61f73656e7ba3a45f670674
+
+---
+ core/java/android/view/ViewGroup.java | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/core/java/android/view/ViewGroup.java b/core/java/android/view/ViewGroup.java
+index 115ae5ca6ee5..7bf105b9e648 100644
+--- a/core/java/android/view/ViewGroup.java
++++ b/core/java/android/view/ViewGroup.java
+@@ -4117,7 +4117,9 @@ public abstract class ViewGroup extends View implements ViewParent, ViewManager
+         final int count = mChildrenCount;
+         final View[] children = mChildren;
+         for (int i = 0; i < count; i++) {
+-            children[i].dispatchDetachedFromWindow();
++            if (children[i] != null) {
++                children[i].dispatchDetachedFromWindow();
++            }
+         }
+         clearDisappearingChildren();
+         final int transientCount = mTransientViews == null ? 0 : mTransientIndices.size();

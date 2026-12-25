@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Akash Srivastava <akashniki@gmail.com>
+Date: Thu, 1 Oct 2026 22:12:05 +0000
+Subject: [PATCH 036/149] SystemUI: don't crash when the transition leash is
+ released before cleanup
+
+SurfaceControl throws NullPointerException for a released leash, which the delayed cleanup only caught as IllegalStateException.
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/435697993ec11eb94697047754a4e1314beb06b0
+
+---
+ .../android/systemui/animation/ActivityTransitionAnimator.kt    | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/packages/SystemUI/animation/src/com/android/systemui/animation/ActivityTransitionAnimator.kt b/packages/SystemUI/animation/src/com/android/systemui/animation/ActivityTransitionAnimator.kt
+index 1e61df90cede..9ab2fc4e8dfd 100644
+--- a/packages/SystemUI/animation/src/com/android/systemui/animation/ActivityTransitionAnimator.kt
++++ b/packages/SystemUI/animation/src/com/android/systemui/animation/ActivityTransitionAnimator.kt
+@@ -2546,7 +2546,7 @@ constructor(
+                                         it.reparent(window.leash, null)
+                                         it.apply(/* sync */ false)
+                                     }
+-                                } catch (e: IllegalStateException) {
++                                } catch (e: Exception) {
+                                     Log.e(
+                                         TAG,
+                                         "Failed to clean up transition leash: already released",

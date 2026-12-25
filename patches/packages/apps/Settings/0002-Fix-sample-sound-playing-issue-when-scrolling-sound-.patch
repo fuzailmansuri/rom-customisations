@@ -1,0 +1,394 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mill Chen <millchen@google.com>
+Date: Fri, 28 Aug 2026 08:03:59 +0000
+Subject: [PATCH 02/11] Fix sample sound playing issue when scrolling sound
+ screen
+
+When scrolling through the Sound & Vibration settings page, touching                       a volume slider and scrolling causes the parent scrolling container
+to intercept the touch event, dispatching an ACTION_CANCEL to the
+Slider. While BaseSlider resets the thumb position on cancel, it
+still invokes onStopTrackingTouch(). Because OnSliderTouchListener
+lacks a cancellation callback, SliderVolumizer treated this as a
+normal touch release and scheduled sample audio playback.
+
+Track MotionEvent.ACTION_CANCEL via View.OnTouchListener on the
+Slider. When tracking touch ends after an ACTION_CANCEL, skip
+scheduling the sample sound and stop any currently playing sample.
+
+Bug: 530791010
+Test: atest SettingsRoboTests
+Flag: EXEMPT BUGFIX
+Cherrypick-From: https://googleplex-android-review.googlesource.com/q/commit:1d5597fdc36e334e5cbcf738ad40a100b8312666
+Merged-In: I14b4baab949d8002793ab4771adf55ff77dc6571
+Change-Id: I14b4baab949d8002793ab4771adf55ff77dc6571
+
+Source: https://github.com/LineageOS/android_packages_apps_Settings/commit/72bc176e4cccdd1c43dbefade1270b17249c916b
+
+---
+ .../settings/sound/SliderVolumizer.java       |  46 +++-
+ .../settings/sound/SliderVolumizerTest.kt     | 240 ++++++++++++++++++
+ 2 files changed, 282 insertions(+), 4 deletions(-)
+ create mode 100644 tests/robotests/src/com/android/settings/sound/SliderVolumizerTest.kt
+
+diff --git a/src/com/android/settings/sound/SliderVolumizer.java b/src/com/android/settings/sound/SliderVolumizer.java
+index e0f04d80ace..e3d39a11ddb 100644
+--- a/src/com/android/settings/sound/SliderVolumizer.java
++++ b/src/com/android/settings/sound/SliderVolumizer.java
+@@ -43,9 +43,12 @@ import android.provider.Settings.Global;
+ import android.provider.Settings.System;
+ import android.service.notification.ZenModeConfig;
+ import android.util.Log;
++import android.view.MotionEvent;
++import android.view.View;
+ 
+ import androidx.annotation.Nullable;
+ import androidx.annotation.RawRes;
++import androidx.annotation.VisibleForTesting;
+ 
+ import com.android.internal.annotations.GuardedBy;
+ import com.android.internal.os.SomeArgs;
+@@ -60,7 +63,8 @@ import java.util.concurrent.TimeUnit;
+ /**
+  * Turns a {@link Slider} into a volume control.
+  */
+-public class SliderVolumizer implements OnSliderTouchListener, OnChangeListener, Handler.Callback {
++public class SliderVolumizer implements OnSliderTouchListener, OnChangeListener,
++        View.OnTouchListener, Handler.Callback {
+     private static final String TAG = "SliderVolumizer";
+ 
+     public interface Callback {
+@@ -132,6 +136,7 @@ public class SliderVolumizer implements OnSliderTouchListener, OnChangeListener,
+     private int mLastProgress = -1;
+     private boolean mMuted;
+     private Slider mSlider;
++    private boolean mTouchCancelled;
+     private int mVolumeBeforeMute = -1;
+     private int mRingerMode;
+     private int mZenMode;
+@@ -276,15 +281,19 @@ public class SliderVolumizer implements OnSliderTouchListener, OnChangeListener,
+     public void setSlider(Slider slider) {
+         if (mSlider != null) {
+             mSlider.clearOnChangeListeners();
++            mSlider.clearOnSliderTouchListeners();
++            mSlider.setOnTouchListener(null);
+         }
+         mSlider = slider;
+         mSlider.clearOnChangeListeners();
++        mSlider.clearOnSliderTouchListeners();
+         mSlider.setValueTo(mMaxStreamVolume);
+         mSlider.setStepSize(1.0f);
+         mSlider.setTickVisibilityMode(TICK_VISIBILITY_HIDDEN);
+         updateSliderState();
+         mSlider.addOnChangeListener(this);
+         mSlider.addOnSliderTouchListener(this);
++        mSlider.setOnTouchListener(this);
+     }
+ 
+     private boolean isZenMuted() {
+@@ -455,8 +464,11 @@ public class SliderVolumizer implements OnSliderTouchListener, OnChangeListener,
+         if (mDeviceHasProductStrategies) {
+             unregisterVolumeGroupCb();
+         }
+-        mSlider.clearOnChangeListeners();
+-        mSlider.clearOnSliderTouchListeners();
++        if (mSlider != null) {
++            mSlider.clearOnChangeListeners();
++            mSlider.clearOnSliderTouchListeners();
++            mSlider.setOnTouchListener(null);
++        }
+         mHandler.getLooper().quitSafely();
+         mHandler = null;
+         mVolumeObserver = null;
+@@ -502,19 +514,45 @@ public class SliderVolumizer implements OnSliderTouchListener, OnChangeListener,
+                 isDelay() ? SET_STREAM_VOLUME_DELAY_MS : 0);
+     }
+ 
++    @Override
++    public boolean onTouch(View v, MotionEvent event) {
++        switch (event.getActionMasked()) {
++            case MotionEvent.ACTION_DOWN:
++                mTouchCancelled = false;
++                break;
++            case MotionEvent.ACTION_CANCEL:
++                mTouchCancelled = true;
++                break;
++        }
++        return false;
++    }
++
++    @Override
+     public void onStartTrackingTouch(Slider slider) {
++        mTouchCancelled = false;
+         if (mCallback != null) {
+             mCallback.onStartTrackingTouch(this);
+         }
+     }
+ 
++    @Override
+     public void onStopTrackingTouch(Slider slider) {
+-        postStartSample();
++        if (!mTouchCancelled) {
++            postStartSample();
++        } else {
++            postStopSample();
++        }
++        mTouchCancelled = false;
+         if (mCallback != null) {
+             mCallback.onStopTrackingTouch(this);
+         }
+     }
+ 
++    @VisibleForTesting
++    boolean isTouchCancelled() {
++        return mTouchCancelled;
++    }
++
+     public boolean isSamplePlaying() {
+         synchronized (this) {
+             return mRingtone != null && mRingtone.isPlaying();
+diff --git a/tests/robotests/src/com/android/settings/sound/SliderVolumizerTest.kt b/tests/robotests/src/com/android/settings/sound/SliderVolumizerTest.kt
+new file mode 100644
+index 00000000000..83098e4e9b8
+--- /dev/null
++++ b/tests/robotests/src/com/android/settings/sound/SliderVolumizerTest.kt
+@@ -0,0 +1,240 @@
++/*
++ * Copyright (C) 2026 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.sound
++
++import android.app.NotificationManager
++import android.content.Context
++import android.media.AudioManager
++import android.os.SystemClock
++import android.provider.Settings
++import android.view.MotionEvent
++import androidx.test.core.app.ApplicationProvider
++import com.android.settings.testutils.shadow.ShadowAudioManager
++import com.google.android.material.slider.Slider
++import com.google.common.truth.Truth.assertThat
++import org.junit.After
++import org.junit.Before
++import org.junit.Rule
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.mockito.ArgumentMatchers.any
++import org.mockito.ArgumentMatchers.anyInt
++import org.mockito.Mock
++import org.mockito.Mockito.clearInvocations
++import org.mockito.Mockito.doReturn
++import org.mockito.Mockito.mock
++import org.mockito.Mockito.never
++import org.mockito.Mockito.spy
++import org.mockito.Mockito.verify
++import org.mockito.Mockito.`when`
++import org.mockito.junit.MockitoJUnit
++import org.mockito.junit.MockitoRule
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++
++@RunWith(RobolectricTestRunner::class)
++@Config(shadows = [ShadowAudioManager::class])
++class SliderVolumizerTest {
++
++    @get:Rule val mMockitoRule: MockitoRule = MockitoJUnit.rule()
++
++    @Mock private lateinit var mAudioManager: AudioManager
++
++    @Mock private lateinit var mNotificationManager: NotificationManager
++
++    @Mock private lateinit var mCallback: SliderVolumizer.Callback
++
++    @Mock private lateinit var mSlider: Slider
++
++    private lateinit var mContext: Context
++    private var mVolumizer: SliderVolumizer? = null
++
++    @Before
++    fun setUp() {
++        mContext = spy(ApplicationProvider.getApplicationContext<Context>())
++        `when`(mNotificationManager.consolidatedNotificationPolicy)
++            .thenReturn(NotificationManager.Policy(0, 0, 0))
++        `when`(mNotificationManager.zenMode).thenReturn(Settings.Global.ZEN_MODE_OFF)
++        doReturn(mAudioManager).`when`(mContext).getSystemService(AudioManager::class.java)
++        doReturn(mNotificationManager)
++            .`when`(mContext)
++            .getSystemService(NotificationManager::class.java)
++        doReturn(mAudioManager).`when`(mContext).getSystemService(Context.AUDIO_SERVICE)
++        doReturn(mNotificationManager)
++            .`when`(mContext)
++            .getSystemService(Context.NOTIFICATION_SERVICE)
++        `when`(mAudioManager.getStreamMaxVolume(anyInt())).thenReturn(15)
++        `when`(mAudioManager.getStreamVolume(anyInt())).thenReturn(5)
++        `when`(mAudioManager.getLastAudibleStreamVolume(anyInt())).thenReturn(5)
++        `when`(mAudioManager.isStreamMute(anyInt())).thenReturn(false)
++        `when`(mAudioManager.isStreamAffectedByRingerMode(anyInt())).thenReturn(false)
++
++        mVolumizer = SliderVolumizer(mContext, AudioManager.STREAM_MUSIC, mCallback)
++    }
++
++    @After
++    fun tearDown() {
++        mVolumizer?.stop()
++    }
++
++    @Test
++    fun setSlider_registersOnTouchListener() {
++        val volumizer = mVolumizer!!
++        volumizer.setSlider(mSlider)
++
++        verify(mSlider).setOnTouchListener(volumizer)
++        verify(mSlider).addOnSliderTouchListener(volumizer)
++        verify(mSlider).addOnChangeListener(volumizer)
++    }
++
++    @Test
++    fun setSlider_clearsPreviousListeners() {
++        val volumizer = mVolumizer!!
++        val firstSlider = mock(Slider::class.java)
++        volumizer.setSlider(firstSlider)
++        clearInvocations(firstSlider)
++
++        volumizer.setSlider(mSlider)
++
++        verify(firstSlider).setOnTouchListener(null)
++        verify(firstSlider).clearOnSliderTouchListeners()
++        verify(firstSlider).clearOnChangeListeners()
++    }
++
++    @Test
++    fun stop_clearsOnTouchListener() {
++        val volumizer = mVolumizer!!
++        volumizer.start()
++        volumizer.setSlider(mSlider)
++        clearInvocations(mSlider)
++
++        volumizer.stop()
++
++        verify(mSlider).setOnTouchListener(null)
++        verify(mSlider).clearOnSliderTouchListeners()
++        verify(mSlider).clearOnChangeListeners()
++    }
++
++    @Test
++    fun onTouch_actionDown_resetsTouchCancelled() {
++        val volumizer = mVolumizer!!
++        val downEvent =
++            MotionEvent.obtain(
++                SystemClock.uptimeMillis(),
++                SystemClock.uptimeMillis(),
++                MotionEvent.ACTION_DOWN,
++                0f,
++                0f,
++                0,
++            )
++
++        val consumed = volumizer.onTouch(mSlider, downEvent)
++
++        assertThat(consumed).isFalse()
++        assertThat(volumizer.isTouchCancelled).isFalse()
++    }
++
++    @Test
++    fun onTouch_actionCancel_setsTouchCancelled() {
++        val volumizer = mVolumizer!!
++        val cancelEvent =
++            MotionEvent.obtain(
++                SystemClock.uptimeMillis(),
++                SystemClock.uptimeMillis(),
++                MotionEvent.ACTION_CANCEL,
++                0f,
++                0f,
++                0,
++            )
++
++        val consumed = volumizer.onTouch(mSlider, cancelEvent)
++
++        assertThat(consumed).isFalse()
++        assertThat(volumizer.isTouchCancelled).isTrue()
++    }
++
++    @Test
++    fun onStartTrackingTouch_resetsTouchCancelled() {
++        val volumizer = mVolumizer!!
++        val cancelEvent =
++            MotionEvent.obtain(
++                SystemClock.uptimeMillis(),
++                SystemClock.uptimeMillis(),
++                MotionEvent.ACTION_CANCEL,
++                0f,
++                0f,
++                0,
++            )
++        volumizer.onTouch(mSlider, cancelEvent)
++        assertThat(volumizer.isTouchCancelled).isTrue()
++
++        volumizer.onStartTrackingTouch(mSlider)
++
++        assertThat(volumizer.isTouchCancelled).isFalse()
++        verify(mCallback).onStartTrackingTouch(volumizer)
++    }
++
++    @Test
++    fun onStopTrackingTouch_whenCancelled_doesNotPlaySample() {
++        val volumizer = mVolumizer!!
++        volumizer.start()
++        volumizer.setSlider(mSlider)
++
++        // Simulate touch down then touch cancel (e.g. user scrolled screen)
++        val cancelEvent =
++            MotionEvent.obtain(
++                SystemClock.uptimeMillis(),
++                SystemClock.uptimeMillis(),
++                MotionEvent.ACTION_CANCEL,
++                0f,
++                0f,
++                0,
++            )
++        volumizer.onTouch(mSlider, cancelEvent)
++        assertThat(volumizer.isTouchCancelled).isTrue()
++
++        volumizer.onStopTrackingTouch(mSlider)
++
++        assertThat(volumizer.isTouchCancelled).isFalse()
++        verify(mCallback, never()).onSampleStarting(any())
++        verify(mCallback).onStopTrackingTouch(volumizer)
++    }
++
++    @Test
++    fun onStopTrackingTouch_whenNotCancelled_notifiesCallback() {
++        val volumizer = mVolumizer!!
++        volumizer.start()
++        volumizer.setSlider(mSlider)
++
++        val downEvent =
++            MotionEvent.obtain(
++                SystemClock.uptimeMillis(),
++                SystemClock.uptimeMillis(),
++                MotionEvent.ACTION_DOWN,
++                0f,
++                0f,
++                0,
++            )
++        volumizer.onTouch(mSlider, downEvent)
++        volumizer.onStartTrackingTouch(mSlider)
++
++        volumizer.onStopTrackingTouch(mSlider)
++
++        assertThat(volumizer.isTouchCancelled).isFalse()
++        verify(mCallback).onStopTrackingTouch(volumizer)
++    }
++}

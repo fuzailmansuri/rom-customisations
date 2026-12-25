@@ -1,0 +1,184 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:23:28 +0530
+Subject: [PATCH 135/149] SystemUI: Don't crash when no app can edit a
+ screenshot or the clipboard
+
+---
+ .../ActionIntentCreatorTest.kt                | 12 +++++++++
+ .../clipboardoverlay/ActionIntentCreator.kt   | 11 +++-----
+ .../screenshot/ActionIntentCreator.kt         | 11 +++-----
+ .../screenshot/ActionIntentExecutor.kt        | 14 +++++++++-
+ .../screenshot/ActionIntentCreatorTest.kt     | 26 +++++++++++++++++++
+ 5 files changed, 59 insertions(+), 15 deletions(-)
+
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/clipboardoverlay/ActionIntentCreatorTest.kt b/packages/SystemUI/multivalentTests/src/com/android/systemui/clipboardoverlay/ActionIntentCreatorTest.kt
+index f13f7f47a71e..c473ae52199a 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/clipboardoverlay/ActionIntentCreatorTest.kt
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/clipboardoverlay/ActionIntentCreatorTest.kt
+@@ -141,6 +141,7 @@ class ActionIntentCreatorTest : SysuiTestCase() {
+         context
+             .getOrCreateTestableResources()
+             .addOverride(R.string.config_screenshotEditor, fakeComponent.flattenToString())
++        install(fakeComponent)
+         val intent = creator.getImageEditIntent(fakeUri)
+         assertEquals(fakeComponent, intent.component)
+     }
+@@ -169,6 +170,7 @@ class ActionIntentCreatorTest : SysuiTestCase() {
+                 R.string.config_preferredScreenshotEditor,
+                 preferredComponent.flattenToString(),
+             )
++        install(defaultComponent)
+         val intent = creator.getImageEditIntent(fakeUri)
+         assertEquals(defaultComponent, intent.component)
+         assertEquals(17, intent.contentUserHint)
+@@ -207,6 +209,16 @@ class ActionIntentCreatorTest : SysuiTestCase() {
+         assertEquals(preferredComponent, intent.component)
+     }
+ 
++    private fun install(component: ComponentName) {
++        val activity =
++            ActivityInfo().apply {
++                packageName = component.packageName
++                name = component.className
++            }
++        whenever(packageManager.getPackageInfo(eq(component.packageName), anyInt()))
++            .thenReturn(PackageInfo().apply { activities = arrayOf(activity) })
++    }
++
+     @Test
+     fun test_getShareIntent_plaintext() {
+         val clipData = ClipData.newPlainText("Test", "Test Item")
+diff --git a/packages/SystemUI/src/com/android/systemui/clipboardoverlay/ActionIntentCreator.kt b/packages/SystemUI/src/com/android/systemui/clipboardoverlay/ActionIntentCreator.kt
+index a344826ecdf0..0e07d4511b06 100644
+--- a/packages/SystemUI/src/com/android/systemui/clipboardoverlay/ActionIntentCreator.kt
++++ b/packages/SystemUI/src/com/android/systemui/clipboardoverlay/ActionIntentCreator.kt
+@@ -152,13 +152,10 @@ constructor(
+             }
+         }
+ 
+-    private fun defaultEditor(): ComponentName? =
+-        runCatching {
+-                context.getString(R.string.config_screenshotEditor).let {
+-                    ComponentName.unflattenFromString(it)
+-                }
+-            }
+-            .getOrNull()
++    /** Null when the configured editor isn't installed, so that any other editor can open. */
++    private suspend fun defaultEditor(): ComponentName? =
++        ComponentName.unflattenFromString(context.getString(R.string.config_screenshotEditor))
++            ?.takeIf { isComponentAvailable(it) }
+ 
+     companion object {
+         private const val EXTRA_EDIT_SOURCE: String = "edit_source"
+diff --git a/packages/SystemUI/src/com/android/systemui/screenshot/ActionIntentCreator.kt b/packages/SystemUI/src/com/android/systemui/screenshot/ActionIntentCreator.kt
+index 83ac9b48e99a..ef4bfc60d902 100644
+--- a/packages/SystemUI/src/com/android/systemui/screenshot/ActionIntentCreator.kt
++++ b/packages/SystemUI/src/com/android/systemui/screenshot/ActionIntentCreator.kt
+@@ -191,13 +191,10 @@ constructor(
+             }
+         }
+ 
+-    private fun defaultEditor(): ComponentName? =
+-        runCatching {
+-                context.getString(R.string.config_screenshotEditor).let {
+-                    ComponentName.unflattenFromString(it)
+-                }
+-            }
+-            .getOrNull()
++    /** Null when the configured editor isn't installed, so that any other editor can open. */
++    private suspend fun defaultEditor(): ComponentName? =
++        ComponentName.unflattenFromString(context.getString(R.string.config_screenshotEditor))
++            ?.takeIf { isComponentAvailable(it) }
+ 
+     companion object {
+         private const val EXTRA_EDIT_SOURCE = "edit_source"
+diff --git a/packages/SystemUI/src/com/android/systemui/screenshot/ActionIntentExecutor.kt b/packages/SystemUI/src/com/android/systemui/screenshot/ActionIntentExecutor.kt
+index 0711922b5c8b..1f502f10177f 100644
+--- a/packages/SystemUI/src/com/android/systemui/screenshot/ActionIntentExecutor.kt
++++ b/packages/SystemUI/src/com/android/systemui/screenshot/ActionIntentExecutor.kt
+@@ -18,6 +18,7 @@ package com.android.systemui.screenshot
+ 
+ import android.app.ActivityOptions
+ import android.app.ExitTransitionCoordinator
++import android.content.ActivityNotFoundException
+ import android.content.Context
+ import android.content.Intent
+ import android.os.Bundle
+@@ -31,6 +32,7 @@ import android.view.RemoteAnimationAdapter
+ import android.view.RemoteAnimationTarget
+ import android.view.WindowManager
+ import android.view.WindowManagerGlobal
++import android.widget.Toast
+ import com.android.app.tracing.coroutines.launchTraced as launch
+ import com.android.internal.infra.ServiceConnector
+ import com.android.systemui.dagger.SysUISingleton
+@@ -93,7 +95,17 @@ constructor(
+ 
+         if (user == myUserHandle()) {
+             withContext(mainDispatcher) {
+-                context.startActivity(intent, transitionOptions?.toBundle())
++                try {
++                    context.startActivity(intent, transitionOptions?.toBundle())
++                } catch (e: ActivityNotFoundException) {
++                    Log.w(TAG, "No app for the screenshot action", e)
++                    Toast.makeText(
++                            context,
++                            com.android.internal.R.string.noApplications,
++                            Toast.LENGTH_SHORT,
++                        )
++                        .show()
++                }
+             }
+         } else {
+             launchCrossProfileIntent(user, intent, transitionOptions?.toBundle())
+diff --git a/packages/SystemUI/tests/src/com/android/systemui/screenshot/ActionIntentCreatorTest.kt b/packages/SystemUI/tests/src/com/android/systemui/screenshot/ActionIntentCreatorTest.kt
+index ad4d5549526d..fd6b6dd5914b 100644
+--- a/packages/SystemUI/tests/src/com/android/systemui/screenshot/ActionIntentCreatorTest.kt
++++ b/packages/SystemUI/tests/src/com/android/systemui/screenshot/ActionIntentCreatorTest.kt
+@@ -227,6 +227,8 @@ class ActionIntentCreatorTest : SysuiTestCase() {
+         whenever(context.getString(eq(R.string.config_preferredScreenshotEditor)))
+             .thenReturn(preferredComponent.flattenToString())
+ 
++        install(fallbackComponent)
++
+         val output = actionIntentCreator.createEdit(uri)
+ 
+         assertThatIntent(output).hasComponent(fallbackComponent)
+@@ -239,12 +241,36 @@ class ActionIntentCreatorTest : SysuiTestCase() {
+ 
+         whenever(context.getString(eq(R.string.config_screenshotEditor)))
+             .thenReturn(component.flattenToString())
++        install(component)
+ 
+         val output = actionIntentCreator.createEdit(uri)
+ 
+         assertThatIntent(output).hasComponent(component)
+     }
+ 
++    @Test
++    fun testCreateEdit_withFallbackEditorNotInstalled() = runTest {
++        val component = ComponentName("com.android.foo", "com.android.foo.Something")
++        whenever(context.getString(eq(R.string.config_screenshotEditor)))
++            .thenReturn(component.flattenToString())
++        whenever(packageManager.getPackageInfo(eq(component.packageName), anyInt()))
++            .thenThrow(PackageManager.NameNotFoundException())
++
++        val output = actionIntentCreator.createEdit(Uri.parse("content://fake"))
++
++        assertWithMessage("getComponent()").that(output.component).isNull()
++    }
++
++    private fun install(component: ComponentName) {
++        val activity =
++            ActivityInfo().apply {
++                packageName = component.packageName
++                name = component.className
++            }
++        whenever(packageManager.getPackageInfo(eq(component.packageName), anyInt()))
++            .thenReturn(PackageInfo().apply { activities = arrayOf(activity) })
++    }
++
+     @Test
+     fun testCreateOpenInFiles() = runTest {
+         val uri = Uri.parse("content://10@media/external/images/media/93")

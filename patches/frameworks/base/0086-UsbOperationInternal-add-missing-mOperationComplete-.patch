@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Wed, 30 Sep 2026 11:55:14 +0000
+Subject: [PATCH 086/149] UsbOperationInternal: add missing mOperationComplete
+ check
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/b36f42aa57914f0e4bf97b03961b1ea2b491c89e
+
+---
+ core/java/android/hardware/usb/UsbOperationInternal.java | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/core/java/android/hardware/usb/UsbOperationInternal.java b/core/java/android/hardware/usb/UsbOperationInternal.java
+index 9e655f24a0e9..516b8d97c302 100644
+--- a/core/java/android/hardware/usb/UsbOperationInternal.java
++++ b/core/java/android/hardware/usb/UsbOperationInternal.java
+@@ -142,6 +142,9 @@ public final class UsbOperationInternal extends IUsbOperationInternal.Stub {
+     public void waitForOperationComplete() {
+         mLock.lock();
+         try {
++            if (mOperationComplete) {
++                return;
++            }
+             long now = System.currentTimeMillis();
+             long deadline = now + USB_OPERATION_TIMEOUT_MSECS;
+             // Wait in loop to overcome spurious wakeups.

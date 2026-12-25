@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zheya <zheya@qti.qualcomm.com>
+Date: Fri, 23 Oct 2026 17:28:12 +0800
+Subject: [PATCH 117/149] Fix lockscreen clock showing UTC time due to missing
+ timezone sync
+
+During boot, the FlexClock TimeKeeper may be created before NITZ updates
+the system timezone from GMT to the actual timezone. Since sendUpdates()
+did not replay onTimeZoneChanged to newly registered callbacks, the clock would remain permanently stuck on GMT.
+
+Add onTimeZoneChanged(TimeZone.getDefault()) to sendUpdates() so that
+the current timezone is always pushed when a callback is registered,
+consistent with how other state (battery, time, carrier) is handled.
+
+CRs-Fixed: 4715590
+Change-Id: Ieb6098b01a864eaea3b250c99a384aa01490a87a
+Source: https://github.com/Neoteric-OS/android_frameworks_base/commit/15405b3cf6bf415a8b7883ce3c9a3ff68b7f858d
+
+---
+ .../SystemUI/src/com/android/keyguard/KeyguardUpdateMonitor.java | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/packages/SystemUI/src/com/android/keyguard/KeyguardUpdateMonitor.java b/packages/SystemUI/src/com/android/keyguard/KeyguardUpdateMonitor.java
+index 2fc69dafed82..c4bf9210142d 100644
+--- a/packages/SystemUI/src/com/android/keyguard/KeyguardUpdateMonitor.java
++++ b/packages/SystemUI/src/com/android/keyguard/KeyguardUpdateMonitor.java
+@@ -3888,6 +3888,7 @@ public class KeyguardUpdateMonitor implements TrustManager.TrustListener, CoreSt
+         callback.onRefreshCarrierInfo();
+         callback.onKeyguardVisibilityChanged(isKeyguardVisible());
+         callback.onTelephonyCapable(mTelephonyCapable);
++        callback.onTimeZoneChanged(TimeZone.getDefault());
+ 
+         synchronized (mSimDataLockObject) {
+             for (Entry<Integer, SimData> data : mSimDatasBySlotId.entrySet()) {

@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Sat, 5 Dec 2026 18:39:09 +0000
+Subject: [PATCH 105/149] fix upstream system_server crash loop in
+ VoiceInteractionManagerService
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/6c6ff14b90cbdcd8161963e393f23d6e0d14f94f
+
+---
+ .../voiceinteraction/VoiceInteractionManagerService.java     | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/services/voiceinteraction/java/com/android/server/voiceinteraction/VoiceInteractionManagerService.java b/services/voiceinteraction/java/com/android/server/voiceinteraction/VoiceInteractionManagerService.java
+index e2847f3ad974..515257e852ad 100644
+--- a/services/voiceinteraction/java/com/android/server/voiceinteraction/VoiceInteractionManagerService.java
++++ b/services/voiceinteraction/java/com/android/server/voiceinteraction/VoiceInteractionManagerService.java
+@@ -230,6 +230,11 @@ public class VoiceInteractionManagerService extends SystemService {
+ 
+     public VoiceInteractionManagerService(Context context) {
+         super(context);
++        // systemRunning() creates VoiceInteractionManagerServiceImpl if the assistant's service is
++        // direct-boot aware. Its constructor makes a Handler for the current thread's Looper,
++        // which requires using setBootPhaseSerial() since parallel boot phase executors don't have
++        // Loopers.
++        setBootPhaseSerial(PHASE_THIRD_PARTY_APPS_CAN_START);
+         mContext = context;
+         mResolver = context.getContentResolver();
+         mPlatformCompat =

@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ghosuto <clash.raja10@gmail.com>
+Date: Fri, 6 Nov 2026 23:50:51 +0530
+Subject: [PATCH 037/149] SystemUI: Fix blur trails during heads-up
+ notification dismissal
+
+Signed-off-by: Ghosuto <clash.raja10@gmail.com>
+
+Source: https://github.com/Evolution-X/frameworks_base/commit/d20d31c5340d2f54343fa3a3d43d9d36ac0eee61
+
+---
+ .../notification/row/ActivatableNotificationView.java          | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/ActivatableNotificationView.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/ActivatableNotificationView.java
+index 513611c04871..c49777dc45d6 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/ActivatableNotificationView.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/ActivatableNotificationView.java
+@@ -660,6 +660,8 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView
+                 );
+             }
+         }
++
++        mBackgroundNormal.setClipBounds(getOutlineRect());
+     }
+ 
+     private boolean useNonLinearAnimation() {
+@@ -797,6 +799,7 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView
+                 setContentAlpha(1.0f);
+                 mAppearAnimationFraction = -1;
+                 setOutlineRect(null);
++                mBackgroundNormal.setClipBounds(null);
+             }
+             invalidate();
+         }

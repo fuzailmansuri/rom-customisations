@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Wed, 17 Dec 2025 08:59:47 +0200
+Subject: [PATCH 14/30] add a workaround for
+ QuickstepModelDelegate.getContainer() crash
+
+See https://github.com/GrapheneOS/os-issue-tracker/issues/6578
+
+It's not clear how to reproduce the crash, but the method that crashes is used only for logging and
+its callers check for the null return value.
+
+See 380f8fd89016b2527d9a3fb2b35c0c4810e12855 for more info.
+
+Source: https://github.com/yaap/packages_apps_Launcher3/commit/c5befebec4b5fa00d89aa05cd421f605097c35c7
+
+---
+ .../src/com/android/launcher3/model/QuickstepModelDelegate.java | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/quickstep/src/com/android/launcher3/model/QuickstepModelDelegate.java b/quickstep/src/com/android/launcher3/model/QuickstepModelDelegate.java
+index 3bbd5cb9fb..c73f7c23c1 100644
+--- a/quickstep/src/com/android/launcher3/model/QuickstepModelDelegate.java
++++ b/quickstep/src/com/android/launcher3/model/QuickstepModelDelegate.java
+@@ -224,8 +224,8 @@ public class QuickstepModelDelegate extends ModelDelegate {
+                         "Item info: %s found with invalid container: %s",
+                         info,
+                         containerInfo));
++                return null;
+             }
+-            // Allow crash to help debug b/173838775
+             return (CollectionInfo) containerInfo;
+         }
+         return null;

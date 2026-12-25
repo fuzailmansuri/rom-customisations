@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Tue, 6 Jan 2026 10:53:28 +0000
+Subject: [PATCH 070/149] add workaround for UsageStatsDatabase OOM
+ system_server crash
+
+Signed-off-by: Pranav Vashi <neobuddy89@gmail.com>
+
+Source: https://github.com/crdroidandroid/android_frameworks_base/commit/b0a0bc9f2df1878be09310427c206f11c084e70c
+
+---
+ .../java/com/android/server/usage/UsageStatsDatabase.java  | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/services/usage/java/com/android/server/usage/UsageStatsDatabase.java b/services/usage/java/com/android/server/usage/UsageStatsDatabase.java
+index 838c647d2a53..11ebcbc86138 100644
+--- a/services/usage/java/com/android/server/usage/UsageStatsDatabase.java
++++ b/services/usage/java/com/android/server/usage/UsageStatsDatabase.java
+@@ -1098,7 +1098,12 @@ public class UsageStatsDatabase {
+             Slog.wtf(TAG, "Reading UsageStats as XML; current database version: "
+                     + mCurrentVersion);
+         }
+-        readLocked(file, statsOut, mCurrentVersion, mPackagesTokenData, skipEvents);
++        try {
++            readLocked(file, statsOut, mCurrentVersion, mPackagesTokenData, skipEvents);
++        } catch (OutOfMemoryError e) {
++            file.delete();
++            Slog.e(TAG, "unable to parse " + file, e);
++        }
+     }
+ 
+     /**
