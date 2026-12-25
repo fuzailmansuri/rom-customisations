@@ -1,0 +1,199 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:23:31 +0530
+Subject: [PATCH 29/30] Launcher3: Follow the blur settings
+
+---
+ .../src/com/android/launcher3/QuickstepAddItemActivity.kt  | 4 +++-
+ .../com/android/launcher3/QuickstepTransitionManager.java  | 7 +++++--
+ .../com/android/launcher3/QuickstepWidgetPickerActivity.kt | 4 +++-
+ .../launcher3/util/QuickstepBackgroundBlurHelper.kt        | 5 +++--
+ .../android/quickstep/LauncherBackAnimationController.java | 7 +++++--
+ .../android/quickstep/util/BaseDepthControllerImpl.java    | 4 +++-
+ .../android/quickstep/util/ScalingWorkspaceRevealAnim.kt   | 6 +++++-
+ 7 files changed, 27 insertions(+), 10 deletions(-)
+
+diff --git a/quickstep/src/com/android/launcher3/QuickstepAddItemActivity.kt b/quickstep/src/com/android/launcher3/QuickstepAddItemActivity.kt
+index 5e7e181044..1b428bd7b4 100644
+--- a/quickstep/src/com/android/launcher3/QuickstepAddItemActivity.kt
++++ b/quickstep/src/com/android/launcher3/QuickstepAddItemActivity.kt
+@@ -19,6 +19,7 @@ package com.android.launcher3
+ import android.os.Bundle
+ import android.view.WindowManager
+ import com.android.app.animation.Interpolators
++import com.android.internal.graphics.BlurLook
+ import com.android.internal.graphics.drawable.BackgroundBlurDrawable
+ import com.android.launcher3.dragndrop.AddItemActivity
+ import com.android.launcher3.util.WindowBlurState
+@@ -31,7 +32,8 @@ open class QuickstepAddItemActivity : AddItemActivity(), WidgetPickerProgressHan
+ 
+     override fun onCreate(savedInstanceState: Bundle?) {
+         isBlurEnabled = Flags.enableWidgetPickerBlur() && WindowBlurState.getInstance(this).value
+-        blurRadius = resources.getDimensionPixelSize(R.dimen.max_depth_blur_radius_enhanced)
++        blurRadius =
++            BlurLook.radius(this, resources.getDimensionPixelSize(R.dimen.max_depth_blur_radius_enhanced))
+ 
+         super.onCreate(savedInstanceState)
+ 
+diff --git a/quickstep/src/com/android/launcher3/QuickstepTransitionManager.java b/quickstep/src/com/android/launcher3/QuickstepTransitionManager.java
+index 4fe7c2c5ad..b88b7308b7 100644
+--- a/quickstep/src/com/android/launcher3/QuickstepTransitionManager.java
++++ b/quickstep/src/com/android/launcher3/QuickstepTransitionManager.java
+@@ -122,6 +122,7 @@ import androidx.annotation.Nullable;
+ 
+ import com.android.app.animation.Animations;
+ import com.android.app.animation.Interpolators;
++import com.android.internal.graphics.BlurLook;
+ import com.android.internal.jank.Cuj;
+ import com.android.internal.util.LatencyTracker;
+ import com.android.launcher3.DeviceProfile.OnDeviceProfileChangeListener;
+@@ -987,7 +988,8 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
+                     NAV_FADE_IN_INTERPOLATOR, ANIMATION_DELAY_NAV_FADE_IN,
+                     ANIMATION_NAV_FADE_IN_DURATION, APP_LAUNCH_DURATION));
+ 
+-            FloatProp mBlurRadius = new FloatProp(0f, mMaxBlurRadius, DECELERATE_1_5);
++            FloatProp mBlurRadius = new FloatProp(
++                    0f, BlurLook.radius(mLauncher, mMaxBlurRadius), DECELERATE_1_5);
+             FloatProp mBlurScrimAlpha = new FloatProp(0f, scrimAlpha, DECELERATE_1_5);
+ 
+             @Override
+@@ -1300,7 +1302,8 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
+                 if (mIsAppLaunchBlurEnabled && scrimLayer != null && scrimLayer.isValid()) {
+                     SurfaceProperties builder = transaction.forSurface(scrimLayer);
+                     builder.setAlpha(percent * scrimAlpha);
+-                    builder.setBackgroundBlurRadius((int) (percent * mMaxBlurRadius));
++                    builder.setBackgroundBlurRadius(BlurLook.radius(
++                            mLauncher, (int) (percent * mMaxBlurRadius)));
+                 }
+ 
+                 surfaceApplier.scheduleApply(transaction);
+diff --git a/quickstep/src/com/android/launcher3/QuickstepWidgetPickerActivity.kt b/quickstep/src/com/android/launcher3/QuickstepWidgetPickerActivity.kt
+index f152571621..4c310b538b 100644
+--- a/quickstep/src/com/android/launcher3/QuickstepWidgetPickerActivity.kt
++++ b/quickstep/src/com/android/launcher3/QuickstepWidgetPickerActivity.kt
+@@ -25,6 +25,7 @@ import android.window.BackEvent
+ import android.window.OnBackAnimationCallback
+ import android.window.OnBackInvokedDispatcher
+ import com.android.app.animation.Interpolators
++import com.android.internal.graphics.BlurLook
+ import com.android.internal.graphics.drawable.BackgroundBlurDrawable
+ import com.android.launcher3.Utilities.shouldReduceWorkspaceBlurUsage
+ import com.android.launcher3.dagger.LauncherComponentProvider
+@@ -49,7 +50,8 @@ open class QuickstepWidgetPickerActivity : WidgetPickerActivity(), WidgetPickerP
+         isBlurEnabled =
+             !shouldReduceWorkspaceBlurUsage(this) && WindowBlurState.getInstance(this).value
+         isWallpaperZoomEnabled = !shouldReduceWorkspaceBlurUsage(this)
+-        blurRadius = resources.getDimensionPixelSize(R.dimen.max_depth_blur_radius_enhanced)
++        blurRadius =
++            BlurLook.radius(this, resources.getDimensionPixelSize(R.dimen.max_depth_blur_radius_enhanced))
+ 
+         widgetPickerConfig = parseIntentExtras()
+         super.onCreate(savedInstanceState)
+diff --git a/quickstep/src/com/android/launcher3/util/QuickstepBackgroundBlurHelper.kt b/quickstep/src/com/android/launcher3/util/QuickstepBackgroundBlurHelper.kt
+index 66baa23667..27489630fc 100644
+--- a/quickstep/src/com/android/launcher3/util/QuickstepBackgroundBlurHelper.kt
++++ b/quickstep/src/com/android/launcher3/util/QuickstepBackgroundBlurHelper.kt
+@@ -29,6 +29,7 @@ import android.graphics.drawable.Drawable
+ import android.graphics.drawable.GradientDrawable
+ import android.graphics.drawable.LayerDrawable
+ import android.view.View
++import com.android.internal.graphics.BlurLook
+ import com.android.internal.graphics.drawable.BackgroundBlurDrawable
+ import com.android.launcher3.Flags.blurOnMoreSurfaces
+ import com.android.launcher3.Launcher
+@@ -70,7 +71,7 @@ constructor(
+         else
+             activityContext.dragLayer.getViewRootImpl()
+                 .createBackgroundBlurDrawable()?.apply {
+-                    setBlurRadius(folderBlurRadius.toInt())
++                    setBlurRadius(BlurLook.radius(context, folderBlurRadius.toInt()))
+                     setVisible(false, false)
+                 }
+     }
+@@ -205,7 +206,7 @@ constructor(
+         val viewRoot = activityContext.dragLayer.viewRootImpl ?: return
+         val surface = surfaceDrawable.mutate()
+         val blurDrawable = viewRoot.createBackgroundBlurDrawable()?.apply {
+-            setBlurRadius(popupBlurRadius)
++            setBlurRadius(BlurLook.radius(context, popupBlurRadius))
+             getPopupCornerRadii(surface, view).applyTo(this)
+             setVisible(true, false)
+         } ?: return
+diff --git a/quickstep/src/com/android/quickstep/LauncherBackAnimationController.java b/quickstep/src/com/android/quickstep/LauncherBackAnimationController.java
+index 61ad25abe2..b75765778e 100644
+--- a/quickstep/src/com/android/quickstep/LauncherBackAnimationController.java
++++ b/quickstep/src/com/android/quickstep/LauncherBackAnimationController.java
+@@ -55,6 +55,7 @@ import android.window.IOnBackInvokedCallback;
+ 
+ import com.android.app.animation.Animations;
+ import com.android.app.animation.Interpolators;
++import com.android.internal.graphics.BlurLook;
+ import com.android.internal.policy.SystemBarUtils;
+ import com.android.internal.view.AppearanceRegion;
+ import com.android.launcher3.AbstractFloatingView;
+@@ -395,7 +396,7 @@ public class LauncherBackAnimationController {
+         final float[] colorComponents = new float[] { 0f, 0f, 0f };
+         mScrimAlpha = (isDarkTheme)
+                 ? MAX_SCRIM_ALPHA_DARK : MAX_SCRIM_ALPHA_LIGHT;
+-        setBlur(mMaxBlurRadius);
++        setBlur(BlurLook.radius(mLauncher, mMaxBlurRadius));
+         mTransaction
+                 .setColor(mScrimLayer, colorComponents)
+                 .setAlpha(mScrimLayer, mScrimAlpha)
+@@ -423,7 +424,9 @@ public class LauncherBackAnimationController {
+             // Scrim hasn't been attached yet. Let's attach it.
+             addScrimLayer();
+         } else {
+-            mLastBlurRadius = (int) lerp(mMaxBlurRadius, MIN_BLUR_RADIUS_PRE_COMMIT, progress);
++            mLastBlurRadius = (int) lerp(
++                    BlurLook.radius(mLauncher, mMaxBlurRadius), MIN_BLUR_RADIUS_PRE_COMMIT,
++                    progress);
+             setBlur(mLastBlurRadius);
+         }
+         float screenWidth = mStartRect.width();
+diff --git a/quickstep/src/com/android/quickstep/util/BaseDepthControllerImpl.java b/quickstep/src/com/android/quickstep/util/BaseDepthControllerImpl.java
+index a4a4279219..7f3ba28a15 100644
+--- a/quickstep/src/com/android/quickstep/util/BaseDepthControllerImpl.java
++++ b/quickstep/src/com/android/quickstep/util/BaseDepthControllerImpl.java
+@@ -31,6 +31,7 @@ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
+ 
+ import com.android.app.animation.Interpolators;
++import com.android.internal.graphics.BlurLook;
+ import com.android.launcher3.Flags;
+ import com.android.launcher3.R;
+ import com.android.launcher3.Utilities;
+@@ -257,7 +258,8 @@ public class BaseDepthControllerImpl<
+         SurfaceControl blurSurface = mBlurSurface != null ? mBlurSurface : mBaseSurface;
+ 
+         int previousBlur = mCurrentBlur;
+-        int newBlur = shouldBlur() ? (int) (blurAmount * mMaxBlurRadius) : 0;
++        int newBlur = shouldBlur() ? BlurLook.radius(
++                mContainer, (int) (blurAmount * mMaxBlurRadius)) : 0;
+         int delta = Math.abs(newBlur - previousBlur);
+         if (skipSimilarBlur && delta < Utilities.dpToPx(1) && newBlur != 0 && previousBlur != 0
+                 && blurAmount != 1f) {
+diff --git a/quickstep/src/com/android/quickstep/util/ScalingWorkspaceRevealAnim.kt b/quickstep/src/com/android/quickstep/util/ScalingWorkspaceRevealAnim.kt
+index b1385707ef..060b21506e 100644
+--- a/quickstep/src/com/android/quickstep/util/ScalingWorkspaceRevealAnim.kt
++++ b/quickstep/src/com/android/quickstep/util/ScalingWorkspaceRevealAnim.kt
+@@ -33,6 +33,7 @@ import com.android.app.animation.Animations
+ import com.android.app.animation.Interpolators
+ import com.android.app.animation.Interpolators.EMPHASIZED
+ import com.android.app.animation.Interpolators.LINEAR
++import com.android.internal.graphics.BlurLook
+ import com.android.launcher3.Flags
+ import com.android.launcher3.LauncherAnimUtils.HOTSEAT_SCALE_PROPERTY_FACTORY
+ import com.android.launcher3.LauncherAnimUtils.SCALE_INDEX_WORKSPACE_STATE
+@@ -185,7 +186,10 @@ class ScalingWorkspaceRevealAnim(
+ 
+             // Add a blur animation to the scrim layer.
+             val maxBlurRadius =
+-                launcher.resources.getDimensionPixelSize(R.dimen.max_depth_blur_radius_enhanced)
++                BlurLook.radius(
++                    launcher,
++                    launcher.resources.getDimensionPixelSize(R.dimen.max_depth_blur_radius_enhanced),
++                )
+             val blurAnimator = ValueAnimator.ofFloat(1f, 0f)
+             blurAnimator.interpolator = BLUR_INTERPOLATOR
+             blurAnimator.addUpdateListener {

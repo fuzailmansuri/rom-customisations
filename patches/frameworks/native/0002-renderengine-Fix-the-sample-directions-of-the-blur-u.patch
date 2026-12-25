@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:12:40 +0530
+Subject: [PATCH 2/2] renderengine: Fix the sample directions of the blur
+ upscale passes
+
+Change-Id: I13d923ea250328aad4522f5415b2b7e927441ea5
+
+---
+ libs/renderengine/skia/filters/KawaseBlurDualFilterV2.cpp | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/libs/renderengine/skia/filters/KawaseBlurDualFilterV2.cpp b/libs/renderengine/skia/filters/KawaseBlurDualFilterV2.cpp
+index 28ae5947ea..f2410bf9cb 100644
+--- a/libs/renderengine/skia/filters/KawaseBlurDualFilterV2.cpp
++++ b/libs/renderengine/skia/filters/KawaseBlurDualFilterV2.cpp
+@@ -103,9 +103,9 @@ const SkString kEffectSource_KawaseBlurDualFilterV2_UpSampleBlurEffect(R"(
+     const float2 STEP_1 = float2( 0.623489802,  0.781831482);
+     const float2 STEP_2 = float2(-0.222520934,  0.974927912);
+     const float2 STEP_3 = float2(-0.900968868,  0.433883739);
+-    const float2 STEP_4 = float2( 0.900968868, -0.433883739);
++    const float2 STEP_4 = float2(-0.900968868, -0.433883739);
+     const float2 STEP_5 = float2(-0.222520934, -0.974927912);
+-    const float2 STEP_6 = float2(-0.623489802, -0.781831482);
++    const float2 STEP_6 = float2( 0.623489802, -0.781831482);
+ 
+     half4 main(float2 xy) {
+         half3 c = child.eval(xy).rgb;

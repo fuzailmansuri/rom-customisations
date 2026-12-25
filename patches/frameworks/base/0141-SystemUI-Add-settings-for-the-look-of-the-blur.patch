@@ -1,0 +1,756 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:23:29 +0530
+Subject: [PATCH 141/149] SystemUI: Add settings for the look of the blur
+
+---
+ .../android/internal/graphics/BlurLook.java   | 105 ++++++++++++++++++
+ .../elements/ShortcutElementProvider.kt       |   3 +-
+ .../phone/SystemUIDialogFactoryExt.kt         |   3 +-
+ packages/SystemUI/res/values/dimens.xml       |  10 +-
+ .../systemui/common/ui/compose/BlurBehind.kt  |  99 +++++++++++++++++
+ .../GlobalActionsDialogLite.java              |   6 +-
+ .../keyguard/dagger/KeyguardModule.java       |   5 +-
+ .../ui/binder/DeviceEntryIconViewBinder.kt    |   7 +-
+ .../KeyguardQuickAffordanceViewBinder.kt      |   3 +-
+ .../android/systemui/shade/ui/BlurSettings.kt |  86 ++++++++++++++
+ .../android/systemui/shade/ui/ShadeColors.kt  |  10 +-
+ .../android/systemui/statusbar/BlurUtils.kt   |  17 +--
+ .../row/NotificationBackgroundView.java       |  58 ++++++++--
+ .../ui/binder/VolumeDialogRingerViewBinder.kt |   7 +-
+ .../ui/VolumeDialogSlidersViewBinder.kt       |   7 +-
+ 15 files changed, 391 insertions(+), 35 deletions(-)
+ create mode 100644 core/java/com/android/internal/graphics/BlurLook.java
+ create mode 100644 packages/SystemUI/src/com/android/systemui/common/ui/compose/BlurBehind.kt
+ create mode 100644 packages/SystemUI/src/com/android/systemui/shade/ui/BlurSettings.kt
+
+diff --git a/core/java/com/android/internal/graphics/BlurLook.java b/core/java/com/android/internal/graphics/BlurLook.java
+new file mode 100644
+index 000000000000..fb06ac5208f2
+--- /dev/null
++++ b/core/java/com/android/internal/graphics/BlurLook.java
+@@ -0,0 +1,105 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.internal.graphics;
++
++import android.annotation.ColorInt;
++import android.annotation.NonNull;
++import android.content.ContentResolver;
++import android.content.Context;
++import android.graphics.Color;
++import android.os.UserHandle;
++import android.provider.Settings;
++
++/**
++ * What the user can change about the blur, for System UI, the launcher and the preview in Settings.
++ * Every default leaves Android's own blur as it is.
++ */
++public final class BlurLook {
++    /** Percent of Android's own blur radius. */
++    public static final String STRENGTH = "blur_strength";
++    /** 0 is a solid panel, 50 is Android's own and 100 the clearest. */
++    public static final String TRANSLUCENCY = "blur_translucency";
++    /** How milky the panel is, in percent. */
++    public static final String FROST = "blur_frost";
++    /** Percent of the wallpaper color that Android puts in the panel. */
++    public static final String TINT = "blur_tint";
++    /** How dark it is behind the panel, in percent. */
++    public static final String DIM = "blur_dim";
++
++    public static final int DEFAULT_STRENGTH = 100;
++    public static final int DEFAULT_TRANSLUCENCY = 50;
++    public static final int DEFAULT_FROST = 0;
++    public static final int DEFAULT_TINT = 100;
++    public static final int DEFAULT_DIM = 40;
++
++    /** Beyond this the blur costs more than it shows. */
++    private static final int MAX_STRENGTH = 150;
++    private static final float CLEAREST = .3f;
++    private static final float MOST_FROST_LIGHT = .55f;
++    // White text has to stay readable.
++    private static final float MOST_FROST_DARK = .18f;
++
++    private BlurLook() {}
++
++    /** Reads one of the settings above. */
++    public static int read(@NonNull ContentResolver resolver, @NonNull String key, int def) {
++        return Settings.Secure.getIntForUser(resolver, key, def, UserHandle.USER_CURRENT);
++    }
++
++    /** A blur radius at the strength the user chose. */
++    public static int radius(@NonNull Context context, int radius) {
++        if (radius <= 0) return radius;
++        return scale(radius, Settings.Secure.getInt(
++                context.getContentResolver(), STRENGTH, DEFAULT_STRENGTH));
++    }
++
++    /** A blur radius at a strength in percent. */
++    public static int scale(int radius, int strength) {
++        if (strength == DEFAULT_STRENGTH) return radius;
++        return Math.round(radius * clamp(strength, MAX_STRENGTH) / 100f);
++    }
++
++    /** The color of a panel over the blur, from the two layers Android makes it of. */
++    @ColorInt
++    public static int panel(@ColorInt int above, @ColorInt int below, boolean dark,
++            int translucency, int frost, int tint) {
++        final int tinted = tint == DEFAULT_TINT ? above : ColorUtils.setAlphaComponent(
++                above, Math.min(255, Math.round(Color.alpha(above) * Math.max(0, tint) / 100f)));
++        int color = ColorUtils.compositeColors(tinted, below);
++        if (frost > 0) {
++            final float share =
++                    clamp(frost, 100) / 100f * (dark ? MOST_FROST_DARK : MOST_FROST_LIGHT);
++            color = Color.argb(
++                    toWhite(Color.alpha(color), share),
++                    toWhite(Color.red(color), share),
++                    toWhite(Color.green(color), share),
++                    toWhite(Color.blue(color), share));
++        }
++        if (translucency == DEFAULT_TRANSLUCENCY) return color;
++        final float own = Color.alpha(color);
++        final float share = (clamp(translucency, 100) - DEFAULT_TRANSLUCENCY)
++                / (float) DEFAULT_TRANSLUCENCY;
++        final float alpha = share < 0
++                ? own + (255 - own) * -share
++                : own + (own * CLEAREST - own) * share;
++        return ColorUtils.setAlphaComponent(color, Math.round(alpha));
++    }
++
++    /** The color behind the panel. */
++    @ColorInt
++    public static int scrim(@ColorInt int own, int dim) {
++        if (dim == DEFAULT_DIM) return own;
++        return ColorUtils.setAlphaComponent(own, Math.round(clamp(dim, 100) * 2.55f));
++    }
++
++    private static int toWhite(int channel, float share) {
++        return Math.round(channel + (255 - channel) * share);
++    }
++
++    private static int clamp(int value, int max) {
++        return Math.max(0, Math.min(max, value));
++    }
++}
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/keyguard/ui/composable/elements/ShortcutElementProvider.kt b/packages/SystemUI/compose/features/src/com/android/systemui/keyguard/ui/composable/elements/ShortcutElementProvider.kt
+index 6200ff8e1235..d69220e15b1f 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/keyguard/ui/composable/elements/ShortcutElementProvider.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/keyguard/ui/composable/elements/ShortcutElementProvider.kt
+@@ -88,6 +88,7 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenEl
+ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope
+ import com.android.systemui.res.R
+ import com.android.systemui.shade.ShadeDisplayAware
++import com.android.systemui.shade.ui.BlurSettings
+ import com.android.systemui.statusbar.KeyguardIndicationController
+ import com.android.systemui.statusbar.VibratorHelper
+ import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor
+@@ -302,7 +303,7 @@ constructor(
+             if (isBlurSupported) {
+                 return drawBehind {
+                     drawable.apply {
+-                        setBlurRadius(blurRadius.roundToPx())
++                        setBlurRadius(BlurSettings.radius(blurRadius.roundToPx()))
+                         setCornerRadius(cornerRadius.toPx())
+                         val backgroundAlpha = if (viewModel.isDimmed) DIM_ALPHA else alpha
+                         setAlpha((backgroundAlpha * 255).toInt())
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/statusbar/phone/SystemUIDialogFactoryExt.kt b/packages/SystemUI/compose/features/src/com/android/systemui/statusbar/phone/SystemUIDialogFactoryExt.kt
+index ace9e84de64e..283cdda112d1 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/statusbar/phone/SystemUIDialogFactoryExt.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/statusbar/phone/SystemUIDialogFactoryExt.kt
+@@ -78,6 +78,7 @@ import com.android.internal.graphics.ColorUtils
+ import com.android.internal.graphics.drawable.BackgroundBlurDrawable
+ import com.android.systemui.keyboard.shortcut.ui.composable.hasCompactWindowSize
+ import com.android.systemui.res.R
++import com.android.systemui.shade.ui.BlurSettings
+ import com.android.systemui.shared.system.BlurUtils.isVolumeAndPowerBlurEnabled
+ import kotlin.math.roundToInt
+ 
+@@ -214,7 +215,7 @@ fun SystemUIDialogFactory.createBottomSheet(
+                         if (isBlurSupported) {
+                             Modifier.drawBehind {
+                                 drawable.apply {
+-                                    setBlurRadius(bottomsheetBlurRadius.roundToPx())
++                                    setBlurRadius(BlurSettings.radius(bottomsheetBlurRadius.roundToPx()))
+                                     setCornerRadius(cornerRadius.toPx())
+                                 }
+                                 drawIntoCanvas { canvas ->
+diff --git a/packages/SystemUI/res/values/dimens.xml b/packages/SystemUI/res/values/dimens.xml
+index 937b1a03c4d0..dde06532137a 100644
+--- a/packages/SystemUI/res/values/dimens.xml
++++ b/packages/SystemUI/res/values/dimens.xml
+@@ -1292,7 +1292,7 @@
+     <dimen name="max_shade_window_blur_radius">34dp</dimen>
+ 
+     <!-- Blur radius for bottomsheet dialogs !-->
+-    <dimen name="bottomsheet_blur_radius">30dp</dimen>
++    <dimen name="bottomsheet_blur_radius">34dp</dimen>
+ 
+     <!-- How much into a DisplayCutout's bounds we can go, on each side -->
+     <dimen name="display_cutout_margin_consumption">0px</dimen>
+@@ -2181,7 +2181,7 @@
+     <dimen name="volume_dialog_background_top_margin">-28dp</dimen>
+     <dimen name="volume_dialog_background_margin">6dp</dimen>
+     <dimen name="volume_dialog_background_margin_negative">-6dp</dimen>
+-    <dimen name="volume_dialog_background_surface_blur_radius">23dp</dimen>
++    <dimen name="volume_dialog_background_surface_blur_radius">34dp</dimen>
+ 
+     <dimen name="volume_dialog_window_margin">12dp</dimen>
+     <dimen name="volume_dialog_horizontal_window_margin">52dp</dimen>
+@@ -2288,9 +2288,9 @@
+     <!-- Bouncer containerization on large screens end -->
+ 
+     <!-- Lockscreen blur values -->
+-    <dimen name="keyguard_shortcuts_blur_radius">15dp</dimen>
+-    <dimen name="fingerprint_icon_blur_radius">15dp</dimen>
+-    <dimen name="notification_background_blur_radius">25dp</dimen>
++    <dimen name="keyguard_shortcuts_blur_radius">34dp</dimen>
++    <dimen name="fingerprint_icon_blur_radius">34dp</dimen>
++    <dimen name="notification_background_blur_radius">34dp</dimen>
+     <!-- Lockscreen blur values end -->
+ 
+     <!-- Usb Device Dialog values -->
+diff --git a/packages/SystemUI/src/com/android/systemui/common/ui/compose/BlurBehind.kt b/packages/SystemUI/src/com/android/systemui/common/ui/compose/BlurBehind.kt
+new file mode 100644
+index 000000000000..2945c0c4f6ed
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/common/ui/compose/BlurBehind.kt
+@@ -0,0 +1,99 @@
++/*
++ * Copyright (C) 2024-2026 Lunaris AOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.systemui.common.ui.compose
++
++import android.view.CrossWindowBlurListeners
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.State
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Outline
++import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.graphics.drawOutline
++import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
++import androidx.compose.ui.graphics.nativeCanvas
++import androidx.compose.ui.graphics.toArgb
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.platform.LocalView
++import androidx.compose.ui.unit.Dp
++import com.android.internal.graphics.drawable.BackgroundBlurDrawable
++import com.android.systemui.shade.ui.BlurSettings
++import java.util.function.Consumer
++import kotlin.math.roundToInt
++
++/** Whether windows can blur now. They can't in battery saver, or with window blurs turned off. */
++@Composable
++fun rememberCanBlurBehind(): State<Boolean> {
++    val context = LocalContext.current
++    val listeners = CrossWindowBlurListeners.getInstance()
++    val canBlur = remember { mutableStateOf(listeners.isCrossWindowBlurEnabled) }
++    DisposableEffect(context) {
++        val listener = Consumer<Boolean> { canBlur.value = it }
++        listeners.addListener(context.mainExecutor, listener)
++        onDispose { listeners.removeListener(listener) }
++    }
++    return canBlur
++}
++
++/**
++ * Android's own blur of what is behind the window, within [shape].
++ *
++ * @param tint drawn over the blur
++ * @param fallback drawn in place of both while windows can't blur
++ * @param alpha how much of the blur shows. The window draws it, not the layer, so a parent that
++ *   fades has to pass its fade on through this.
++ */
++@Composable
++fun Modifier.blurBehind(
++    shape: Shape,
++    radius: Dp,
++    tint: Color,
++    fallback: Color,
++    alpha: () -> Float = { 1f },
++): Modifier {
++    val view = LocalView.current
++    val holder = remember(view) { arrayOfNulls<BackgroundBlurDrawable>(1) }
++    val canBlur = rememberCanBlurBehind()
++    DisposableEffect(view) { onDispose { holder[0]?.setVisible(false, false) } }
++    return drawBehind {
++        val root = view.viewRootImpl
++        val outline = shape.createOutline(size, layoutDirection, this)
++        if (!canBlur.value || root == null) {
++            holder[0]?.setVisible(false, false)
++            drawOutline(outline, fallback)
++            return@drawBehind
++        }
++        val blur =
++            holder[0]
++                ?: root.createBackgroundBlurDrawable().also {
++                    it.setXfermode(null)
++                    holder[0] = it
++                }
++        val corner = (outline as? Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x ?: 0f
++        blur.setVisible(true, false)
++        blur.setColor(tint.toArgb())
++        blur.alpha = (alpha().coerceIn(0f, 1f) * 255).roundToInt()
++        blur.setBlurRadius(BlurSettings.radius(radius.roundToPx()))
++        blur.setCornerRadius(corner)
++        blur.setBounds(0, 0, size.width.toInt(), size.height.toInt())
++        drawIntoCanvas { blur.draw(it.nativeCanvas) }
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java b/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java
+index 47fba2553467..d70e20193c50 100644
+--- a/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java
++++ b/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java
+@@ -157,6 +157,7 @@ import com.android.systemui.scrim.ScrimDrawable;
+ import com.android.systemui.settings.UserTracker;
+ import com.android.systemui.shade.ShadeController;
+ import com.android.systemui.shade.ShadeDisplayAware;
++import com.android.systemui.shade.ui.BlurSettings;
+ import com.android.systemui.statusbar.VibratorHelper;
+ import com.android.systemui.statusbar.phone.DialogDelegate;
+ import com.android.systemui.statusbar.phone.LightBarController;
+@@ -682,8 +683,9 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
+         attrs.layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+         if (isVolumeAndPowerBlurEnabled() && mTranslucentPowerMenu) {
+             attrs.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+-            attrs.setBlurBehindRadius(mContext.getResources().getDimensionPixelSize(
+-                    com.android.systemui.res.R.dimen.global_actions_blur_radius));
++            attrs.setBlurBehindRadius(BlurSettings.radius(
++                    mContext.getResources().getDimensionPixelSize(
++                            com.android.systemui.res.R.dimen.global_actions_blur_radius)));
+         }
+         dialog.getWindow().setAttributes(attrs);
+         // Don't acquire soft keyboard focus, to avoid destroying state when capturing bugreports
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/dagger/KeyguardModule.java b/packages/SystemUI/src/com/android/systemui/keyguard/dagger/KeyguardModule.java
+index ea5936855b79..8559c55362b4 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/dagger/KeyguardModule.java
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/dagger/KeyguardModule.java
+@@ -81,6 +81,7 @@ import com.android.systemui.scene.domain.interactor.SceneInteractor;
+ import com.android.systemui.settings.UserTracker;
+ import com.android.systemui.shade.ShadeController;
+ import com.android.systemui.shade.ShadeDisplayAware;
++import com.android.systemui.shade.ui.BlurSettings;
+ import com.android.systemui.statusbar.NotificationShadeDepthController;
+ import com.android.systemui.statusbar.NotificationShadeWindowController;
+ import com.android.systemui.statusbar.SysuiStatusBarStateController;
+@@ -264,7 +265,9 @@ public interface KeyguardModule {
+     /** */
+     @Provides
+     @SysUISingleton
+-    static BlurConfig provideBlurConfig(@Main Resources resources) {
++    static BlurConfig provideBlurConfig(
++            @Application Context context, @Main Resources resources) {
++        BlurSettings.start(context);
+         int maxBlurRadius =
+                 Flags.notificationShadeBlur() || Flags.bouncerUiRevamp()
+                         || Flags.glanceableHubBlurredBackground()
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/DeviceEntryIconViewBinder.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/DeviceEntryIconViewBinder.kt
+index 2e2afa5d8d72..d633dc7efea1 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/DeviceEntryIconViewBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/DeviceEntryIconViewBinder.kt
+@@ -41,6 +41,7 @@ import com.android.systemui.keyguard.ui.viewmodel.DeviceEntryIconViewModel
+ import com.android.systemui.lifecycle.repeatWhenAttached
+ import com.android.systemui.plugins.FalsingManager
+ import com.android.systemui.res.R
++import com.android.systemui.shade.ui.BlurSettings
+ import com.android.systemui.statusbar.VibratorHelper
+ import com.android.systemui.util.kotlin.DisposableHandles
+ import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor
+@@ -281,8 +282,10 @@ object DeviceEntryIconViewBinder {
+                         bgView.background =
+                             bgView.viewRootImpl.createBackgroundBlurDrawable().apply {
+                                 setBlurRadius(
+-                                    bgView.context.resources.getDimensionPixelOffset(
+-                                        R.dimen.fingerprint_icon_blur_radius
++                                    BlurSettings.radius(
++                                        bgView.context.resources.getDimensionPixelOffset(
++                                            R.dimen.fingerprint_icon_blur_radius
++                                        )
+                                     )
+                                 )
+                                 // Alpha blending doesn't work correctly with the default.
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardQuickAffordanceViewBinder.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardQuickAffordanceViewBinder.kt
+index 3aa2b3e38950..5ce6fa6554cd 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardQuickAffordanceViewBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardQuickAffordanceViewBinder.kt
+@@ -47,6 +47,7 @@ import com.android.systemui.keyguard.ui.viewmodel.KeyguardQuickAffordanceViewMod
+ import com.android.systemui.lifecycle.repeatWhenAttached
+ import com.android.systemui.plugins.FalsingManager
+ import com.android.systemui.res.R
++import com.android.systemui.shade.ui.BlurSettings
+ import com.android.systemui.statusbar.VibratorHelper
+ import com.android.systemui.util.doOnEnd
+ import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor
+@@ -105,7 +106,7 @@ constructor(
+                     val blurDrawable =
+                         view.viewRootImpl.createBackgroundBlurDrawable().apply {
+                             setCornerRadius(cornerRadius)
+-                            setBlurRadius(blurRadius)
++                            setBlurRadius(BlurSettings.radius(blurRadius))
+                             setVisible(false, false)
+                         }
+                     val surfaceDrawable = view.background
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/ui/BlurSettings.kt b/packages/SystemUI/src/com/android/systemui/shade/ui/BlurSettings.kt
+new file mode 100644
+index 000000000000..839f2a9f24b9
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/shade/ui/BlurSettings.kt
+@@ -0,0 +1,86 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.shade.ui
++
++import android.content.Context
++import android.content.res.Configuration
++import android.database.ContentObserver
++import android.os.Handler
++import android.os.Looper
++import android.os.UserHandle
++import android.provider.Settings
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import com.android.internal.graphics.BlurLook
++
++/** The user's [BlurLook]. Compose draws again what it read here when a setting changes. */
++object BlurSettings {
++    private data class Look(
++        val strength: Int = BlurLook.DEFAULT_STRENGTH,
++        val translucency: Int = BlurLook.DEFAULT_TRANSLUCENCY,
++        val frost: Int = BlurLook.DEFAULT_FROST,
++        val tint: Int = BlurLook.DEFAULT_TINT,
++        val dim: Int = BlurLook.DEFAULT_DIM,
++    )
++
++    private var look by mutableStateOf(Look())
++    private var isStarted = false
++
++    @JvmStatic
++    @Synchronized
++    fun start(context: Context) {
++        if (isStarted) return
++        isStarted = true
++        val resolver = context.contentResolver
++        fun read() {
++            look =
++                Look(
++                    BlurLook.read(resolver, BlurLook.STRENGTH, BlurLook.DEFAULT_STRENGTH),
++                    BlurLook.read(resolver, BlurLook.TRANSLUCENCY, BlurLook.DEFAULT_TRANSLUCENCY),
++                    BlurLook.read(resolver, BlurLook.FROST, BlurLook.DEFAULT_FROST),
++                    BlurLook.read(resolver, BlurLook.TINT, BlurLook.DEFAULT_TINT),
++                    BlurLook.read(resolver, BlurLook.DIM, BlurLook.DEFAULT_DIM),
++                )
++        }
++        val observer =
++            object : ContentObserver(Handler(Looper.getMainLooper())) {
++                override fun onChange(selfChange: Boolean) = read()
++            }
++        listOf(
++                BlurLook.STRENGTH,
++                BlurLook.TRANSLUCENCY,
++                BlurLook.FROST,
++                BlurLook.TINT,
++                BlurLook.DIM,
++            )
++            .forEach {
++                resolver.registerContentObserver(
++                    Settings.Secure.getUriFor(it),
++                    /* notifyForDescendants= */ false,
++                    observer,
++                    UserHandle.USER_ALL,
++                )
++            }
++        read()
++    }
++
++    @JvmStatic fun radius(radius: Int): Int = BlurLook.scale(radius, look.strength)
++
++    fun scrim(own: Int): Int = BlurLook.scrim(own, look.dim)
++
++    fun panel(above: Int, below: Int, configuration: Configuration): Int =
++        with(look) {
++            BlurLook.panel(
++                above,
++                below,
++                configuration.isNightModeActive,
++                translucency,
++                frost,
++                tint,
++            )
++        }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/ui/ShadeColors.kt b/packages/SystemUI/src/com/android/systemui/shade/ui/ShadeColors.kt
+index d9d4feb256a6..3bbbd9f4ff96 100644
+--- a/packages/SystemUI/src/com/android/systemui/shade/ui/ShadeColors.kt
++++ b/packages/SystemUI/src/com/android/systemui/shade/ui/ShadeColors.kt
+@@ -56,9 +56,11 @@ object ShadeColors {
+ 
+     @JvmStatic
+     fun shadePanelScrimBehind(context: Context): Int {
+-        return context.resources.getColor(
+-            com.android.internal.R.color.shade_panel_scrim,
+-            context.theme,
++        return BlurSettings.scrim(
++            context.resources.getColor(
++                com.android.internal.R.color.shade_panel_scrim,
++                context.theme,
++            )
+         )
+     }
+ 
+@@ -91,7 +93,7 @@ object ShadeColors {
+             context.resources.getColor(com.android.internal.R.color.shade_panel_fg, context.theme)
+         val layerBelow =
+             context.resources.getColor(com.android.internal.R.color.shade_panel_bg, context.theme)
+-        return ColorUtils.compositeColors(layerAbove, layerBelow)
++        return BlurSettings.panel(layerAbove, layerBelow, context.resources.configuration)
+     }
+ 
+     @JvmStatic
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/BlurUtils.kt b/packages/SystemUI/src/com/android/systemui/statusbar/BlurUtils.kt
+index 50356e51033d..92d1d44a2762 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/BlurUtils.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/BlurUtils.kt
+@@ -41,6 +41,7 @@ import com.android.systemui.dagger.qualifiers.Main
+ import com.android.systemui.dump.DumpManager
+ import com.android.systemui.keyguard.ui.transitions.BlurConfig
+ import com.android.systemui.res.R
++import com.android.systemui.shade.ui.BlurSettings
+ import java.io.PrintWriter
+ import javax.inject.Inject
+ 
+@@ -122,9 +123,10 @@ constructor(
+      * early-wakeup flag in SurfaceFlinger.
+      */
+     fun prepareBlur(radius: Int) {
+-        if (!shouldBlur(radius) || earlyWakeupEnabled) return
++        val scaledRadius = BlurSettings.radius(radius)
++        if (!shouldBlur(scaledRadius) || earlyWakeupEnabled) return
+ 
+-        if (lastAppliedBlur == 0 && radius != 0) {
++        if (lastAppliedBlur == 0 && scaledRadius != 0) {
+             immediateEarlyWakeupStart(PREPARE_BLUR_TRACE_NAME)
+         }
+     }
+@@ -141,13 +143,14 @@ constructor(
+         if (viewRootImpl == null || !viewRootImpl.surfaceControl.isValid) {
+             return
+         }
++        val scaledRadius = BlurSettings.radius(radius)
+         updateTransactionApplier(viewRootImpl)
+         val builder =
+             SyncRtSurfaceTransactionApplier.SurfaceParams.Builder(viewRootImpl.surfaceControl)
+-        if (shouldBlur(radius)) {
+-            builder.withBackgroundBlurRadius(radius)
++        if (shouldBlur(scaledRadius)) {
++            builder.withBackgroundBlurRadius(scaledRadius)
+             builder.withBackgroundBlurScale(scale)
+-            if (lastAppliedBlur == 0 && radius != 0) {
++            if (lastAppliedBlur == 0 && scaledRadius != 0) {
+                 Trace.instantForTrack(TRACE_TAG_APP, TRACK_NAME, "notifyRendererForGpuLoadUp")
+                 viewRootImpl.notifyRendererForGpuLoadUp("applyBlur")
+ 
+@@ -158,12 +161,12 @@ constructor(
+             if (
+                 earlyWakeupEnabled &&
+                     lastAppliedBlur != 0 &&
+-                    radius == 0 &&
++                    scaledRadius == 0 &&
+                     !persistentEarlyWakeupRequired
+             ) {
+                 earlyWakeupEndNextFrame(builder, APPLY_BLUR_TRACE_NAME)
+             }
+-            lastAppliedBlur = radius
++            lastAppliedBlur = scaledRadius
+         }
+         builder.withOpaque(opaque)
+         transactionApplier.scheduleApply(builder.build())
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java
+index 22525f49239b..792986d0b3b4 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java
+@@ -32,6 +32,7 @@ import android.graphics.drawable.LayerDrawable;
+ import android.graphics.drawable.RippleDrawable;
+ import android.util.AttributeSet;
+ import android.view.View;
++import android.view.ViewTreeObserver;
+ 
+ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
+@@ -43,6 +44,7 @@ import com.android.internal.util.ContrastColorUtil;
+ import com.android.systemui.Dumpable;
+ import com.android.systemui.common.shared.colors.SurfaceEffectColors;
+ import com.android.systemui.res.R;
++import com.android.systemui.shade.ui.BlurSettings;
+ import com.android.systemui.statusbar.notification.shared.NotificationAddXOnHoverToDismiss;
+ import com.android.systemui.util.Assert;
+ import com.android.systemui.util.DrawableDumpKt;
+@@ -81,6 +83,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
+     private final int convexR = 9;
+     private final int concaveR = 22;
+     private BackgroundBlurDrawable mBackgroundBlurDrawable;
++    private final ViewTreeObserver.OnPreDrawListener mBlurUpdater = this::updateBlur;
+     @VisibleForTesting
+     protected View.OnAttachStateChangeListener mOnAttachStateChangeListener;
+ 
+@@ -347,13 +350,11 @@ public class NotificationBackgroundView extends View implements Dumpable,
+                             if (mBackgroundBlurDrawable == null) {
+                                 mBackgroundBlurDrawable =
+                                         view.getViewRootImpl().createBackgroundBlurDrawable();
+-                                mBackgroundBlurDrawable.setBlurRadius(
+-                                        getResources().getDimensionPixelSize(
+-                                                R.dimen.notification_background_blur_radius));
+                                 mBackgroundBlurDrawable.setXfermode(null);
+                                 mBackgroundBlurDrawable.setCallback(
+                                         NotificationBackgroundView.this);
+-                                mBackgroundBlurDrawable.setColor(mNormalColor);
++                                updateBlurColor();
++                                updateBlurAlpha();
+ 
+                                 updateBackgroundRadii();
+                                 invalidate();
+@@ -382,6 +383,49 @@ public class NotificationBackgroundView extends View implements Dumpable,
+         }
+     }
+ 
++    @Override
++    protected void onAttachedToWindow() {
++        super.onAttachedToWindow();
++        if (lockscreenBlurForNotifications()) {
++            getViewTreeObserver().addOnPreDrawListener(mBlurUpdater);
++        }
++    }
++
++    @Override
++    protected void onDetachedFromWindow() {
++        getViewTreeObserver().removeOnPreDrawListener(mBlurUpdater);
++        super.onDetachedFromWindow();
++    }
++
++    private boolean updateBlur() {
++        if (mBackgroundBlurDrawable != null) {
++            updateBlurAlpha();
++        }
++        return true;
++    }
++
++    /**
++     * The blur behind the row is drawn by SurfaceFlinger, which does not see the alpha of the views
++     * around it. Without this it stays on screen after the row, its group or the whole stack has
++     * faded out, as when unlocking.
++     */
++    private void updateBlurAlpha() {
++        float alpha = mDrawableAlpha;
++        for (View view = this; view != null && alpha > 0f;
++                view = view.getParent() instanceof View parent ? parent : null) {
++            alpha *= view.getVisibility() == VISIBLE ? view.getAlpha() : 0f;
++        }
++        mBackgroundBlurDrawable.setAlpha(Math.round(alpha));
++        mBackgroundBlurDrawable.setBlurRadius(BlurSettings.radius(
++                getResources().getDimensionPixelSize(
++                        R.dimen.notification_background_blur_radius)));
++    }
++
++    private void updateBlurColor() {
++        // An untinted row has no color at all here, which would leave the bare blur.
++        mBackgroundBlurDrawable.setColor(mTintColor == 0 ? mNormalColor : mTintColor);
++    }
++
+     public Drawable getBaseBackgroundLayer() {
+         return ((LayerDrawable) mBackground).getDrawable(0);
+     }
+@@ -398,10 +442,10 @@ public class NotificationBackgroundView extends View implements Dumpable,
+             baseLayer.mutate().setTintMode(PorterDuff.Mode.SRC_ATOP);
+             baseLayer.setTint(tintColor);
+         }
++        mTintColor = tintColor;
+         if (mBackgroundBlurDrawable != null) {
+-            mBackgroundBlurDrawable.setColor(tintColor);
++            updateBlurColor();
+         }
+-        mTintColor = tintColor;
+         setStatefulColors();
+         invalidate();
+     }
+@@ -498,7 +542,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
+         }
+         mBackground.setAlpha(drawableAlpha);
+         if (mBackgroundBlurDrawable != null) {
+-            mBackgroundBlurDrawable.setAlpha(drawableAlpha);
++            updateBlurAlpha();
+         }
+     }
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/volume/dialog/ringer/ui/binder/VolumeDialogRingerViewBinder.kt b/packages/SystemUI/src/com/android/systemui/volume/dialog/ringer/ui/binder/VolumeDialogRingerViewBinder.kt
+index 4e1f921e1ef1..da00ec92c93c 100644
+--- a/packages/SystemUI/src/com/android/systemui/volume/dialog/ringer/ui/binder/VolumeDialogRingerViewBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/volume/dialog/ringer/ui/binder/VolumeDialogRingerViewBinder.kt
+@@ -40,6 +40,7 @@ import com.android.app.tracing.coroutines.launchTraced
+ import com.android.internal.R as internalR
+ import com.android.internal.graphics.drawable.BackgroundBlurDrawable
+ import com.android.systemui.res.R
++import com.android.systemui.shade.ui.BlurSettings
+ import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
+ import com.android.systemui.volume.dialog.ringer.ui.util.VolumeDialogRingerDrawerTransitionListener
+ import com.android.systemui.volume.dialog.ringer.ui.util.updateCloseState
+@@ -328,8 +329,10 @@ constructor(
+             val layers = (background as LayerDrawable)
+             (layers.getDrawable(0) as BackgroundBlurDrawable).setBlurRadius(
+                 if (supported) {
+-                    context.resources.getDimensionPixelSize(
+-                        R.dimen.volume_dialog_background_surface_blur_radius
++                    BlurSettings.radius(
++                        context.resources.getDimensionPixelSize(
++                            R.dimen.volume_dialog_background_surface_blur_radius
++                        )
+                     )
+                 } else {
+                     0
+diff --git a/packages/SystemUI/src/com/android/systemui/volume/dialog/sliders/ui/VolumeDialogSlidersViewBinder.kt b/packages/SystemUI/src/com/android/systemui/volume/dialog/sliders/ui/VolumeDialogSlidersViewBinder.kt
+index 7322fd8b5597..cc1e5dfdcc48 100644
+--- a/packages/SystemUI/src/com/android/systemui/volume/dialog/sliders/ui/VolumeDialogSlidersViewBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/volume/dialog/sliders/ui/VolumeDialogSlidersViewBinder.kt
+@@ -28,6 +28,7 @@ import com.android.app.tracing.coroutines.launchInTraced
+ import com.android.app.tracing.coroutines.launchTraced
+ import com.android.internal.graphics.drawable.BackgroundBlurDrawable
+ import com.android.systemui.res.R
++import com.android.systemui.shade.ui.BlurSettings
+ import com.android.systemui.util.children
+ import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
+ import com.android.systemui.volume.dialog.sliders.dagger.VolumeDialogSliderComponent
+@@ -122,8 +123,10 @@ constructor(
+         val layers = (background as LayerDrawable)
+         (layers.getDrawable(0) as BackgroundBlurDrawable).setBlurRadius(
+             if (supported) {
+-                context.resources.getDimensionPixelSize(
+-                    R.dimen.volume_dialog_background_surface_blur_radius
++                BlurSettings.radius(
++                    context.resources.getDimensionPixelSize(
++                        R.dimen.volume_dialog_background_surface_blur_radius
++                    )
+                 )
+             } else {
+                 0

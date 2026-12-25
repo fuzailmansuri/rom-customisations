@@ -1,0 +1,557 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:23:32 +0530
+Subject: [PATCH 07/11] Add a page for the look of the blur
+
+---
+ res/layout/blur_preview.xml                   |  15 ++
+ res/values/blur_look.xml                      |  46 ++++
+ res/xml/blur_look.xml                         |  70 ++++++
+ .../settings/pokedex/BlurLookSettings.java    | 108 ++++++++++
+ .../settings/pokedex/BlurPreviewView.java     | 204 ++++++++++++++++++
+ .../settings/pokedex/PreviewPreference.java   |  28 +++
+ .../SecureSettingSliderPreference.java        |  22 ++
+ 7 files changed, 493 insertions(+)
+ create mode 100644 res/layout/blur_preview.xml
+ create mode 100644 res/values/blur_look.xml
+ create mode 100644 res/xml/blur_look.xml
+ create mode 100644 src/com/android/settings/pokedex/BlurLookSettings.java
+ create mode 100644 src/com/android/settings/pokedex/BlurPreviewView.java
+ create mode 100644 src/com/android/settings/pokedex/PreviewPreference.java
+ create mode 100644 src/com/android/settings/pokedex/SecureSettingSliderPreference.java
+
+diff --git a/res/layout/blur_preview.xml b/res/layout/blur_preview.xml
+new file mode 100644
+index 00000000000..9f65a3b219b
+--- /dev/null
++++ b/res/layout/blur_preview.xml
+@@ -0,0 +1,15 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
++    android:layout_width="match_parent"
++    android:layout_height="wrap_content"
++    android:paddingHorizontal="?android:attr/listPreferredItemPaddingStart"
++    android:paddingVertical="8dp">
++
++    <com.android.settings.pokedex.BlurPreviewView
++        android:layout_width="match_parent"
++        android:layout_height="260dp" />
++</FrameLayout>
+diff --git a/res/values/blur_look.xml b/res/values/blur_look.xml
+new file mode 100644
+index 00000000000..596e6ef5859
+--- /dev/null
++++ b/res/values/blur_look.xml
+@@ -0,0 +1,46 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <string name="blur_look_title">Blur</string>
++    <string name="blur_look_summary">Strength, frost and clearness, with a preview</string>
++    <string name="blur_preview_description">Preview of the blur over your wallpaper</string>
++    <string name="blur_preview_text">Notifications look like this</string>
++    <string name="blur_off_title">Blur is off right now</string>
++    <string name="blur_off_summary">Battery Saver or the accessibility settings turned it off</string>
++    <string name="blur_look_preset_title">Look</string>
++    <string name="blur_look_android">Android</string>
++    <string name="blur_look_clear">Clear glass</string>
++    <string name="blur_look_frosted">Frosted glass</string>
++    <string name="blur_look_heavy">Heavy</string>
++    <string name="blur_look_colorful">Colorful</string>
++    <string name="blur_look_own">Your own</string>
++    <string name="blur_strength_title">Strength</string>
++    <string name="blur_strength_summary">How much is blurred, also on the home screen, volume panel and power menu</string>
++    <string name="blur_translucency_title">Translucency</string>
++    <string name="blur_translucency_summary">How much of the wallpaper shows through</string>
++    <string name="blur_frost_title">Frost</string>
++    <string name="blur_frost_summary">A milky layer, like frosted glass</string>
++    <string name="blur_tint_title">Color</string>
++    <string name="blur_tint_summary">How much of your theme color is in it</string>
++    <string name="blur_dim_title">Dimming</string>
++    <string name="blur_dim_summary">How dark it gets behind the panel</string>
++    <string-array name="blur_look_entries" translatable="false">
++        <item>@string/blur_look_android</item>
++        <item>@string/blur_look_clear</item>
++        <item>@string/blur_look_frosted</item>
++        <item>@string/blur_look_heavy</item>
++        <item>@string/blur_look_colorful</item>
++        <item>@string/blur_look_own</item>
++    </string-array>
++    <string-array name="blur_look_values" translatable="false">
++        <item>0</item>
++        <item>1</item>
++        <item>2</item>
++        <item>3</item>
++        <item>4</item>
++        <item>5</item>
++    </string-array>
++</resources>
+diff --git a/res/xml/blur_look.xml b/res/xml/blur_look.xml
+new file mode 100644
+index 00000000000..2bd1844d005
+--- /dev/null
++++ b/res/xml/blur_look.xml
+@@ -0,0 +1,70 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<PreferenceScreen
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:settings="http://schemas.android.com/apk/res-auto"
++    android:key="blur_look_settings"
++    android:title="@string/blur_look_title">
++
++    <com.android.settings.pokedex.PreviewPreference
++        android:key="blur_preview"
++        android:layout="@layout/blur_preview" />
++
++    <Preference
++        android:key="blur_off"
++        android:title="@string/blur_off_title"
++        android:summary="@string/blur_off_summary"
++        android:selectable="false" />
++
++    <ListPreference
++        android:key="blur_look"
++        android:title="@string/blur_look_preset_title"
++        android:summary="%s"
++        android:entries="@array/blur_look_entries"
++        android:entryValues="@array/blur_look_values"
++        android:persistent="false" />
++
++    <com.android.settings.pokedex.SecureSettingSliderPreference
++        android:key="blur_strength"
++        android:title="@string/blur_strength_title"
++        android:summary="@string/blur_strength_summary"
++        settings:min="0"
++        android:max="150"
++        android:defaultValue="100" />
++
++    <com.android.settings.pokedex.SecureSettingSliderPreference
++        android:key="blur_translucency"
++        android:title="@string/blur_translucency_title"
++        android:summary="@string/blur_translucency_summary"
++        settings:min="0"
++        android:max="100"
++        android:defaultValue="50" />
++
++    <com.android.settings.pokedex.SecureSettingSliderPreference
++        android:key="blur_frost"
++        android:title="@string/blur_frost_title"
++        android:summary="@string/blur_frost_summary"
++        settings:min="0"
++        android:max="100"
++        android:defaultValue="0" />
++
++    <com.android.settings.pokedex.SecureSettingSliderPreference
++        android:key="blur_tint"
++        android:title="@string/blur_tint_title"
++        android:summary="@string/blur_tint_summary"
++        settings:min="0"
++        android:max="200"
++        android:defaultValue="100" />
++
++    <com.android.settings.pokedex.SecureSettingSliderPreference
++        android:key="blur_dim"
++        android:title="@string/blur_dim_title"
++        android:summary="@string/blur_dim_summary"
++        settings:min="0"
++        android:max="100"
++        android:defaultValue="40" />
++
++</PreferenceScreen>
+diff --git a/src/com/android/settings/pokedex/BlurLookSettings.java b/src/com/android/settings/pokedex/BlurLookSettings.java
+new file mode 100644
+index 00000000000..f342d19bccb
+--- /dev/null
++++ b/src/com/android/settings/pokedex/BlurLookSettings.java
+@@ -0,0 +1,108 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.pokedex;
++
++import android.app.settings.SettingsEnums;
++import android.os.Bundle;
++import android.view.CrossWindowBlurListeners;
++
++import androidx.preference.ListPreference;
++import androidx.preference.Preference;
++
++import com.android.internal.graphics.BlurLook;
++import com.android.settings.R;
++import com.android.settings.dashboard.DashboardFragment;
++import com.android.settings.search.BaseSearchIndexProvider;
++import com.android.settingslib.search.SearchIndexable;
++import com.android.settingslib.widget.SliderPreference;
++
++import java.util.Arrays;
++
++/** How the blur behind panels looks, with ready-made looks to start from. */
++@SearchIndexable
++public class BlurLookSettings extends DashboardFragment {
++    private static final String TAG = "BlurLookSettings";
++
++    private static final String[] KEYS = {
++        BlurLook.STRENGTH, BlurLook.TRANSLUCENCY, BlurLook.FROST, BlurLook.TINT, BlurLook.DIM,
++    };
++    private static final int[] DEFAULTS = {
++        BlurLook.DEFAULT_STRENGTH, BlurLook.DEFAULT_TRANSLUCENCY, BlurLook.DEFAULT_FROST,
++        BlurLook.DEFAULT_TINT, BlurLook.DEFAULT_DIM,
++    };
++    /** In the order of blur_look_entries, whose last entry is the user's own. */
++    private static final int[][] LOOKS = {
++        DEFAULTS,
++        {60, 85, 0, 60, 25},
++        {130, 45, 65, 60, 30},
++        {150, 25, 15, 100, 55},
++        {110, 60, 10, 200, 30},
++    };
++
++    private ListPreference mLook;
++
++    @Override
++    public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
++        super.onCreatePreferences(savedInstanceState, rootKey);
++        mLook = findPreference("blur_look");
++        mLook.setOnPreferenceChangeListener((preference, value) -> {
++            final int index = Integer.parseInt((String) value);
++            if (index >= LOOKS.length) return false;
++            for (int i = 0; i < KEYS.length; i++) {
++                slider(i).setValue(LOOKS[index][i]);
++            }
++            return true;
++        });
++        for (int i = 0; i < KEYS.length; i++) {
++            final int changed = i;
++            slider(i).setOnPreferenceChangeListener((preference, value) -> {
++                showLook(changed, (Integer) value);
++                return true;
++            });
++        }
++        showLook(-1, 0);
++    }
++
++    @Override
++    public void onResume() {
++        super.onResume();
++        final Preference off = findPreference("blur_off");
++        off.setVisible(!CrossWindowBlurListeners.getInstance().isCrossWindowBlurEnabled());
++    }
++
++    private SliderPreference slider(int index) {
++        return findPreference(KEYS[index]);
++    }
++
++    /** Names the ready-made look that the sliders are at, one of which may be about to change. */
++    private void showLook(int changed, int value) {
++        final int[] now = new int[KEYS.length];
++        for (int i = 0; i < KEYS.length; i++) {
++            now[i] = i == changed ? value : slider(i).getValue();
++        }
++        int look = 0;
++        while (look < LOOKS.length && !Arrays.equals(LOOKS[look], now)) look++;
++        mLook.setValue(String.valueOf(look));
++    }
++
++    @Override
++    protected int getPreferenceScreenResId() {
++        return R.xml.blur_look;
++    }
++
++    @Override
++    protected String getLogTag() {
++        return TAG;
++    }
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.DISPLAY;
++    }
++
++    public static final BaseSearchIndexProvider SEARCH_INDEX_DATA_PROVIDER =
++            new BaseSearchIndexProvider(R.xml.blur_look);
++}
+diff --git a/src/com/android/settings/pokedex/BlurPreviewView.java b/src/com/android/settings/pokedex/BlurPreviewView.java
+new file mode 100644
+index 00000000000..1d0fcec9c50
+--- /dev/null
++++ b/src/com/android/settings/pokedex/BlurPreviewView.java
+@@ -0,0 +1,204 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.pokedex;
++
++import android.app.WallpaperManager;
++import android.content.Context;
++import android.content.res.Configuration;
++import android.database.ContentObserver;
++import android.graphics.Bitmap;
++import android.graphics.Canvas;
++import android.graphics.LinearGradient;
++import android.graphics.Paint;
++import android.graphics.Path;
++import android.graphics.RectF;
++import android.graphics.RenderEffect;
++import android.graphics.RenderNode;
++import android.graphics.Shader;
++import android.graphics.drawable.Drawable;
++import android.os.Handler;
++import android.os.Looper;
++import android.provider.Settings;
++import android.util.AttributeSet;
++import android.util.Log;
++import android.view.View;
++
++import com.android.internal.graphics.BlurLook;
++import com.android.settings.R;
++import com.android.settingslib.utils.ThreadUtils;
++
++/**
++ * The wallpaper with a piece of the notification shade over it. The colors come from
++ * {@link BlurLook}, as those of the shade itself do.
++ */
++public class BlurPreviewView extends View {
++    private static final String TAG = "BlurPreviewView";
++    private static final String[] KEYS = {
++        BlurLook.STRENGTH, BlurLook.TRANSLUCENCY, BlurLook.FROST, BlurLook.TINT, BlurLook.DIM,
++    };
++    /** SystemUI's max_shade_window_blur_radius. */
++    private static final int SHADE_RADIUS_DP = 34;
++    private static final int TILES = 4;
++
++    private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
++    private final Path mOutline = new Path();
++    private final Path mPanelOutline = new Path();
++    private final RectF mPanel = new RectF();
++    private final RectF mRect = new RectF();
++    private final RenderNode mBlurred = new RenderNode("BlurPreview");
++    private final float mDensity = getResources().getDisplayMetrics().density;
++    private final ContentObserver mObserver =
++            new ContentObserver(new Handler(Looper.getMainLooper())) {
++                @Override
++                public void onChange(boolean selfChange) {
++                    readLook();
++                }
++            };
++
++    private Bitmap mWallpaper;
++    private int mPanelColor;
++    private int mScrimColor;
++
++    public BlurPreviewView(Context context, AttributeSet attrs) {
++        super(context, attrs);
++        setContentDescription(context.getString(R.string.blur_preview_description));
++    }
++
++    @Override
++    protected void onAttachedToWindow() {
++        super.onAttachedToWindow();
++        for (String key : KEYS) {
++            getContext().getContentResolver().registerContentObserver(
++                    Settings.Secure.getUriFor(key), false, mObserver);
++        }
++        readLook();
++    }
++
++    @Override
++    protected void onDetachedFromWindow() {
++        getContext().getContentResolver().unregisterContentObserver(mObserver);
++        super.onDetachedFromWindow();
++    }
++
++    private int read(String key, int def) {
++        return BlurLook.read(getContext().getContentResolver(), key, def);
++    }
++
++    private void readLook() {
++        final Configuration configuration = getResources().getConfiguration();
++        mPanelColor = BlurLook.panel(
++                getContext().getColor(com.android.internal.R.color.shade_panel_fg),
++                getContext().getColor(com.android.internal.R.color.shade_panel_bg),
++                configuration.isNightModeActive(),
++                read(BlurLook.TRANSLUCENCY, BlurLook.DEFAULT_TRANSLUCENCY),
++                read(BlurLook.FROST, BlurLook.DEFAULT_FROST),
++                read(BlurLook.TINT, BlurLook.DEFAULT_TINT));
++        mScrimColor = BlurLook.scrim(
++                getContext().getColor(com.android.internal.R.color.shade_panel_scrim),
++                read(BlurLook.DIM, BlurLook.DEFAULT_DIM));
++        final int radius = BlurLook.scale(Math.round(SHADE_RADIUS_DP * mDensity),
++                read(BlurLook.STRENGTH, BlurLook.DEFAULT_STRENGTH));
++        mBlurred.setRenderEffect(radius <= 0 ? null
++                : RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP));
++        invalidate();
++    }
++
++    @Override
++    protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
++        if (width <= 0 || height <= 0) return;
++        final float corner = 28 * mDensity;
++        mOutline.rewind();
++        mOutline.addRoundRect(0, 0, width, height, corner, corner, Path.Direction.CW);
++        // The wallpaper stays in view above the panel, to compare.
++        mPanel.set(16 * mDensity, 56 * mDensity, width - 16 * mDensity, height - 16 * mDensity);
++        mPanelOutline.rewind();
++        mPanelOutline.addRoundRect(mPanel, corner, corner, Path.Direction.CW);
++
++        ThreadUtils.postOnBackgroundThread(() -> {
++            final Bitmap wallpaper = loadWallpaper(width, height);
++            post(() -> {
++                if (width != getWidth() || height != getHeight()) return;
++                mWallpaper = wallpaper;
++                mBlurred.setPosition(0, 0, width, height);
++                mBlurred.beginRecording().drawBitmap(wallpaper, 0, 0, null);
++                mBlurred.endRecording();
++                invalidate();
++            });
++        });
++    }
++
++    /** The middle of the wallpaper, or a few soft colors where there is none to read. */
++    private Bitmap loadWallpaper(int width, int height) {
++        final Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
++        final Canvas canvas = new Canvas(bitmap);
++        Drawable drawable = null;
++        try {
++            drawable = getContext().getSystemService(WallpaperManager.class).getDrawable();
++        } catch (RuntimeException e) {
++            Log.w(TAG, "Could not read the wallpaper", e);
++        }
++        if (drawable == null || drawable.getIntrinsicWidth() <= 0
++                || drawable.getIntrinsicHeight() <= 0) {
++            final Paint paint = new Paint();
++            paint.setShader(new LinearGradient(0, 0, width, height,
++                    new int[] {0xFF3A6EA5, 0xFFE0785A, 0xFFF5B84B, 0xFF33B8D9}, null,
++                    Shader.TileMode.CLAMP));
++            canvas.drawPaint(paint);
++            return bitmap;
++        }
++        final float scale = Math.max(width / (float) drawable.getIntrinsicWidth(),
++                height / (float) drawable.getIntrinsicHeight());
++        final int scaledWidth = Math.round(drawable.getIntrinsicWidth() * scale);
++        final int scaledHeight = Math.round(drawable.getIntrinsicHeight() * scale);
++        final int left = (width - scaledWidth) / 2;
++        final int top = (height - scaledHeight) / 2;
++        drawable.setBounds(left, top, left + scaledWidth, top + scaledHeight);
++        drawable.draw(canvas);
++        return bitmap;
++    }
++
++    @Override
++    protected void onDraw(Canvas canvas) {
++        if (mWallpaper == null) return;
++        canvas.save();
++        canvas.clipPath(mOutline);
++        canvas.drawBitmap(mWallpaper, 0, 0, mPaint);
++        canvas.clipPath(mPanelOutline);
++        if (canvas.isHardwareAccelerated()) canvas.drawRenderNode(mBlurred);
++        canvas.drawColor(mScrimColor);
++        canvas.drawColor(mPanelColor);
++        drawContent(canvas);
++        canvas.restore();
++    }
++
++    private void drawContent(Canvas canvas) {
++        final Context context = getContext();
++        final int surface = context.getColor(com.android.internal.R.color.customColorSurfaceEffect1);
++        final int active = context.getColor(com.android.internal.R.color.materialColorPrimary);
++        final int text = context.getColor(com.android.internal.R.color.materialColorOnSurface);
++        final float gap = 8 * mDensity;
++        final float left = mPanel.left + 2 * gap;
++        final float width = mPanel.width() - 4 * gap;
++        final float tile = (width - gap * (TILES - 1)) / TILES;
++        final float tileHeight = Math.min(tile, 56 * mDensity);
++        float top = mPanel.top + 2 * gap;
++        for (int i = 0; i < TILES; i++) {
++            final float x = left + i * (tile + gap);
++            mRect.set(x, top, x + tile, top + tileHeight);
++            mPaint.setColor(i == 0 ? active : surface);
++            canvas.drawRoundRect(mRect, 2 * gap, 2 * gap, mPaint);
++        }
++        top += tileHeight + 1.5f * gap;
++        mRect.set(left, top, left + width, mPanel.bottom - 2 * gap);
++        mPaint.setColor(surface);
++        canvas.drawRoundRect(mRect, 2 * gap, 2 * gap, mPaint);
++        mPaint.setColor(text);
++        mPaint.setTextSize(14 * getResources().getDisplayMetrics().scaledDensity);
++        mPaint.setTextAlign(Paint.Align.CENTER);
++        canvas.drawText(context.getString(R.string.blur_preview_text), mRect.centerX(),
++                mRect.centerY() - (mPaint.ascent() + mPaint.descent()) / 2, mPaint);
++    }
++}
+diff --git a/src/com/android/settings/pokedex/PreviewPreference.java b/src/com/android/settings/pokedex/PreviewPreference.java
+new file mode 100644
+index 00000000000..07762ccaba7
+--- /dev/null
++++ b/src/com/android/settings/pokedex/PreviewPreference.java
+@@ -0,0 +1,28 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.pokedex;
++
++import android.content.Context;
++import android.util.AttributeSet;
++
++import androidx.preference.Preference;
++import androidx.preference.PreferenceViewHolder;
++
++/** A row that is only its layout, for the previews. */
++public class PreviewPreference extends Preference {
++    public PreviewPreference(Context context, AttributeSet attrs) {
++        super(context, attrs);
++        setSelectable(false);
++        setPersistent(false);
++    }
++
++    @Override
++    public void onBindViewHolder(PreferenceViewHolder holder) {
++        super.onBindViewHolder(holder);
++        holder.setDividerAllowedAbove(false);
++        holder.setDividerAllowedBelow(false);
++    }
++}
+diff --git a/src/com/android/settings/pokedex/SecureSettingSliderPreference.java b/src/com/android/settings/pokedex/SecureSettingSliderPreference.java
+new file mode 100644
+index 00000000000..59647806954
+--- /dev/null
++++ b/src/com/android/settings/pokedex/SecureSettingSliderPreference.java
+@@ -0,0 +1,22 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.pokedex;
++
++import android.content.Context;
++import android.util.AttributeSet;
++
++import com.android.settingslib.widget.SliderPreference;
++
++public class SecureSettingSliderPreference extends SliderPreference {
++    public SecureSettingSliderPreference(Context context, AttributeSet attrs) {
++        super(context, attrs);
++        setPreferenceDataStore(new SecureSettingsDataStore(context.getContentResolver()));
++        setSliderIncrement(1);
++        setTickVisible(false);
++        setShowSliderValue(true);
++        setUpdatesContinuously(true);
++    }
++}
