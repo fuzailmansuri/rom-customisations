@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 13:49:43 +0530
+Subject: [PATCH 11/11] Notice ROM updates by the build date
+
+The build number now stays the same as the stock firmware's, so it can't tell two builds apart.
+
+---
+ src/com/android/settings/slices/SlicesDatabaseHelper.java | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/com/android/settings/slices/SlicesDatabaseHelper.java b/src/com/android/settings/slices/SlicesDatabaseHelper.java
+index 19b6b4fa946..9797aa52546 100644
+--- a/src/com/android/settings/slices/SlicesDatabaseHelper.java
++++ b/src/com/android/settings/slices/SlicesDatabaseHelper.java
+@@ -247,6 +247,6 @@ public class SlicesDatabaseHelper extends SQLiteOpenHelper {
+ 
+     @VisibleForTesting
+     String getBuildTag() {
+-        return Build.VERSION.INCREMENTAL;
++        return String.valueOf(Build.TIME);
+     }
+ }
+\ No newline at end of file

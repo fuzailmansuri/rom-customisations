@@ -1,0 +1,148 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 13:49:43 +0530
+Subject: [PATCH 149/149] Notice ROM updates by the build date
+
+The build number now stays the same as the stock firmware's, so it can't tell two builds apart.
+
+---
+ core/java/android/app/admin/SystemUpdateInfo.java    |  4 ++--
+ core/java/android/content/pm/PackagePartitions.java  |  2 +-
+ .../android/content/pm/PackagePartitionsTest.java    |  2 +-
+ .../com/android/server/pm/PackageManagerService.java | 12 ++++++------
+ .../core/java/com/android/server/pm/Settings.java    |  2 +-
+ .../java/com/android/server/pm/ShortcutService.java  |  2 +-
+ 6 files changed, 12 insertions(+), 12 deletions(-)
+
+diff --git a/core/java/android/app/admin/SystemUpdateInfo.java b/core/java/android/app/admin/SystemUpdateInfo.java
+index 7459b0e05e3a..e5a382510eed 100644
+--- a/core/java/android/app/admin/SystemUpdateInfo.java
++++ b/core/java/android/app/admin/SystemUpdateInfo.java
+@@ -133,7 +133,7 @@ public final class SystemUpdateInfo implements Parcelable {
+         out.startTag(null, tag);
+         out.attributeLong(null, ATTR_RECEIVED_TIME, mReceivedTime);
+         out.attributeInt(null, ATTR_SECURITY_PATCH_STATE, mSecurityPatchState);
+-        out.attribute(null, ATTR_ORIGINAL_BUILD , Build.VERSION.INCREMENTAL);
++        out.attribute(null, ATTR_ORIGINAL_BUILD , String.valueOf(Build.TIME));
+         out.endTag(null, tag);
+     }
+ 
+@@ -142,7 +142,7 @@ public final class SystemUpdateInfo implements Parcelable {
+     public static SystemUpdateInfo readFromXml(TypedXmlPullParser parser) {
+         // If an OTA has been applied (build fingerprint has changed), discard stale info.
+         final String buildFingerprint = parser.getAttributeValue(null, ATTR_ORIGINAL_BUILD );
+-        if (!Build.VERSION.INCREMENTAL.equals(buildFingerprint)) {
++        if (!String.valueOf(Build.TIME).equals(buildFingerprint)) {
+             return null;
+         }
+         try {
+diff --git a/core/java/android/content/pm/PackagePartitions.java b/core/java/android/content/pm/PackagePartitions.java
+index da3b68ecf789..457d3d83340d 100644
+--- a/core/java/android/content/pm/PackagePartitions.java
++++ b/core/java/android/content/pm/PackagePartitions.java
+@@ -131,7 +131,7 @@ public class PackagePartitions {
+             final String partitionName = SYSTEM_PARTITIONS.get(i).getName();
+             digestProperties[i] = "ro." + partitionName + ".build.fingerprint";
+         }
+-        digestProperties[SYSTEM_PARTITIONS.size()] = "ro.build.version.incremental";
++        digestProperties[SYSTEM_PARTITIONS.size()] = "ro.build.date.utc";
+         return SystemProperties.digestOf(digestProperties);
+     }
+ 
+diff --git a/core/tests/coretests/src/android/content/pm/PackagePartitionsTest.java b/core/tests/coretests/src/android/content/pm/PackagePartitionsTest.java
+index 6c23ea3e0fa4..7c2dc553cce2 100644
+--- a/core/tests/coretests/src/android/content/pm/PackagePartitionsTest.java
++++ b/core/tests/coretests/src/android/content/pm/PackagePartitionsTest.java
+@@ -44,7 +44,7 @@ public class PackagePartitionsTest {
+             final String name = partitions.get(i).getName();
+             properties[i] = "ro." + name + ".build.fingerprint";
+         }
+-        properties[partitions.size()] = "ro.build.fingerprint";
++        properties[partitions.size()] = "ro.build.date.utc";
+ 
+         assertThat(SystemProperties.digestOf(properties)).isEqualTo(PackagePartitions.FINGERPRINT);
+     }
+diff --git a/services/core/java/com/android/server/pm/PackageManagerService.java b/services/core/java/com/android/server/pm/PackageManagerService.java
+index 737aeecae0d9..bbad631a4423 100644
+--- a/services/core/java/com/android/server/pm/PackageManagerService.java
++++ b/services/core/java/com/android/server/pm/PackageManagerService.java
+@@ -2301,7 +2301,7 @@ public class PackageManagerService implements PackageSender, TestUtilityService
+                 PackageManagerServiceUtils.logCriticalInfo(Log.INFO,
+                         "Upgrading from " + ver.fingerprint + " (" + ver.buildFingerprint + ") to "
+                                 + PackagePartitions.FINGERPRINT
+-                                + " (" + Build.VERSION.INCREMENTAL + ")");
++                                + " (" + Build.TIME + ")");
+             }
+             mPriorSdkVersion = mIsUpgrade ? ver.sdkVersion : -1;
+             mPriorSdkVersionFull = mIsUpgrade ? ver.sdkVersionFull : -1;
+@@ -2460,7 +2460,7 @@ public class PackageManagerService implements PackageSender, TestUtilityService
+                                         | Installer.FLAG_CLEAR_APP_DATA_KEEP_ART_PROFILES);
+                     }
+                 }
+-                ver.buildFingerprint = Build.VERSION.INCREMENTAL;
++                ver.buildFingerprint = String.valueOf(Build.TIME);
+                 ver.fingerprint = PackagePartitions.FINGERPRINT;
+             }
+ 
+@@ -4588,7 +4588,7 @@ public class PackageManagerService implements PackageSender, TestUtilityService
+             final int userId = livingUsers.get(i).id;
+             final boolean isPermissionUpgradeNeeded = !Objects.equals(
+                     mPermissionManager.getDefaultPermissionGrantFingerprint(userId),
+-                    Build.VERSION.INCREMENTAL);
++                    String.valueOf(Build.TIME));
+             if (isPermissionUpgradeNeeded) {
+                 grantPermissionsUserIds = ArrayUtils.appendInt(
+                         grantPermissionsUserIds, userId);
+@@ -4598,7 +4598,7 @@ public class PackageManagerService implements PackageSender, TestUtilityService
+         for (int userId : grantPermissionsUserIds) {
+             mLegacyPermissionManager.grantDefaultPermissions(userId);
+             mPermissionManager.setDefaultPermissionGrantFingerprint(
+-                    Build.VERSION.INCREMENTAL, userId);
++                    String.valueOf(Build.TIME), userId);
+         }
+         if (grantPermissionsUserIds == EMPTY_INT_ARRAY) {
+             // If we did not grant default permissions, we preload from this the
+@@ -4766,7 +4766,7 @@ public class PackageManagerService implements PackageSender, TestUtilityService
+             mPermissionManager.onUserCreated(userId);
+             mLegacyPermissionManager.grantDefaultPermissions(userId);
+             mPermissionManager.setDefaultPermissionGrantFingerprint(
+-                    Build.VERSION.INCREMENTAL, userId);
++                    String.valueOf(Build.TIME), userId);
+             mDomainVerificationManager.clearUser(userId);
+             mInstallerService.onUserAdded(userId);
+         }
+@@ -4779,7 +4779,7 @@ public class PackageManagerService implements PackageSender, TestUtilityService
+             mPermissionManager.readLegacyPermissionStateTEMP();
+             final boolean isPermissionUpgradeNeeded = !Objects.equals(
+                     mPermissionManager.getDefaultPermissionGrantFingerprint(userId),
+-                    Build.VERSION.INCREMENTAL);
++                    String.valueOf(Build.TIME));
+             return isPermissionUpgradeNeeded;
+         }
+     }
+diff --git a/services/core/java/com/android/server/pm/Settings.java b/services/core/java/com/android/server/pm/Settings.java
+index e40c8d296071..9d7d7cecb708 100644
+--- a/services/core/java/com/android/server/pm/Settings.java
++++ b/services/core/java/com/android/server/pm/Settings.java
+@@ -526,7 +526,7 @@ public final class Settings implements Watchable, Snappable, ResilientAtomicFile
+             }
+ 
+             databaseVersion = CURRENT_DATABASE_VERSION;
+-            buildFingerprint = Build.VERSION.INCREMENTAL;
++            buildFingerprint = String.valueOf(Build.TIME);
+             fingerprint = PackagePartitions.FINGERPRINT;
+         }
+     }
+diff --git a/services/core/java/com/android/server/pm/ShortcutService.java b/services/core/java/com/android/server/pm/ShortcutService.java
+index afb722412388..af1d8d82c5cd 100644
+--- a/services/core/java/com/android/server/pm/ShortcutService.java
++++ b/services/core/java/com/android/server/pm/ShortcutService.java
+@@ -5347,7 +5347,7 @@ public class ShortcutService extends IShortcutService.Stub {
+ 
+     // Injection point.
+     String injectBuildFingerprint() {
+-        return Build.VERSION.INCREMENTAL;
++        return String.valueOf(Build.TIME);
+     }
+ 
+     // Injection point.

@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 13:49:43 +0530
+Subject: [PATCH 2/2] Allow a device to leave ro.build.fingerprint to init
+
+Init puts it together from the ro.product.* properties, which is right for every variant of the device.
+
+---
+ scripts/gen_build_prop.py | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/scripts/gen_build_prop.py b/scripts/gen_build_prop.py
+index 639967ea45..ac94096733 100644
+--- a/scripts/gen_build_prop.py
++++ b/scripts/gen_build_prop.py
+@@ -125,6 +125,10 @@ def parse_args():
+   if args.build_thumbprint_file:
+     config["BuildThumbprint"] = args.build_thumbprint_file.read().strip()
+ 
++  # Set to leave ro.build.fingerprint to init, which puts it together from the
++  # ro.product.* properties of the device variant.
++  config["DeriveBuildFingerprint"] = ""
++
+   config["LineageDesc"] = config["BuildDesc"]
+   config["LineageDevice"] = config["DeviceName"]
+ 
+@@ -214,7 +218,8 @@ def generate_build_info(args):
+   build_flags = config["BuildFlags"]
+   partition = args.partition
+ 
+-  print(f"ro.build.fingerprint?={config['BuildFingerprint']}")
++  if not config["DeriveBuildFingerprint"]:
++    print(f"ro.build.fingerprint?={config['BuildFingerprint']}")
+ 
+   print(f"ro.build.id?={config['BuildId']}")
+   print(f"ro.build.uuid?={config['BuildUUID']}")

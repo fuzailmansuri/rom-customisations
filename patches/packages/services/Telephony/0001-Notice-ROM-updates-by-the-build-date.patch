@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 13:49:43 +0530
+Subject: [PATCH] Notice ROM updates by the build date
+
+The build number now stays the same as the stock firmware's, so it can't tell two builds apart.
+
+---
+ src/com/android/phone/CarrierConfigLoader.java | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/src/com/android/phone/CarrierConfigLoader.java b/src/com/android/phone/CarrierConfigLoader.java
+index 4d77c7901..a9c09b366 100644
+--- a/src/com/android/phone/CarrierConfigLoader.java
++++ b/src/com/android/phone/CarrierConfigLoader.java
+@@ -579,16 +579,16 @@ public class CarrierConfigLoader extends ICarrierConfigLoader.Stub {
+                     SharedPreferences sharedPrefs =
+                             PreferenceManager.getDefaultSharedPreferences(mContext);
+                     final String lastFingerprint = sharedPrefs.getString(KEY_FINGERPRINT, null);
+-                    if (!Build.VERSION.INCREMENTAL.equals(lastFingerprint)) {
++                    if (!String.valueOf(Build.TIME).equals(lastFingerprint)) {
+                         logd(
+-                                "Build incremental version changed. old: "
++                                "Build date changed. old: "
+                                         + lastFingerprint
+                                         + " new: "
+-                                        + Build.VERSION.INCREMENTAL);
++                                        + Build.TIME);
+                         clearCachedConfigForPackage(null);
+                         sharedPrefs
+                                 .edit()
+-                                .putString(KEY_FINGERPRINT, Build.VERSION.INCREMENTAL)
++                                .putString(KEY_FINGERPRINT, String.valueOf(Build.TIME))
+                                 .apply();
+                     }
+                     break;
