@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:34:39 +0530
+Subject: [PATCH 7/7] Add the lock screen clocks of the Pixel
+
+Source: https://github.com/yaap/vendor_yaap/blob/seventeen/overlay/SystemUIOverlay/res/values/config.xml
+
+---
+ config/common_mobile.mk                                     | 3 +++
+ .../frameworks/base/packages/SystemUI/res/values/config.xml | 6 ++++++
+ 2 files changed, 9 insertions(+)
+
+diff --git a/config/common_mobile.mk b/config/common_mobile.mk
+index 8f10a3b..7ad3c25 100644
+--- a/config/common_mobile.mk
++++ b/config/common_mobile.mk
+@@ -82,6 +82,9 @@ PRODUCT_ARTIFACT_PATH_REQUIREMENT_ALLOWED_LIST += \
+     system/etc/textclassifier/textclassifier.en.model \
+     system/etc/textclassifier/textclassifier.universal.model
+ 
++# Lock screen clocks
++$(call inherit-product-if-exists, vendor/pixel/clocks/clocks.mk)
++
+ # Themes
+ PRODUCT_PACKAGES += \
+     LineageBlackTheme \
+diff --git a/overlay/common/frameworks/base/packages/SystemUI/res/values/config.xml b/overlay/common/frameworks/base/packages/SystemUI/res/values/config.xml
+index 3bb817b..03617fb 100644
+--- a/overlay/common/frameworks/base/packages/SystemUI/res/values/config.xml
++++ b/overlay/common/frameworks/base/packages/SystemUI/res/values/config.xml
+@@ -23,6 +23,12 @@
+         <item>com.android.systemui</item>
+         <item>com.android.systemui.plugin.globalactions.wallet</item>
+         <item>org.lineageos.settings.device</item>
++        <item>com.android.systemui.clocks.bignum</item>
++        <item>com.android.systemui.clocks.calligraphy</item>
++        <item>com.android.systemui.clocks.growth</item>
++        <item>com.android.systemui.clocks.inflate</item>
++        <item>com.android.systemui.clocks.metro</item>
++        <item>com.android.systemui.clocks.numoverlap</item>
+     </string-array>
+ 
+     <!-- Icons that don't show in a collapsed non-keyguard statusbar -->
