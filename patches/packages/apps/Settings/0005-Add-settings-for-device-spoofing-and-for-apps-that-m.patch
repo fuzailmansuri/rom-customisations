@@ -1,0 +1,1225 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ashwin Devi Srinivasan <ashwin@ashds.dev>
+Date: Sun, 20 Dec 2026 13:25:59 +0000
+Subject: [PATCH 05/11] Add settings for device spoofing and for apps that may
+ not use Play Integrity
+
+Ported to this tree by fuzailmansuri, who added the Play Integrity part.
+
+Co-authored-by: Frost <frost.github@proton.me>
+Source: https://github.com/PixelOS-AOSP/android_packages_apps_Settings/commit/ea10bbfcce6f026cb9d001bb810d058005edd98e
+
+---
+ res/drawable/ic_settings_spoofing.xml         |  26 ++
+ res/values/pixelos_spoof_strings.xml          |  39 +++
+ res/xml/app_info_settings.xml                 |   7 +
+ res/xml/pixel_props_settings.xml              |  45 +++
+ res/xml/spoofing_settings.xml                 |  74 +++++
+ .../appinfo/AppInfoDashboardFragment.java     |   7 +-
+ ...layIntegrityBlockPreferenceController.java | 120 ++++++++
+ .../system/spoof/PixelPropsSettings.java      | 243 +++++++++++++++
+ .../spoof/PixelPropsTargetsFragment.java      |  31 ++
+ .../PlayIntegrityBlockTargetsFragment.java    |  20 ++
+ .../system/spoof/SpoofAppListFragment.java    | 278 ++++++++++++++++++
+ .../settings/system/spoof/SpoofStore.java     |  86 ++++++
+ .../system/spoof/SpoofingSettings.java        | 120 ++++++++
+ 13 files changed, 1095 insertions(+), 1 deletion(-)
+ create mode 100644 res/drawable/ic_settings_spoofing.xml
+ create mode 100644 res/values/pixelos_spoof_strings.xml
+ create mode 100644 res/xml/pixel_props_settings.xml
+ create mode 100644 res/xml/spoofing_settings.xml
+ create mode 100644 src/com/android/settings/applications/appinfo/PlayIntegrityBlockPreferenceController.java
+ create mode 100644 src/com/android/settings/system/spoof/PixelPropsSettings.java
+ create mode 100644 src/com/android/settings/system/spoof/PixelPropsTargetsFragment.java
+ create mode 100644 src/com/android/settings/system/spoof/PlayIntegrityBlockTargetsFragment.java
+ create mode 100644 src/com/android/settings/system/spoof/SpoofAppListFragment.java
+ create mode 100644 src/com/android/settings/system/spoof/SpoofStore.java
+ create mode 100644 src/com/android/settings/system/spoof/SpoofingSettings.java
+
+diff --git a/res/drawable/ic_settings_spoofing.xml b/res/drawable/ic_settings_spoofing.xml
+new file mode 100644
+index 00000000000..ee49a9b5be6
+--- /dev/null
++++ b/res/drawable/ic_settings_spoofing.xml
+@@ -0,0 +1,26 @@
++<!--
++     Copyright (C) 2026 The PixelOS Project
++
++     Licensed under the Apache License, Version 2.0 (the "License");
++     you may not use this file except in compliance with the License.
++     You may obtain a copy of the License at
++
++          http://www.apache.org/licenses/LICENSE-2.0
++
++     Unless required by applicable law or agreed to in writing, software
++     distributed under the License is distributed on an "AS IS" BASIS,
++     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++     See the License for the specific language governing permissions and
++     limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++        android:width="24dp"
++        android:height="24dp"
++        android:viewportHeight="24"
++        android:viewportWidth="24"
++        android:tint="?android:attr/colorControlNormal">
++    <path
++        android:fillColor="#FFFFFFFF"
++        android:fillType="evenOdd"
++        android:pathData="M2.5,7.2C5.1,4.9 8.7,4.2 12,5.6C15.3,4.2 18.9,4.9 21.5,7.2C21.2,12.1 18.9,16.4 15.4,17.4C13.9,17.8 12.9,16.7 12,15.7C11.1,16.7 10.1,17.8 8.6,17.4C5.1,16.4 2.8,12.1 2.5,7.2Z M5.1,9.4C6.7,8.1 8.9,8.1 10.6,9.5C9.7,11.1 8.3,11.8 7.1,11.5C6.1,11.3 5.4,10.5 5.1,9.4Z M13.4,9.5C15.1,8.1 17.3,8.1 18.9,9.4C18.6,10.5 17.9,11.3 16.9,11.5C15.7,11.8 14.3,11.1 13.4,9.5Z"/>
++</vector>
+diff --git a/res/values/pixelos_spoof_strings.xml b/res/values/pixelos_spoof_strings.xml
+new file mode 100644
+index 00000000000..256d17f4120
+--- /dev/null
++++ b/res/values/pixelos_spoof_strings.xml
+@@ -0,0 +1,39 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 PixelOS
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
++    <!-- Spoofing -->
++    <string name="spoofing_title">Spoofing</string>
++    <string name="spoofing_summary">Hide the custom ROM, and Pixel identity for Google apps</string>
++    <string name="spoofing_master_title">Use spoofing</string>
++    <string name="spoofing_boot_global_title">Report locked boot to all apps</string>
++    <string name="spoofing_boot_global_summary">Every app you install reads a green, locked boot state. Beats software checks only, not hardware attestation.</string>
++    <string name="spoofing_master_footer">Off by default. Turn this on only if an app you need, such as a banking app, refuses to run on a custom ROM. Apps pick it up the next time they start.</string>
++    <string name="spoofing_integrity_category">Integrity</string>
++    <string name="spoofing_identity_category">Device identity</string>
++    <string name="spoofing_app_specific_category">App-specific overrides</string>
++    <string name="spoofing_pixel_props_title">Pixel props</string>
++    <string name="spoofing_pixel_props_summary">Spoof selected apps as a Pixel</string>
++    <string name="pixel_props_downloading">Pixel 10 Pro XL. Downloading the other models</string>
++    <string name="pixel_props_download_failed">Pixel 10 Pro XL. Couldn’t download the other models</string>
++    <string name="spoofing_photos_title">Google Photos</string>
++    <string name="spoofing_photos_summary">Spoof Google Photos as a Pixel XL</string>
++    <string name="pp_failed">Failed: <xliff:g id="error" example="timeout">%1$s</xliff:g></string>
++    <string name="pp_enable">Spoof Pixel props</string>
++    <string name="pp_model">Spoof as</string>
++    <string name="pp_targets">Target apps</string>
++    <string name="pp_autopif">Auto-apply model</string>
++    <string name="pp_autopif_summary">Fetch the catalog and apply the default model automatically</string>
++    <string name="spoof_show_system">Show system apps</string>
++    <string name="spoof_filter">Filter</string>
++    <string name="spoof_no_apps">No matching apps</string>
++    <string name="play_integrity_block_title">Block Play Integrity API</string>
++    <string name="play_integrity_block_summary">Stop this app from checking device integrity with Google Play. Restarts the app when changed</string>
++    <string name="play_integrity_block_none">No apps blocked</string>
++    <plurals name="play_integrity_block_count">
++        <item quantity="one">%d app blocked</item>
++        <item quantity="other">%d apps blocked</item>
++    </plurals>
++</resources>
+diff --git a/res/xml/app_info_settings.xml b/res/xml/app_info_settings.xml
+index 78b9552e726..6f838ee7a7c 100644
+--- a/res/xml/app_info_settings.xml
++++ b/res/xml/app_info_settings.xml
+@@ -209,6 +209,13 @@
+             settings:searchable="false"
+             settings:controller="com.android.settings.applications.appinfo.LongBackgroundTasksDetailsPreferenceController" />
+ 
++        <SwitchPreferenceCompat
++            android:key="play_integrity_block"
++            android:title="@string/play_integrity_block_title"
++            android:summary="@string/play_integrity_block_summary"
++            android:persistent="false"
++            settings:controller="com.android.settings.applications.appinfo.PlayIntegrityBlockPreferenceController" />
++
+     </PreferenceCategory>
+ 
+     <!-- App installer info -->
+diff --git a/res/xml/pixel_props_settings.xml b/res/xml/pixel_props_settings.xml
+new file mode 100644
+index 00000000000..3b1c27b64c7
+--- /dev/null
++++ b/res/xml/pixel_props_settings.xml
+@@ -0,0 +1,45 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The PixelOS Project
++
++     Licensed under the Apache License, Version 2.0 (the "License");
++     you may not use this file except in compliance with the License.
++     You may obtain a copy of the License at
++
++          http://www.apache.org/licenses/LICENSE-2.0
++
++     Unless required by applicable law or agreed to in writing, software
++     distributed under the License is distributed on an "AS IS" BASIS,
++     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++     See the License for the specific language governing permissions and
++     limitations under the License.
++-->
++<PreferenceScreen
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    android:key="pixel_props_settings_screen"
++    android:title="@string/spoofing_pixel_props_title">
++
++    <SwitchPreferenceCompat
++        android:key="pi_pp_spoof_switch"
++        android:title="@string/pp_enable"
++        android:summary="@string/spoofing_pixel_props_summary"
++        android:persistent="false" />
++
++    <ListPreference
++        android:key="pi_pp_model"
++        android:title="@string/pp_model"
++        android:persistent="false" />
++
++    <Preference
++        android:key="pi_pp_targets"
++        android:title="@string/pp_targets"
++        android:persistent="false"
++        android:fragment="com.android.settings.system.spoof.PixelPropsTargetsFragment" />
++
++    <Preference
++        android:key="pi_pp_autopif"
++        android:title="@string/pp_autopif"
++        android:summary="@string/pp_autopif_summary"
++        android:persistent="false" />
++
++</PreferenceScreen>
+diff --git a/res/xml/spoofing_settings.xml b/res/xml/spoofing_settings.xml
+new file mode 100644
+index 00000000000..353aa0d29a2
+--- /dev/null
++++ b/res/xml/spoofing_settings.xml
+@@ -0,0 +1,74 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The PixelOS Project
++
++     Licensed under the Apache License, Version 2.0 (the "License");
++     you may not use this file except in compliance with the License.
++     You may obtain a copy of the License at
++
++          http://www.apache.org/licenses/LICENSE-2.0
++
++     Unless required by applicable law or agreed to in writing, software
++     distributed under the License is distributed on an "AS IS" BASIS,
++     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++     See the License for the specific language governing permissions and
++     limitations under the License.
++-->
++<PreferenceScreen
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    android:key="spoofing_settings_screen"
++    android:title="@string/spoofing_title">
++
++    <com.android.settingslib.widget.MainSwitchPreference
++        android:key="spoof_activated"
++        android:title="@string/spoofing_master_title"
++        android:persistent="false" />
++
++    <PreferenceCategory
++        android:key="spoofing_integrity_category"
++        android:title="@string/spoofing_integrity_category">
++
++        <SwitchPreferenceCompat
++            android:key="spoof_boot_global"
++            android:dependency="spoof_activated"
++            android:title="@string/spoofing_boot_global_title"
++            android:summary="@string/spoofing_boot_global_summary"
++            android:persistent="false" />
++
++        <Preference
++            android:key="play_integrity_blocked_packages"
++            android:title="@string/play_integrity_block_title"
++            android:summary="@string/play_integrity_block_none"
++            android:fragment="com.android.settings.system.spoof.PlayIntegrityBlockTargetsFragment" />
++    </PreferenceCategory>
++
++    <PreferenceCategory
++        android:key="spoofing_identity_category"
++        android:title="@string/spoofing_identity_category">
++
++        <Preference
++            android:key="pi_pp_spoof"
++            android:dependency="spoof_activated"
++            android:title="@string/spoofing_pixel_props_title"
++            android:summary="@string/spoofing_pixel_props_summary"
++            android:fragment="com.android.settings.system.spoof.PixelPropsSettings" />
++    </PreferenceCategory>
++
++    <PreferenceCategory
++        android:key="spoofing_app_specific_category"
++        android:title="@string/spoofing_app_specific_category">
++
++        <SwitchPreferenceCompat
++            android:key="pi_photos_spoof"
++            android:dependency="spoof_activated"
++            android:title="@string/spoofing_photos_title"
++            android:summary="@string/spoofing_photos_summary"
++            android:persistent="false" />
++    </PreferenceCategory>
++
++    <com.android.settingslib.widget.FooterPreference
++        android:key="spoofing_footer"
++        android:title="@string/spoofing_master_footer"
++        android:selectable="false" />
++
++</PreferenceScreen>
+diff --git a/src/com/android/settings/applications/appinfo/AppInfoDashboardFragment.java b/src/com/android/settings/applications/appinfo/AppInfoDashboardFragment.java
+index 33f4363ceeb..380c2c7e2e2 100644
+--- a/src/com/android/settings/applications/appinfo/AppInfoDashboardFragment.java
++++ b/src/com/android/settings/applications/appinfo/AppInfoDashboardFragment.java
+@@ -228,10 +228,15 @@ public class AppInfoDashboardFragment extends DashboardFragment
+         longBackgroundTasks.setPackageName(packageName);
+         longBackgroundTasks.setParentFragment(this);
+ 
++        final PlayIntegrityBlockPreferenceController playIntegrityBlock =
++                use(PlayIntegrityBlockPreferenceController.class);
++        playIntegrityBlock.setParentFragment(this);
++
+         final AdvancedAppInfoPreferenceCategoryController advancedAppInfo =
+                 use(AdvancedAppInfoPreferenceCategoryController.class);
+         advancedAppInfo.setChildren(Arrays.asList(writeSystemSettings, drawOverlay, pip,
+-                externalSource, acrossProfiles, alarmsAndReminders, longBackgroundTasks));
++                externalSource, acrossProfiles, alarmsAndReminders, longBackgroundTasks,
++                playIntegrityBlock));
+         advancedAppInfo.setAppEntry(mAppEntry);
+ 
+         final AppLocalePreferenceController appLocale =
+diff --git a/src/com/android/settings/applications/appinfo/PlayIntegrityBlockPreferenceController.java b/src/com/android/settings/applications/appinfo/PlayIntegrityBlockPreferenceController.java
+new file mode 100644
+index 00000000000..25b0d6cf1e3
+--- /dev/null
++++ b/src/com/android/settings/applications/appinfo/PlayIntegrityBlockPreferenceController.java
+@@ -0,0 +1,120 @@
++/*
++ * SPDX-FileCopyrightText: 2026 The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.applications.appinfo;
++
++import android.app.ActivityManager;
++import android.content.Context;
++import android.content.pm.ApplicationInfo;
++import android.os.UserHandle;
++import android.provider.Settings;
++import android.text.TextUtils;
++import android.util.ArraySet;
++
++import androidx.preference.Preference;
++import androidx.preference.PreferenceScreen;
++import androidx.preference.TwoStatePreference;
++
++import com.android.settingslib.applications.ApplicationsState;
++
++/**
++ * Per-app App Info switch that blocks binding to Google Play's Integrity API services.
++ */
++public class PlayIntegrityBlockPreferenceController extends AppInfoPreferenceControllerBase
++        implements Preference.OnPreferenceChangeListener {
++
++    private static final ArraySet<String> PROTECTED_PACKAGES = new ArraySet<>(new String[] {
++            "com.android.vending",
++            "com.google.android.gms",
++            "com.google.android.gsf",
++    });
++
++    public PlayIntegrityBlockPreferenceController(Context context, String key) {
++        super(context, key);
++    }
++
++    public static boolean isEligiblePackage(ApplicationInfo info) {
++        if (info == null || TextUtils.isEmpty(info.packageName)) {
++            return false;
++        }
++        if ((info.flags & (ApplicationInfo.FLAG_SYSTEM
++                | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) {
++            return false;
++        }
++        return !PROTECTED_PACKAGES.contains(info.packageName);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return isEligiblePackage(getTargetApplicationInfo())
++                ? AVAILABLE : CONDITIONALLY_UNAVAILABLE;
++    }
++
++    @Override
++    public void displayPreference(PreferenceScreen screen) {
++        super.displayPreference(screen);
++        if (mPreference != null) {
++            mPreference.setOnPreferenceChangeListener(this);
++        }
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        if (!(preference instanceof TwoStatePreference switchPref)) {
++            return;
++        }
++        final ApplicationInfo info = getTargetApplicationInfo();
++        if (info == null) {
++            return;
++        }
++        final int userId = UserHandle.getUserId(info.uid);
++        switchPref.setChecked(loadBlockedPackages(userId).contains(info.packageName));
++    }
++
++    @Override
++    public boolean onPreferenceChange(Preference preference, Object newValue) {
++        final ApplicationInfo info = getTargetApplicationInfo();
++        if (info == null || !(newValue instanceof Boolean blocked)) {
++            return false;
++        }
++        final int userId = UserHandle.getUserId(info.uid);
++        final ArraySet<String> packages = loadBlockedPackages(userId);
++        final boolean changed = blocked
++                ? packages.add(info.packageName)
++                : packages.remove(info.packageName);
++        if (changed) {
++            final String value = packages.isEmpty() ? null : TextUtils.join(",", packages);
++            if (!Settings.Secure.putStringForUser(mContext.getContentResolver(),
++                    Settings.Secure.PLAY_INTEGRITY_BLOCKED_PACKAGES, value, userId)) {
++                return false;
++            }
++            final ActivityManager am = mContext.getSystemService(ActivityManager.class);
++            if (am != null) {
++                am.forceStopPackageAsUser(info.packageName, userId);
++            }
++        }
++        return true;
++    }
++
++    private ApplicationInfo getTargetApplicationInfo() {
++        final ApplicationsState.AppEntry entry = mParent != null ? mParent.getAppEntry() : mAppEntry;
++        return entry != null ? entry.info : null;
++    }
++
++    private ArraySet<String> loadBlockedPackages(int userId) {
++        final ArraySet<String> packages = new ArraySet<>();
++        final String raw = Settings.Secure.getStringForUser(mContext.getContentResolver(),
++                Settings.Secure.PLAY_INTEGRITY_BLOCKED_PACKAGES, userId);
++        if (!TextUtils.isEmpty(raw)) {
++            for (String pkg : raw.split(",")) {
++                final String trimmed = pkg.trim();
++                if (!trimmed.isEmpty()) {
++                    packages.add(trimmed);
++                }
++            }
++        }
++        return packages;
++    }
++}
+diff --git a/src/com/android/settings/system/spoof/PixelPropsSettings.java b/src/com/android/settings/system/spoof/PixelPropsSettings.java
+new file mode 100644
+index 00000000000..2b06a88cb25
+--- /dev/null
++++ b/src/com/android/settings/system/spoof/PixelPropsSettings.java
+@@ -0,0 +1,243 @@
++/*
++ * Copyright (C) 2026 The PixelOS Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.system.spoof;
++
++import android.app.settings.SettingsEnums;
++import android.content.ContentResolver;
++import android.os.Bundle;
++import android.provider.Settings;
++
++import androidx.preference.ListPreference;
++import androidx.preference.Preference;
++import androidx.preference.SwitchPreferenceCompat;
++
++import com.android.internal.util.custom.PixelDeviceRepository;
++import com.android.settings.R;
++import com.android.settings.dashboard.DashboardFragment;
++import com.android.settings.search.BaseSearchIndexProvider;
++import com.android.settingslib.search.SearchIndexable;
++import com.android.settingslib.utils.ThreadUtils;
++
++import java.util.ArrayList;
++import java.util.List;
++
++@SearchIndexable
++public class PixelPropsSettings extends DashboardFragment {
++    private static final String TAG = "PixelPropsSettings";
++
++    private boolean mDownloading;
++    private boolean mDownloadFailed;
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.SETTINGS_SYSTEM_CATEGORY;
++    }
++
++    @Override
++    protected String getLogTag() {
++        return TAG;
++    }
++
++    @Override
++    protected int getPreferenceScreenResId() {
++        return R.xml.pixel_props_settings;
++    }
++
++    @Override
++    public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
++        super.onCreatePreferences(savedInstanceState, rootKey);
++        ContentResolver cr = requireContext().getContentResolver();
++        SwitchPreferenceCompat enabled = findPreference("pi_pp_spoof_switch");
++        if (enabled != null) {
++            enabled.setOnPreferenceChangeListener((p, value) -> {
++                SpoofStore.putInt(cr, Settings.Secure.PI_PP_SPOOF,
++                        Boolean.TRUE.equals(value) ? 1 : 0);
++                stopTargets(requireContext(), cr);
++                return true;
++            });
++        }
++        Preference autopif = findPreference("pi_pp_autopif");
++        if (autopif != null) {
++            autopif.setOnPreferenceClickListener(p -> {
++                autopifApply();
++                return true;
++            });
++        }
++        bindModel();
++    }
++
++    /**
++     * Auto-apply: fetch the catalog and apply the default stable model, not a random
++     * one. The catalog is written to the stable cache by fetchPifCatalog, so the
++     * chosen codename resolves through the same list the model picker uses. Does not
++     * enable spoofing; the user still turns the switch on.
++     */
++    private void autopifApply() {
++        if (mDownloading) return;
++        mDownloading = true;
++        final android.content.Context context = getContext().getApplicationContext();
++        Preference button = findPreference("pi_pp_autopif");
++        if (button != null) button.setEnabled(false);
++        ThreadUtils.postOnBackgroundThread(() -> {
++            PixelDeviceRepository.Catalog catalog = null;
++            List<PixelDeviceRepository.PixelProfile> profiles = null;
++            Exception error = null;
++            try {
++                catalog = PixelDeviceRepository.fetchPifCatalog(context);
++                // May download again, so it can't run on the main thread.
++                profiles = PixelDeviceRepository.getStableProfiles(context, false);
++            } catch (Exception e) {
++                error = e;
++            }
++            PixelDeviceRepository.Catalog result = catalog;
++            List<PixelDeviceRepository.PixelProfile> stable = profiles;
++            Exception failure = error;
++            ThreadUtils.postOnMainThread(() -> {
++                mDownloading = false;
++                if (button != null) button.setEnabled(true);
++                if (!isAdded()) return;
++                if (failure != null || result == null || result.profiles.isEmpty()) {
++                    android.widget.Toast.makeText(requireContext(), getString(R.string.pp_failed,
++                            failure == null ? "no profiles" : failure.getMessage()),
++                            android.widget.Toast.LENGTH_SHORT).show();
++                    return;
++                }
++                PixelDeviceRepository.PixelProfile chosen = null;
++                if (stable != null) {
++                    for (PixelDeviceRepository.PixelProfile p : stable) {
++                        if (p.isCanary) continue;
++                        if (result.defaultCodename != null
++                                && result.defaultCodename.equals(p.codename)) {
++                            chosen = p;
++                            break;
++                        }
++                    }
++                    if (chosen == null) {
++                        for (PixelDeviceRepository.PixelProfile p : stable) {
++                            if (!p.isCanary) {
++                                chosen = p;
++                                break;
++                            }
++                        }
++                    }
++                }
++                if (chosen == null) {
++                    android.widget.Toast.makeText(requireContext(),
++                            getString(R.string.pp_failed, "no stable profiles"),
++                            android.widget.Toast.LENGTH_SHORT).show();
++                    return;
++                }
++                ContentResolver cr = requireContext().getContentResolver();
++                SpoofStore.putString(cr, SpoofStore.PP_MODEL, chosen.codename);
++                stopTargets(requireContext(), cr);
++                bindModel();
++            });
++        });
++    }
++
++    /** Fills the model list the first time the page opens. Tries once per visit. */
++    private void downloadModels() {
++        if (mDownloading) return;
++        mDownloading = true;
++        final android.content.Context context = requireContext().getApplicationContext();
++        ThreadUtils.postOnBackgroundThread(() -> {
++            try {
++                PixelDeviceRepository.fetchPifCatalog(context);
++            } catch (Exception e) {
++                android.util.Log.w(TAG, "Couldn't download the model list", e);
++            }
++            ThreadUtils.postOnMainThread(() -> {
++                mDownloading = false;
++                mDownloadFailed = PixelDeviceRepository.pickerOrder(context).isEmpty();
++                if (isAdded()) bindModel();
++            });
++        });
++    }
++
++    private void bindModel() {
++        ListPreference model = findPreference("pi_pp_model");
++        if (model == null) return;
++        android.content.Context context = requireContext();
++        ContentResolver cr = context.getContentResolver();
++        List<String> order = new ArrayList<>(PixelDeviceRepository.pickerOrder(context));
++        if (order.isEmpty()) {
++            model.setEnabled(false);
++            model.setEntries(new String[0]);
++            model.setEntryValues(new String[0]);
++            model.setSummary(mDownloadFailed ? R.string.pixel_props_download_failed
++                    : R.string.pixel_props_downloading);
++            if (!mDownloadFailed) downloadModels();
++            return;
++        }
++        model.setEnabled(true);
++        model.setOnPreferenceChangeListener(null);
++        String stored = SpoofStore.getString(cr, SpoofStore.PP_MODEL);
++        if (stored != null && !stored.isEmpty() && !order.contains(stored)) {
++            order.add(stored);
++        }
++        String[] values = order.toArray(new String[0]);
++        String[] labels = new String[values.length];
++        for (int i = 0; i < values.length; i++) {
++            String name = PixelDeviceRepository.modelName(context, values[i]);
++            labels[i] = name == null ? values[i] : name;
++        }
++        model.setEntries(labels);
++        model.setEntryValues(values);
++        String current = (stored == null || stored.isEmpty())
++                ? PixelDeviceRepository.getDefaultPhoneCodename(context)
++                : stored;
++        if (current == null) current = values[0];
++        model.setValue(current);
++        model.setSummary(labelFor(current));
++        model.setOnPreferenceChangeListener((p, value) -> {
++            String codename = String.valueOf(value);
++            SpoofStore.putString(cr, SpoofStore.PP_MODEL, codename);
++            model.setSummary(labelFor(codename));
++            stopTargets(requireContext(), cr);
++            return true;
++        });
++    }
++
++    @Override
++    public void onResume() {
++        super.onResume();
++        SwitchPreferenceCompat enabled = findPreference("pi_pp_spoof_switch");
++        if (enabled != null) {
++            enabled.setChecked(SpoofStore.getInt(requireContext().getContentResolver(),
++                    Settings.Secure.PI_PP_SPOOF, 1) != 0);
++        }
++        bindModel();
++    }
++
++    private String labelFor(String codename) {
++        String name = PixelDeviceRepository.modelName(requireContext(), codename);
++        return name == null ? codename : name;
++    }
++
++    /** Apps read who they run on once, when they start. */
++    static void stopTargets(android.content.Context context, ContentResolver cr) {
++        String raw = SpoofStore.getString(cr, SpoofStore.PP_TARGETS);
++        List<String> targets = SpoofStore.readCsv(raw);
++        if (targets.isEmpty()) {
++            targets = new ArrayList<>(PixelDeviceRepository.DEFAULT_PP_TARGETS);
++        }
++        SpoofStore.stopPackages(context, targets.toArray(new String[0]));
++    }
++
++    public static final BaseSearchIndexProvider SEARCH_INDEX_DATA_PROVIDER =
++            new BaseSearchIndexProvider(R.xml.pixel_props_settings);
++}
+diff --git a/src/com/android/settings/system/spoof/PixelPropsTargetsFragment.java b/src/com/android/settings/system/spoof/PixelPropsTargetsFragment.java
+new file mode 100644
+index 00000000000..143823f7c7c
+--- /dev/null
++++ b/src/com/android/settings/system/spoof/PixelPropsTargetsFragment.java
+@@ -0,0 +1,31 @@
++/*
++ * Copyright (C) 2026 The PixelOS Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.system.spoof;
++
++import com.android.settings.R;
++
++public class PixelPropsTargetsFragment extends SpoofAppListFragment {
++    @Override
++    protected Mode mode() {
++        return Mode.PIXEL;
++    }
++
++    @Override
++    protected int titleRes() {
++        return R.string.pp_targets;
++    }
++}
+diff --git a/src/com/android/settings/system/spoof/PlayIntegrityBlockTargetsFragment.java b/src/com/android/settings/system/spoof/PlayIntegrityBlockTargetsFragment.java
+new file mode 100644
+index 00000000000..e2db0240c70
+--- /dev/null
++++ b/src/com/android/settings/system/spoof/PlayIntegrityBlockTargetsFragment.java
+@@ -0,0 +1,20 @@
++/*
++ * SPDX-FileCopyrightText: 2026 The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.system.spoof;
++
++import com.android.settings.R;
++
++public class PlayIntegrityBlockTargetsFragment extends SpoofAppListFragment {
++    @Override
++    protected Mode mode() {
++        return Mode.INTEGRITY_BLOCK;
++    }
++
++    @Override
++    protected int titleRes() {
++        return R.string.play_integrity_block_title;
++    }
++}
+diff --git a/src/com/android/settings/system/spoof/SpoofAppListFragment.java b/src/com/android/settings/system/spoof/SpoofAppListFragment.java
+new file mode 100644
+index 00000000000..a762683e507
+--- /dev/null
++++ b/src/com/android/settings/system/spoof/SpoofAppListFragment.java
+@@ -0,0 +1,278 @@
++/*
++ * Copyright (C) 2026 The PixelOS Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.system.spoof;
++
++import android.app.settings.SettingsEnums;
++import android.content.ContentResolver;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.PackageManager;
++import android.os.Bundle;
++import android.provider.Settings;
++
++import androidx.preference.CheckBoxPreference;
++import androidx.preference.EditTextPreference;
++import androidx.preference.Preference;
++import androidx.preference.PreferenceCategory;
++import androidx.preference.PreferenceScreen;
++
++import com.android.internal.util.custom.PixelDeviceRepository;
++import com.android.settings.R;
++import com.android.settings.SettingsPreferenceFragment;
++import com.android.settings.applications.appinfo.PlayIntegrityBlockPreferenceController;
++
++import java.util.ArrayList;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Locale;
++import java.util.Set;
++
++/**
++ * Picks the apps that see a Pixel, or those that may not use Play Integrity.
++ */
++public abstract class SpoofAppListFragment extends SettingsPreferenceFragment {
++
++    enum Mode { PIXEL, INTEGRITY_BLOCK }
++
++    private static final String[] EXCLUDED_SUFFIXES = {
++            ".auto_generated", ".appsearch", ".backup", ".carrier",
++            ".cellbroadcast", ".cts", ".federated", ".ims", ".overlay",
++            ".qti", ".qualcomm", ".resources", ".systemui.clocks",
++            ".systemui.plugin", ".theme", ".iconpack",
++    };
++
++    protected abstract Mode mode();
++
++    protected abstract int titleRes();
++
++    private final List<Row> mRows = new ArrayList<>();
++    private PreferenceCategory mApps;
++    private boolean mShowSystem;
++    private String mQuery = "";
++    private boolean mLoaded;
++
++    static final class Row {
++        final String pkg;
++        final String label;
++        final boolean system;
++        boolean selected;
++
++        Row(String pkg, String label, boolean system, boolean selected) {
++            this.pkg = pkg;
++            this.label = label;
++            this.system = system;
++            this.selected = selected;
++        }
++    }
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.SETTINGS_SYSTEM_CATEGORY;
++    }
++
++    @Override
++    public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
++        PreferenceScreen screen = getPreferenceManager().createPreferenceScreen(requireContext());
++        setPreferenceScreen(screen);
++        onBuildHeader(screen);
++
++        if (mode() != Mode.INTEGRITY_BLOCK) {
++            androidx.preference.SwitchPreferenceCompat showSystem =
++                    new androidx.preference.SwitchPreferenceCompat(requireContext());
++            showSystem.setKey("spoof_show_system");
++            showSystem.setTitle(R.string.spoof_show_system);
++            showSystem.setPersistent(false);
++            showSystem.setOnPreferenceChangeListener((p, value) -> {
++                mShowSystem = Boolean.TRUE.equals(value);
++                fill();
++                return true;
++            });
++            screen.addPreference(showSystem);
++        }
++
++        EditTextPreference filter = new EditTextPreference(requireContext());
++        filter.setKey("spoof_filter");
++        filter.setTitle(R.string.spoof_filter);
++        filter.setPersistent(false);
++        filter.setOnPreferenceChangeListener((p, value) -> {
++            mQuery = value == null ? "" : String.valueOf(value).trim();
++            filter.setSummary(mQuery);
++            fill();
++            return true;
++        });
++        screen.addPreference(filter);
++
++        mApps = new PreferenceCategory(requireContext());
++        mApps.setKey("spoof_apps");
++        mApps.setTitle(titleRes());
++        screen.addPreference(mApps);
++    }
++
++    protected void onBuildHeader(PreferenceScreen screen) {}
++
++    protected void onRefresh() {}
++
++    @Override
++    public void onResume() {
++        super.onResume();
++        if (getActivity() != null) getActivity().setTitle(titleRes());
++        onRefresh();
++        if (!mLoaded) load();
++    }
++
++    private void load() {
++        mLoaded = true;
++        ContentResolver cr = requireContext().getContentResolver();
++        PackageManager pm = requireContext().getPackageManager();
++        new Thread(() -> {
++            List<Row> rows = query(pm, cr);
++            android.app.Activity activity = getActivity();
++            if (activity == null) return;
++            activity.runOnUiThread(() -> {
++                mRows.clear();
++                mRows.addAll(rows);
++                fill();
++            });
++        }, "spoof-apps").start();
++    }
++
++    private List<Row> query(PackageManager pm, ContentResolver cr) {
++        Set<String> selected = new HashSet<>();
++        switch (mode()) {
++            case PIXEL:
++                List<String> stored = SpoofStore.readCsv(
++                        SpoofStore.getString(cr, SpoofStore.PP_TARGETS));
++                if (stored.isEmpty()) {
++                    selected.addAll(PixelDeviceRepository.DEFAULT_PP_TARGETS);
++                } else {
++                    selected.addAll(stored);
++                }
++                break;
++            case INTEGRITY_BLOCK:
++                selected.addAll(SpoofStore.readCsv(
++                        SpoofStore.getString(cr, Settings.Secure.PLAY_INTEGRITY_BLOCKED_PACKAGES)));
++                break;
++            default:
++                break;
++        }
++        List<ApplicationInfo> installed = pm.getInstalledApplications(0);
++        List<Row> rows = new ArrayList<>();
++        for (ApplicationInfo info : installed) {
++            if (info.packageName == null) continue;
++            if (mode() == Mode.INTEGRITY_BLOCK
++                    && !PlayIntegrityBlockPreferenceController.isEligiblePackage(info)) {
++                continue;
++            }
++            boolean isSystem = (info.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
++            boolean isSelected = selected.contains(info.packageName);
++            if (isSystem && !isSelected && excludedSuffix(info.packageName)) continue;
++            String label;
++            try {
++                label = pm.getApplicationLabel(info).toString();
++            } catch (RuntimeException e) {
++                label = info.packageName;
++            }
++            rows.add(new Row(info.packageName, label, isSystem, isSelected));
++        }
++        rows.sort((a, b) -> {
++            if (a.selected != b.selected) return a.selected ? -1 : 1;
++            return a.label.compareToIgnoreCase(b.label);
++        });
++        return rows;
++    }
++
++    private static boolean excludedSuffix(String pkg) {
++        for (String suffix : EXCLUDED_SUFFIXES) {
++            if (pkg.contains(suffix)) return true;
++        }
++        return false;
++    }
++
++    private void fill() {
++        if (mApps == null) return;
++        mApps.removeAll();
++        String query = mQuery.toLowerCase(Locale.US);
++        boolean any = false;
++        for (Row row : mRows) {
++            if (!row.selected && row.system && !mShowSystem) continue;
++            if (!query.isEmpty()
++                    && !row.label.toLowerCase(Locale.US).contains(query)
++                    && !row.pkg.toLowerCase(Locale.US).contains(query)) {
++                continue;
++            }
++            any = true;
++            mApps.addPreference(rowPreference(row));
++        }
++        if (!any) {
++            Preference empty = new Preference(requireContext());
++            empty.setTitle(R.string.spoof_no_apps);
++            empty.setSelectable(false);
++            empty.setPersistent(false);
++            mApps.addPreference(empty);
++        }
++    }
++
++    private Preference rowPreference(Row row) {
++        CheckBoxPreference pref = new CheckBoxPreference(requireContext());
++        pref.setKey("pkg:" + row.pkg);
++        pref.setTitle(row.label);
++        pref.setSummary(row.pkg);
++        pref.setPersistent(false);
++        pref.setChecked(row.selected);
++        pref.setOnPreferenceChangeListener((p, value) -> {
++            row.selected = Boolean.TRUE.equals(value);
++            save();
++            SpoofStore.stopPackages(requireContext(), row.pkg);
++            return true;
++        });
++        return pref;
++    }
++
++    private void save() {
++        ContentResolver cr = requireContext().getContentResolver();
++        Set<String> visible = new HashSet<>();
++        for (Row row : mRows) visible.add(row.pkg);
++        switch (mode()) {
++            case PIXEL:
++            case INTEGRITY_BLOCK: {
++                String key = mode() == Mode.PIXEL
++                        ? SpoofStore.PP_TARGETS
++                        : Settings.Secure.PLAY_INTEGRITY_BLOCKED_PACKAGES;
++                List<String> stored = SpoofStore.readCsv(SpoofStore.getString(cr, key));
++                // An empty Pixel-prop list means the runtime default set. A save has
++                // to keep the defaults that are not installed, or the first edit
++                // replaces that set with only the packages on screen.
++                if (mode() == Mode.PIXEL && stored.isEmpty()) {
++                    stored = new ArrayList<>(PixelDeviceRepository.DEFAULT_PP_TARGETS);
++                }
++                List<String> out = new ArrayList<>();
++                Set<String> seen = new HashSet<>();
++                for (String pkg : stored) {
++                    if (!visible.contains(pkg) && seen.add(pkg)) out.add(pkg);
++                }
++                for (Row row : mRows) {
++                    if (row.selected && seen.add(row.pkg)) out.add(row.pkg);
++                }
++                String csv = SpoofStore.writeCsv(out);
++                SpoofStore.putString(cr, key,
++                        mode() == Mode.INTEGRITY_BLOCK && csv.isEmpty() ? null : csv);
++                break;
++            }
++            default:
++                break;
++        }
++    }
++}
+diff --git a/src/com/android/settings/system/spoof/SpoofStore.java b/src/com/android/settings/system/spoof/SpoofStore.java
+new file mode 100644
+index 00000000000..96317735124
+--- /dev/null
++++ b/src/com/android/settings/system/spoof/SpoofStore.java
+@@ -0,0 +1,86 @@
++/*
++ * Copyright (C) 2026 The PixelOS Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.system.spoof;
++
++import android.app.ActivityManager;
++import android.content.ContentResolver;
++import android.content.Context;
++import android.provider.Settings;
++import android.text.TextUtils;
++import android.util.Log;
++
++import java.util.ArrayList;
++import java.util.List;
++
++/** Reads and writes the spoof settings that the framework uses. */
++final class SpoofStore {
++    private static final String TAG = "SpoofStore";
++
++    static final String PP_TARGETS = "pi_pp_targets";
++    static final String PP_MODEL = "pi_pp_model";
++
++    private SpoofStore() {}
++
++    static int getInt(ContentResolver cr, String key, int def) {
++        return Settings.Secure.getInt(cr, key, def);
++    }
++
++    static void putInt(ContentResolver cr, String key, int value) {
++        Settings.Secure.putInt(cr, key, value);
++    }
++
++    static String getString(ContentResolver cr, String key) {
++        return Settings.Secure.getString(cr, key);
++    }
++
++    static void putString(ContentResolver cr, String key, String value) {
++        Settings.Secure.putString(cr, key, value);
++    }
++
++    static void stopPackages(Context context, String... packages) {
++        ActivityManager am = context.getSystemService(ActivityManager.class);
++        if (am == null) return;
++        for (String pkg : packages) {
++            if (TextUtils.isEmpty(pkg)) continue;
++            try {
++                am.forceStopPackage(pkg);
++            } catch (RuntimeException e) {
++                Log.w(TAG, "Could not stop " + pkg, e);
++            }
++        }
++    }
++
++    static List<String> readCsv(String stored) {
++        List<String> out = new ArrayList<>();
++        if (TextUtils.isEmpty(stored)) return out;
++        for (String part : stored.split(",")) {
++            String pkg = part.trim();
++            if (!pkg.isEmpty()) out.add(pkg);
++        }
++        return out;
++    }
++
++    static String writeCsv(Iterable<String> values) {
++        StringBuilder sb = new StringBuilder();
++        for (String value : values) {
++            if (TextUtils.isEmpty(value)) continue;
++            if (sb.length() > 0) sb.append(',');
++            sb.append(value);
++        }
++        return sb.toString();
++    }
++}
+diff --git a/src/com/android/settings/system/spoof/SpoofingSettings.java b/src/com/android/settings/system/spoof/SpoofingSettings.java
+new file mode 100644
+index 00000000000..a2a819cf34a
+--- /dev/null
++++ b/src/com/android/settings/system/spoof/SpoofingSettings.java
+@@ -0,0 +1,120 @@
++/*
++ * Copyright (C) 2026 The PixelOS Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.system.spoof;
++
++import android.app.settings.SettingsEnums;
++import android.content.ContentResolver;
++import android.os.Bundle;
++import android.provider.Settings;
++
++import androidx.preference.Preference;
++import androidx.preference.SwitchPreferenceCompat;
++import androidx.preference.TwoStatePreference;
++
++import com.android.settings.R;
++import com.android.settings.dashboard.DashboardFragment;
++import com.android.settings.search.BaseSearchIndexProvider;
++import com.android.settingslib.search.SearchIndexable;
++
++@SearchIndexable
++public class SpoofingSettings extends DashboardFragment {
++    /** Watched by SpoofManager in system_server, for apps started from then on. */
++    private static final String MASTER_SWITCH = "spoof_activated";
++    private static final String TAG = "SpoofingSettings";
++    private static final String PHOTOS = "com.google.android.apps.photos";
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.SETTINGS_SYSTEM_CATEGORY;
++    }
++
++    @Override
++    protected String getLogTag() {
++        return TAG;
++    }
++
++    @Override
++    protected int getPreferenceScreenResId() {
++        return R.xml.spoofing_settings;
++    }
++
++    @Override
++    public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
++        super.onCreatePreferences(savedInstanceState, rootKey);
++        ContentResolver cr = requireContext().getContentResolver();
++        TwoStatePreference master = findPreference(MASTER_SWITCH);
++        if (master != null) {
++            master.setOnPreferenceChangeListener((p, value) -> {
++                SpoofStore.putInt(cr, MASTER_SWITCH, Boolean.TRUE.equals(value) ? 1 : 0);
++                SpoofStore.stopPackages(requireContext(), PHOTOS);
++                PixelPropsSettings.stopTargets(requireContext(), cr);
++                return true;
++            });
++        }
++        bindSecureSwitch(cr, "spoof_boot_global", "spoof_boot_global", null);
++        bindSecureSwitch(cr, "pi_photos_spoof", Settings.Secure.PI_PHOTOS_SPOOF,
++                PHOTOS);
++    }
++
++    @Override
++    public void onResume() {
++        super.onResume();
++        ContentResolver cr = requireContext().getContentResolver();
++        TwoStatePreference master = findPreference(MASTER_SWITCH);
++        if (master != null) {
++            master.setChecked(SpoofStore.getInt(cr, MASTER_SWITCH, 0) != 0);
++        }
++        refreshSecureSwitch("spoof_boot_global", "spoof_boot_global", 0);
++        refreshSecureSwitch("pi_photos_spoof", Settings.Secure.PI_PHOTOS_SPOOF, 1);
++        updateStatus(cr);
++    }
++
++    private void updateStatus(ContentResolver cr) {
++        Preference blocked = findPreference("play_integrity_blocked_packages");
++        if (blocked != null) {
++            int count = SpoofStore.readCsv(
++                    SpoofStore.getString(cr, Settings.Secure.PLAY_INTEGRITY_BLOCKED_PACKAGES))
++                    .size();
++            blocked.setSummary(count == 0
++                    ? getString(R.string.play_integrity_block_none)
++                    : getResources().getQuantityString(
++                            R.plurals.play_integrity_block_count, count, count));
++        }
++    }
++
++    private void bindSecureSwitch(ContentResolver cr, String prefKey, String setting,
++            String restartPackage) {
++        SwitchPreferenceCompat pref = findPreference(prefKey);
++        if (pref == null) return;
++        pref.setOnPreferenceChangeListener((p, value) -> {
++            boolean on = Boolean.TRUE.equals(value);
++            SpoofStore.putInt(cr, setting, on ? 1 : 0);
++            SpoofStore.stopPackages(requireContext(), restartPackage);
++            return true;
++        });
++    }
++
++    private void refreshSecureSwitch(String prefKey, String setting, int def) {
++        SwitchPreferenceCompat pref = findPreference(prefKey);
++        if (pref == null) return;
++        pref.setChecked(SpoofStore.getInt(requireContext().getContentResolver(), setting, def)
++                != 0);
++    }
++
++    public static final BaseSearchIndexProvider SEARCH_INDEX_DATA_PROVIDER =
++            new BaseSearchIndexProvider(R.xml.spoofing_settings);
++}

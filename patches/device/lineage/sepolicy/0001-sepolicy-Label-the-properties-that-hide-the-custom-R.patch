@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ashwin Devi Srinivasan <ashwin@ashds.dev>
+Date: Sun, 20 Dec 2026 13:25:59 +0000
+Subject: [PATCH 1/2] sepolicy: Label the properties that hide the custom ROM
+
+Installed apps read ro.appcompat_override.* in place of the real boot and USB state.
+
+Reduced to this by fuzailmansuri.
+
+Co-authored-by: Pranav Vashi <neobuddy89@gmail.com>
+Co-authored-by: sidharthify <wednisegit@gmail.com>
+Source: https://github.com/PixelOS-AOSP/android_device_custom_sepolicy/commit/02fd02bdd521ff2dd38e6215a3f9ae64fbbc9055
+Change-Id: I58093840c9e50b61f1f2f58bfd007a3c777ecd78
+
+---
+ common/private/property.te       | 3 +++
+ common/private/property_contexts | 3 +++
+ common/private/system_server.te  | 3 +++
+ common/private/untrusted_app.te  | 3 +++
+ common/private/zygote.te         | 2 ++
+ 5 files changed, 14 insertions(+)
+ create mode 100644 common/private/zygote.te
+
+diff --git a/common/private/property.te b/common/private/property.te
+index 1829933..6a2dfeb 100644
+--- a/common/private/property.te
++++ b/common/private/property.te
+@@ -10,3 +10,6 @@ system_internal_prop(custom_version_prop)
+ 
+ # Recovery update
+ system_internal_prop(recovery_update_prop)
++
++# What installed apps read in place of the real boot and USB state, to hide the custom ROM
++system_restricted_prop(appcompat_override_prop)
+diff --git a/common/private/property_contexts b/common/private/property_contexts
+index 5bb6dd7..90bc51d 100644
+--- a/common/private/property_contexts
++++ b/common/private/property_contexts
+@@ -55,3 +55,6 @@ persist.sysui.disable_mirroring_confirmation_dialog u:object_r:hdmi_config_prop:
+ # USB
+ ro.usb.uvc.disable_video_encode_flag   u:object_r:usb_uvc_config_prop:s0
+ vendor.usb.uvc.payload_transfer_size   u:object_r:usb_uvc_config_prop:s0
++
++# Installed apps read these in place of the real values, if the user chose so
++ro.appcompat_override.                 u:object_r:appcompat_override_prop:s0
+diff --git a/common/private/system_server.te b/common/private/system_server.te
+index 9d38903..494ce80 100644
+--- a/common/private/system_server.te
++++ b/common/private/system_server.te
+@@ -14,3 +14,6 @@ get_prop(system_server, camera2_extensions_prop)
+ 
+ # Let system server toggle xtra-daemon
+ set_prop(system_server, xtra_control_prop)
++
++# Publish what installed apps read in place of the real boot and USB state
++set_prop(system_server, appcompat_override_prop)
+diff --git a/common/private/untrusted_app.te b/common/private/untrusted_app.te
+index 77959f6..4fa2fe8 100644
+--- a/common/private/untrusted_app.te
++++ b/common/private/untrusted_app.te
+@@ -1 +1,4 @@
+ allow untrusted_app_all lineage_profile_service:service_manager find;
++
++# Read in place of the real boot and USB state, if the user chose so
++get_prop(untrusted_app_all, appcompat_override_prop)
+diff --git a/common/private/zygote.te b/common/private/zygote.te
+new file mode 100644
+index 0000000..c1a084c
+--- /dev/null
++++ b/common/private/zygote.te
+@@ -0,0 +1,2 @@
++# Build's constants are reloaded before a new app leaves the zygote domain
++get_prop(zygote, appcompat_override_prop)

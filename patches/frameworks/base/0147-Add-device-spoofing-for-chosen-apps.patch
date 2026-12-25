@@ -1,0 +1,2371 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ashwin Devi Srinivasan <ashwin@ashds.dev>
+Date: Sun, 20 Dec 2026 13:25:59 +0000
+Subject: [PATCH 147/149] Add device spoofing for chosen apps
+
+Ported to this tree by fuzailmansuri.
+
+Co-authored-by: Pranav Vashi <neobuddy89@gmail.com>
+Co-authored-by: sidharthify <wednisegit@gmail.com>
+Source: https://github.com/PixelOS-AOSP/android_frameworks_base/commit/7d1b3158f59220420ffb3da15787dd4c971a9123
+Source: https://github.com/PixelOS-AOSP/android_vendor_custom/commit/c1247c1dd648620e77a2e41155be961885eb6095
+
+---
+ core/java/android/app/ActivityThread.java     |  21 +-
+ .../app/ApplicationPackageManager.java        | 111 +++
+ core/java/android/app/ContextImpl.java        |   3 +-
+ core/java/android/app/Instrumentation.java    |   4 +
+ core/java/android/provider/Settings.java      |  16 +
+ core/java/android/view/ViewRootImpl.java      |  10 +-
+ .../util/custom/PixelDeviceRepository.java    | 876 ++++++++++++++++++
+ .../internal/util/custom/PixelPropsUtils.java | 487 ++++++++++
+ core/jni/com_android_internal_os_Zygote.cpp   |   7 +-
+ core/res/res/values/pixelos_spoof_config.xml  |  25 +
+ core/res/res/values/pixelos_spoof_symbols.xml |  10 +
+ .../shell/common/ExternalInterfaceBinder.java |   8 +-
+ .../AccessibilitySecurityPolicy.java          |   4 +
+ .../AppPredictionManagerService.java          |   1 +
+ .../com/android/server/am/ActiveServices.java |   9 +
+ .../server/am/ActivityManagerService.java     |  11 +-
+ .../server/am/ContentProviderHelper.java      |   5 +
+ .../com/android/server/am/ProcessList.java    |   4 +
+ .../com/android/server/am/UserController.java |   3 +
+ .../server/input/InputManagerService.java     |   6 +-
+ .../server/pm/LauncherAppsService.java        |   3 +
+ .../android/server/spoof/SpoofManager.java    | 111 +++
+ .../android/server/wm/ActivityStarter.java    |   3 +-
+ .../server/wm/ActivityTaskManagerService.java |  88 +-
+ .../server/wm/ActivityTaskSupervisor.java     |   1 +
+ 25 files changed, 1792 insertions(+), 35 deletions(-)
+ create mode 100644 core/java/com/android/internal/util/custom/PixelDeviceRepository.java
+ create mode 100644 core/java/com/android/internal/util/custom/PixelPropsUtils.java
+ create mode 100644 core/res/res/values/pixelos_spoof_config.xml
+ create mode 100644 core/res/res/values/pixelos_spoof_symbols.xml
+ create mode 100644 services/core/java/com/android/server/spoof/SpoofManager.java
+
+diff --git a/core/java/android/app/ActivityThread.java b/core/java/android/app/ActivityThread.java
+index b7d9f653023e..3c17ee6cdf50 100644
+--- a/core/java/android/app/ActivityThread.java
++++ b/core/java/android/app/ActivityThread.java
+@@ -5612,8 +5612,25 @@ public final class ActivityThread extends ClientTransactionHandler
+             } else {
+                 cl = packageInfo.getClassLoader();
+             }
+-            service = packageInfo.getAppFactory()
+-                    .instantiateService(cl, data.info.name, data.intent);
++            try {
++                service = packageInfo.getAppFactory()
++                        .instantiateService(cl, data.info.name, data.intent);
++            } catch (ClassNotFoundException e) {
++                // NativeOnlySandboxedProcessService* is declared android:nativeService="true"
++                // and has no Java class by design: it is meant to run as a native-only service
++                // under the native app zygote prototype. That prototype is disabled here, so the
++                // service falls through to normal Java instantiation and there is no class to
++                // create. Substitute the equivalent regular SandboxedProcessService*, which the
++                // browser is already prepared to fall back to, so the sandboxed renderer starts
++                // instead of crash-looping.
++                final String fallbackName = data.info.name.replace(
++                        ".NativeOnlySandboxedProcessService", ".SandboxedProcessService");
++                if (fallbackName.equals(data.info.name)) {
++                    throw e;
++                }
++                service = packageInfo.getAppFactory()
++                        .instantiateService(cl, fallbackName, data.intent);
++            }
+             ContextImpl context = ContextImpl.getImpl(service
+                     .createServiceBaseContext(this, packageInfo));
+             if (data.info.splitName != null) {
+diff --git a/core/java/android/app/ApplicationPackageManager.java b/core/java/android/app/ApplicationPackageManager.java
+index cfa0fb68ac73..42a3c2b28b7b 100644
+--- a/core/java/android/app/ApplicationPackageManager.java
++++ b/core/java/android/app/ApplicationPackageManager.java
+@@ -216,6 +216,10 @@ public class ApplicationPackageManager extends PackageManager {
+ 
+     private final boolean mUseSystemFeaturesCache;
+ 
++    // Spoof setting caches — refreshed by ContentObserver, avoids per-call Settings reads
++    private static volatile boolean sPhotosSpoofEnabled = true;
++    private static boolean sSpoofObserverRegistered = false;
++
+     UserManager getUserManager() {
+         if (mUserManager == null) {
+             mUserManager = UserManager.get(mContext);
+@@ -839,6 +843,67 @@ public class ApplicationPackageManager extends PackageManager {
+                 }
+             };
+ 
++    private static final ArraySet<String> sTensorFeatureApps = new ArraySet<>(Arrays.asList(
++            "com.google.android.googlequicksearchbox",
++            "com.google.android.apps.pixel.agent",
++            "com.google.android.apps.pixel.creativeassistant",
++            "com.google.android.dialer"));
++
++    private static final ArraySet<String> featuresPixel = new ArraySet<>(Arrays.asList(
++            "com.google.android.apps.photos.PIXEL_2019_PRELOAD",
++            "com.google.android.apps.photos.PIXEL_2019_MIDYEAR_PRELOAD",
++            "com.google.android.apps.photos.PIXEL_2018_PRELOAD",
++            "com.google.android.apps.photos.PIXEL_2017_PRELOAD",
++            "com.google.android.feature.PIXEL_2021_MIDYEAR_EXPERIENCE",
++            "com.google.android.feature.PIXEL_2020_EXPERIENCE",
++            "com.google.android.feature.PIXEL_2020_MIDYEAR_EXPERIENCE",
++            "com.google.android.feature.PIXEL_2019_EXPERIENCE",
++            "com.google.android.feature.PIXEL_2019_MIDYEAR_EXPERIENCE",
++            "com.google.android.feature.PIXEL_2018_EXPERIENCE",
++            "com.google.android.feature.PIXEL_2017_EXPERIENCE",
++            "com.google.android.feature.PIXEL_EXPERIENCE",
++            "com.google.android.feature.GOOGLE_BUILD",
++            "com.google.android.feature.GOOGLE_EXPERIENCE"));
++
++    private static final ArraySet<String> featuresPixelOthers = new ArraySet<>(Arrays.asList(
++            "com.google.android.feature.ASI",
++            "com.google.android.feature.ANDROID_ONE_EXPERIENCE",
++            "com.google.android.feature.GOOGLE_FI_BUNDLED",
++            "com.google.android.feature.LILY_EXPERIENCE",
++            "com.google.android.feature.TURBO_PRELOAD",
++            "com.google.android.feature.WELLBEING",
++            "com.google.lens.feature.IMAGE_INTEGRATION",
++            "com.google.lens.feature.CAMERA_INTEGRATION",
++            "com.google.photos.trust_debug_certs",
++            "com.google.android.feature.AER_OPTIMIZED",
++            "com.google.android.feature.NEXT_GENERATION_ASSISTANT",
++            "android.software.game_service",
++            "com.google.android.feature.EXCHANGE_6_2",
++            "com.google.android.apps.dialer.call_recording_audio",
++            "com.google.android.apps.dialer.SUPPORTED",
++            "com.google.android.feature.CONTEXTUAL_SEARCH",
++            "com.google.android.feature.D2D_CABLE_MIGRATION_FEATURE"));
++
++    private static final ArraySet<String> featuresTensor = new ArraySet<>(Arrays.asList(
++            "com.google.android.feature.PIXEL_2026_EXPERIENCE",
++            "com.google.android.feature.PIXEL_2026_MIDYEAR_EXPERIENCE",
++            "com.google.android.feature.PIXEL_2025_EXPERIENCE",
++            "com.google.android.feature.PIXEL_2025_MIDYEAR_EXPERIENCE",
++            "com.google.android.feature.PIXEL_2024_EXPERIENCE",
++            "com.google.android.feature.PIXEL_2024_MIDYEAR_EXPERIENCE",
++            "com.google.android.feature.PIXEL_2023_EXPERIENCE",
++            "com.google.android.feature.PIXEL_2023_MIDYEAR_EXPERIENCE",
++            "com.google.android.feature.PIXEL_2022_EXPERIENCE",
++            "com.google.android.feature.PIXEL_2022_MIDYEAR_EXPERIENCE",
++            "com.google.android.feature.PIXEL_2021_EXPERIENCE"));
++
++    private static final ArraySet<String> featuresNexus = new ArraySet<>(Arrays.asList(
++            "com.google.android.apps.photos.NEXUS_PRELOAD",
++            "com.google.android.apps.photos.nexus_preload",
++            "com.google.android.feature.PIXEL_EXPERIENCE",
++            "com.google.android.feature.GOOGLE_BUILD",
++            "com.google.android.feature.GOOGLE_EXPERIENCE"));
++
+     @Override
+     @RavenwoodRedirect
+     public boolean hasSystemFeature(String name, int version) {
+@@ -859,6 +924,21 @@ public class ApplicationPackageManager extends PackageManager {
+                 return maybeHasSystemFeature;
+             }
+         }
++
++        final String packageName = ActivityThread.currentPackageName();
++        final boolean isPhotos = "com.google.android.apps.photos".equals(packageName);
++        if (isPhotos && !Process.isIsolated() && sPhotosSpoofEnabled) {
++            if (featuresPixel.contains(name) || featuresTensor.contains(name)) {
++                return false;
++            }
++        } else if (featuresTensor.contains(name)
++                && (isPhotos || sTensorFeatureApps.contains(packageName))) {
++            return true;
++        }
++        if (featuresNexus.contains(name) || featuresPixel.contains(name)
++                || featuresPixelOthers.contains(name)) {
++            return true;
++        }
+         return mHasSystemFeatureCache.query(new HasSystemFeatureQuery(name, version));
+     }
+ 
+@@ -2300,6 +2380,37 @@ public class ApplicationPackageManager extends PackageManager {
+         mContext = context;
+         mPM = pm;
+         mUseSystemFeaturesCache = isSystemFeaturesCacheAvailable();
++        if (!Process.isIsolated()) {
++            registerSpoofSettingsObserver();
++        }
++    }
++
++    private void registerSpoofSettingsObserver() {
++        synchronized (ApplicationPackageManager.class) {
++            if (sSpoofObserverRegistered) return;
++            sSpoofObserverRegistered = true;
++        }
++        final ContentResolver cr = mContext.getContentResolver();
++        final Runnable refresh = () -> {
++            try {
++                sPhotosSpoofEnabled = Settings.Secure.getInt(
++                        cr, Settings.Secure.PI_PHOTOS_SPOOF, 1) == 1;
++            } catch (Throwable t) {
++                // Settings provider not ready yet; cache stays at safe defaults
++            }
++        };
++        try {
++            final android.database.ContentObserver observer =
++                    new android.database.ContentObserver(null) {
++                @Override
++                public void onChange(boolean selfChange) { refresh.run(); }
++            };
++            cr.registerContentObserver(
++                    Settings.Secure.getUriFor(Settings.Secure.PI_PHOTOS_SPOOF), false, observer);
++        } catch (Throwable t) {
++            // Observer registration failed; feature will remain disabled
++        }
++        refresh.run();
+     }
+ 
+     @RavenwoodIgnore
+diff --git a/core/java/android/app/ContextImpl.java b/core/java/android/app/ContextImpl.java
+index 1452f30848f1..6036387d34c0 100644
+--- a/core/java/android/app/ContextImpl.java
++++ b/core/java/android/app/ContextImpl.java
+@@ -2573,7 +2573,8 @@ class ContextImpl extends Context {
+     private void enforce(
+             String permission, int resultOfCheck,
+             boolean selfToo, int uid, String message) {
+-        if (resultOfCheck != PERMISSION_GRANTED) {
++        if (resultOfCheck != PERMISSION_GRANTED
++            && !com.android.internal.util.custom.PixelPropsUtils.shouldBypassTaskPermission(uid)) {
+             throw new SecurityException(
+                     (message != null ? (message + ": ") : "") +
+                     (selfToo
+diff --git a/core/java/android/app/Instrumentation.java b/core/java/android/app/Instrumentation.java
+index 7402ca5cfa10..e6fa3b8205c2 100644
+--- a/core/java/android/app/Instrumentation.java
++++ b/core/java/android/app/Instrumentation.java
+@@ -80,6 +80,8 @@ import java.util.Objects;
+ import java.util.StringJoiner;
+ import java.util.concurrent.TimeoutException;
+ 
++import com.android.internal.util.custom.PixelPropsUtils;
++
+ /**
+  * Base class for implementing application instrumentation code.  When running
+  * with instrumentation turned on, this class will be instantiated for you
+@@ -1361,6 +1363,7 @@ public class Instrumentation {
+         Application app = getFactory(context.getPackageName())
+                 .instantiateApplication(cl, className);
+         app.attach(context);
++        PixelPropsUtils.setProps(context);
+         return app;
+     }
+     
+@@ -1379,6 +1382,7 @@ public class Instrumentation {
+             ClassNotFoundException {
+         Application app = (Application)clazz.newInstance();
+         app.attach(context);
++        PixelPropsUtils.setProps(context);
+         return app;
+     }
+ 
+diff --git a/core/java/android/provider/Settings.java b/core/java/android/provider/Settings.java
+index 91d34b120704..cac66e867fe1 100644
+--- a/core/java/android/provider/Settings.java
++++ b/core/java/android/provider/Settings.java
+@@ -14388,6 +14388,22 @@ public final class Settings {
+         @FlaggedApi("com.android.server.notification.favorites_incoming_call_lights")
+         public static final String LIGHT_ANIMATION_FAVORITE_CALLS_ENABLED =
+                 "light_animation_favorite_calls_enabled";
++
++        /**
++         * Whether to use PixelProps spoof for Google apps.
++         * @hide
++         */
++        @Readable
++        public static final String PI_PP_SPOOF = "pi_pp_spoof";
++
++        /**
++         * Whether to use spoof for Google Photos.
++         * @hide
++         */
++        @Readable
++        public static final String PI_PHOTOS_SPOOF = "pi_photos_spoof";
++
++
+     }
+ 
+     /**
+diff --git a/core/java/android/view/ViewRootImpl.java b/core/java/android/view/ViewRootImpl.java
+index f4c2999537d4..2f0939c573c8 100644
+--- a/core/java/android/view/ViewRootImpl.java
++++ b/core/java/android/view/ViewRootImpl.java
+@@ -1860,9 +1860,13 @@ public final class ViewRootImpl implements ViewParent,
+                                     + mWindow + " -- another window of type "
+                                     + mWindowAttributes.type + " already exists");
+                         case WindowManagerGlobal.ADD_PERMISSION_DENIED:
+-                            throw new WindowManager.BadTokenException("Unable to add window "
+-                                    + mWindow + " -- permission denied for window type "
+-                                    + mWindowAttributes.type);
++                            if (com.android.internal.util.custom.PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++                                return;
++                            } else {
++                                throw new WindowManager.BadTokenException("Unable to add window "
++                                        + mWindow + " -- permission denied for window type "
++                                        + mWindowAttributes.type);
++                            }
+                         case WindowManagerGlobal.ADD_INVALID_DISPLAY:
+                             throw new WindowManager.InvalidDisplayException("Unable to add window "
+                                     + mWindow + " -- the specified display can not be found");
+diff --git a/core/java/com/android/internal/util/custom/PixelDeviceRepository.java b/core/java/com/android/internal/util/custom/PixelDeviceRepository.java
+new file mode 100644
+index 000000000000..7e0854de55c9
+--- /dev/null
++++ b/core/java/com/android/internal/util/custom/PixelDeviceRepository.java
+@@ -0,0 +1,876 @@
++/*
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.internal.util.custom;
++
++import android.content.Context;
++import android.provider.Settings;
++import android.util.Log;
++
++import org.json.JSONArray;
++import org.json.JSONObject;
++
++import java.io.IOException;
++import java.io.InputStream;
++import java.net.HttpURLConnection;
++import java.net.URL;
++import java.nio.charset.StandardCharsets;
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.HashMap;
++import java.util.HashSet;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++
++public final class PixelDeviceRepository {
++
++    private static final String TAG = "PixelDeviceRepository";
++    public static final String CACHE_KEY = "pi_pixel_device_cache";
++    public static final String STABLE_CACHE_KEY = "pi_pixel_stable_device_cache";
++    private static final int CACHE_VERSION = 2;
++    private static final String META_KEY = "pi_pixel_catalog_meta";
++    private static final int CATALOG_MAX_BYTES = 1024 * 1024;
++    private static final int CATALOG_MAX_PROFILES = 256;
++    private static final int CATALOG_MAX_NAMES = 64;
++
++    private static volatile List<PixelProfile> sMemoryCache = null;
++    private static volatile List<PixelProfile> sStableMemoryCache = null;
++    private static final Object sFetchLock = new Object();
++    private static final Object sStableFetchLock = new Object();
++
++    public static final class PixelProfile {
++        public final String codename;
++        public final String model;
++        public final String brand;
++        public final String device;
++        public final String product;
++        public final String fingerprint;
++        public final String buildId;
++        public final String securityPatch;
++        public final long fetchedAt;
++        // Precise factory image publish date (yyyy-MM-dd), from the image's
++        // Last-Modified header. Null when unavailable — callers fall back to
++        // estimating from the canary month instead.
++        public final String releaseDate;
++        // True when the catalog entry is a canary or beta build.
++        public final boolean isCanary;
++        // Launch SDK from the catalog. Null when the entry omits it.
++        public final String initialSdk;
++
++        public PixelProfile(String codename, String model, String brand, String device,
++                String product, String fingerprint, String buildId,
++                String securityPatch, long fetchedAt) {
++            this(codename, model, brand, device, product, fingerprint, buildId,
++                    securityPatch, fetchedAt, null, true);
++        }
++
++        public PixelProfile(String codename, String model, String brand, String device,
++                String product, String fingerprint, String buildId,
++                String securityPatch, long fetchedAt, String releaseDate) {
++            this(codename, model, brand, device, product, fingerprint, buildId,
++                    securityPatch, fetchedAt, releaseDate, true);
++        }
++
++        public PixelProfile(String codename, String model, String brand, String device,
++                String product, String fingerprint, String buildId,
++                String securityPatch, long fetchedAt, String releaseDate, boolean isCanary) {
++            this(codename, model, brand, device, product, fingerprint, buildId,
++                    securityPatch, fetchedAt, releaseDate, isCanary, null);
++        }
++
++        public PixelProfile(String codename, String model, String brand, String device,
++                String product, String fingerprint, String buildId,
++                String securityPatch, long fetchedAt, String releaseDate, boolean isCanary,
++                String initialSdk) {
++            this.codename      = codename;
++            this.model         = model;
++            this.brand         = brand;
++            this.device        = device;
++            this.product       = product;
++            this.fingerprint   = fingerprint;
++            this.buildId       = buildId;
++            this.securityPatch = securityPatch;
++            this.fetchedAt     = fetchedAt;
++            this.releaseDate   = releaseDate;
++            this.isCanary      = isCanary;
++            this.initialSdk    = initialSdk == null || initialSdk.isEmpty() ? null : initialSdk;
++        }
++
++        // Kotlin-style getters for compatibility with existing call sites
++        public String getCodename()      { return codename; }
++        public String getModel()         { return model; }
++        public String getBrand()         { return brand; }
++        public String getDevice()        { return device; }
++        public String getProduct()       { return product; }
++        public String getFingerprint()   { return fingerprint; }
++        public String getBuildId()       { return buildId; }
++        public String getSecurityPatch() { return securityPatch; }
++        public long   getFetchedAt()     { return fetchedAt; }
++        public String getReleaseDate()   { return releaseDate; }
++        public boolean isCanary()        { return isCanary; }
++        public String getInitialSdk()    { return initialSdk; }
++
++        /** This profile's canary month (YYYY-MM), derived from securityPatch. */
++        public String getCanaryMonth() {
++            return securityPatch != null && securityPatch.length() >= 7
++                    ? securityPatch.substring(0, 7) : null;
++        }
++    }
++
++    /**
++     * Launch SDK carried on the catalog profile. Null when the catalog did not set one.
++     */
++    public static String sdkForProfile(PixelProfile profile) {
++        if (profile != null && profile.initialSdk != null
++                && profile.initialSdk.matches("\\d{1,3}")) {
++            return profile.initialSdk;
++        }
++        return null;
++    }
++
++    /**
++     * Launch SDK for DEVICE_INITIAL_SDK_INT. The catalog's initial_sdk map wins over a
++     * stored value, because a stored one can belong to a different device. A codename
++     * the catalog does not list keeps [configured].
++     */
++    public static String resolveInitialSdkInt(Context context, String device, String configured) {
++        Catalog table = readTable(context);
++        if (table != null && device != null) {
++            String known = table.initialSdk.get(device);
++            if (known != null) return known;
++        }
++        if (configured == null) return null;
++        String trimmed = configured.trim();
++        return trimmed.isEmpty() ? null : trimmed;
++    }
++
++    /**
++     * Security patch ("YYYY-MM-DD") encoded in a Pixel build ID: CP3A.260905.009 is
++     * 2026-09-05. For configs that carry no SECURITY_PATCH, so the device's own patch
++     * date doesn't show next to a spoofed fingerprint. Null if [buildId] has no
++     * well-formed YYMMDD segment.
++     */
++    public static String securityPatchFromBuildId(String buildId) {
++        if (buildId == null) return null;
++        final int firstDot = buildId.indexOf('.');
++        final int secondDot = firstDot < 0 ? -1 : buildId.indexOf('.', firstDot + 1);
++        if (firstDot < 0 || secondDot != firstDot + 7) return null;
++        final String yymmdd = buildId.substring(firstDot + 1, secondDot);
++        for (int i = 0; i < yymmdd.length(); i++) {
++            final char c = yymmdd.charAt(i);
++            if (c < '0' || c > '9') return null;
++        }
++        final int month = Integer.parseInt(yymmdd.substring(2, 4));
++        final int day = Integer.parseInt(yymmdd.substring(4, 6));
++        if (month < 1 || month > 12 || day < 1 || day > 31) return null;
++        return "20" + yymmdd.substring(0, 2) + "-" + yymmdd.substring(2, 4) + "-"
++                + yymmdd.substring(4, 6);
++    }
++
++    /**
++     * Codename the fingerprint picker should mark. [preferred] is the catalog's
++     * default_codename. Otherwise the first generation_order entry present in
++     * [available], then the first profile.
++     */
++    public static String getDefaultPifCodename(List<PixelProfile> available, String preferred,
++            List<String> generationOrder) {
++        if (available == null || available.isEmpty()) return null;
++        if (containsCodename(available, preferred)) return preferred;
++        if (generationOrder != null) {
++            for (String codename : generationOrder) {
++                if (containsCodename(available, codename)) return codename;
++            }
++        }
++        return available.get(0).codename;
++    }
++
++    /** Marketing name from the last fetched catalog, or null. */
++    public static String modelName(Context context, String codename) {
++        Catalog table = readTable(context);
++        if (table == null || codename == null) return null;
++        return table.models.get(codename);
++    }
++
++    /** Picker order from the last fetched catalog. Empty until the user fetches. */
++    public static List<String> pickerOrder(Context context) {
++        Catalog table = readTable(context);
++        if (table == null) return Collections.emptyList();
++        return table.pickerOrder;
++    }
++
++    /** Tablet codename from the last fetched catalog, or null. */
++    public static String tabletCodename(Context context) {
++        Catalog table = readTable(context);
++        if (table == null || table.tabletCodename == null || table.tabletCodename.isEmpty()) {
++            return null;
++        }
++        return table.tabletCodename;
++    }
++
++    private static boolean containsCodename(List<PixelProfile> available, String codename) {
++        if (codename == null) return false;
++        for (PixelProfile profile : available) {
++            if (codename.equals(profile.codename)) return true;
++        }
++        return false;
++    }
++
++    // Shared default spoof target packages — single source of truth used by both
++    // PixelPropsUtils (runtime) and PixelPropsSettings (UI), rather than three
++    // separately-maintained copies.
++    public static final Set<String> DEFAULT_PP_TARGETS = Collections.unmodifiableSet(
++            new HashSet<>(Arrays.asList(
++                    "com.amazon.avod.thirdpartyclient",
++                    "com.android.chrome",
++                    "com.breel.wallpapers20",
++                    "com.disney.disneyplus",
++                    "com.google.android.aicore",
++                    "com.google.android.apps.accessibility.magnifier",
++                    "com.google.android.apps.ai.icons",
++                    "com.google.android.apps.aiwallpapers",
++                    "com.google.android.apps.bard",
++                    "com.google.android.apps.customization.pixel",
++                    "com.google.android.apps.emojiwallpaper",
++                    "com.google.android.apps.pixel.agent",
++                    "com.google.android.apps.pixel.creativeassistant",
++                    "com.google.android.apps.pixel.customizationbundle",
++                    "com.google.android.apps.pixel.nowplaying",
++                    "com.google.android.apps.pixel.psi",
++                    "com.google.android.apps.pixel.subzero",
++                    "com.google.android.apps.pixel.support",
++                    "com.google.android.apps.privacy.wildlife",
++                    "com.google.android.apps.subscriptions.red",
++                    "com.google.android.apps.wallpaper",
++                    "com.google.android.apps.wallpaper.pixel",
++                    "com.google.android.apps.weather",
++                    "com.google.android.googlequicksearchbox",
++                    "com.google.android.pcs",
++                    "com.google.android.wallpaper.effects",
++                    "com.google.pixel.livewallpaper",
++                    "com.microsoft.android.smsorganizer",
++                    "com.nhs.online.nhsonline",
++                    "com.nothing.smartcenter",
++                    "com.realme.link",
++                    "in.startv.hotstar",
++                    "jp.id_credit_sp2.android"
++            )));
++
++    /**
++     * First generation_order codename from the last fetched catalog, or null when the
++     * user has not fetched.
++     */
++    public static String getDefaultPhoneCodename(Context context) {
++        Catalog table = readTable(context);
++        if (table == null || table.generationOrder.isEmpty()) return null;
++        return table.generationOrder.get(0);
++    }
++
++    /**
++     * True if both timestamps fall in the same calendar year+month, using the
++     * device's default timezone. Used to gate re-fetching to once per month
++     * rather than a rolling window, matching canary's actual release cadence.
++     */
++    private static boolean isSameMonth(long a, long b) {
++        java.util.Calendar ca = java.util.Calendar.getInstance();
++        ca.setTimeInMillis(a);
++        java.util.Calendar cb = java.util.Calendar.getInstance();
++        cb.setTimeInMillis(b);
++        return ca.get(java.util.Calendar.YEAR) == cb.get(java.util.Calendar.YEAR)
++                && ca.get(java.util.Calendar.MONTH) == cb.get(java.util.Calendar.MONTH);
++    }
++
++    private PixelDeviceRepository() {}
++
++    /**
++     * Returns cached profiles if fresh, otherwise downloads the fingerprint catalog.
++     * One profile per device, preferring a canary entry over a stable one.
++     * Must be called from a background thread.
++     * Returns an empty list when the download fails and the cache is empty.
++     */
++    public static List<PixelProfile> getProfiles(Context context, boolean forceRefresh) {
++        synchronized (sFetchLock) {
++            List<PixelProfile> cached = readCache(context);
++            long fetchedAt = cached.isEmpty() ? 0L : cached.get(0).fetchedAt;
++            // Canary profiles turn over roughly once a month; re-fetching within the
++            // same calendar month just re-downloads the same builds. Only treat the
++            // cache as stale once the wall-clock month has actually rolled over.
++            boolean stale = cached.isEmpty() || !isSameMonth(fetchedAt, System.currentTimeMillis());
++
++            if (!forceRefresh && !stale) return cached;
++
++            List<PixelProfile> fresh = Collections.emptyList();
++            try {
++                Catalog catalog = fetchCatalog(context);
++                remember(context, catalog);
++                fresh = preferCanary(catalog.profiles);
++            } catch (Exception e) {
++                Log.w(TAG, "Catalog fetch failed: " + e.getMessage());
++            }
++
++            if (!fresh.isEmpty()) {
++                writeCache(context, fresh);
++                return fresh;
++            }
++            return cached;
++        }
++    }
++
++    public static List<PixelProfile> getProfiles(Context context) {
++        return getProfiles(context, false);
++    }
++
++    /**
++     * Same caching contract as getProfiles(), but returns stable catalog entries.
++     * Canary profiles stay on the Play Integrity fetch.
++     */
++    public static List<PixelProfile> getStableProfiles(Context context, boolean forceRefresh) {
++        synchronized (sStableFetchLock) {
++            List<PixelProfile> cached = readCache(context, STABLE_CACHE_KEY);
++            long fetchedAt = cached.isEmpty() ? 0L : cached.get(0).fetchedAt;
++            boolean stale = cached.isEmpty() || !isSameMonth(fetchedAt, System.currentTimeMillis());
++
++            if (!forceRefresh && !stale) return cached;
++
++            List<PixelProfile> fresh = Collections.emptyList();
++            try {
++                Catalog catalog = fetchCatalog(context);
++                remember(context, catalog);
++                fresh = stableOnly(catalog.profiles);
++            } catch (Exception e) {
++                Log.w(TAG, "Stable catalog fetch failed: " + e.getMessage());
++            }
++
++            if (!fresh.isEmpty()) {
++                sStableMemoryCache = fresh;
++                writeCache(context, fresh, STABLE_CACHE_KEY);
++                return fresh;
++            }
++            return cached;
++        }
++    }
++
++    public static List<PixelProfile> getStableProfiles(Context context) {
++        return getStableProfiles(context, false);
++    }
++
++    /**
++     * Validates that a fingerprint string matches the expected Android format:
++     * brand/product/device:VERSION/ID/INCREMENTAL:TYPE/KEYS
++     */
++    public static boolean isValidFingerprint(String fp) {
++        if (fp == null) return false;
++        return fp.matches("^[^/]+/[^/]+/[^:]+:[^/]+/[^/]+/[^:]+:[^/]+/[^:]+$");
++    }
++
++    /**
++     * Returns days elapsed since a YYYY-MM-DD security patch date, or null if
++     * unparseable.
++     */
++    public static Long getPatchAgeDays(String patch) {
++        try {
++            java.text.SimpleDateFormat sdf =
++                    new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
++            java.util.Date d = sdf.parse(patch);
++            if (d == null) return null;
++            return (System.currentTimeMillis() - d.getTime()) / (1000L * 60 * 60 * 24);
++        } catch (Exception e) {
++            return null;
++        }
++    }
++
++    /**
++     * Returns days remaining until a canary profile's estimated expiry (~6 weeks
++     * from its release date, falling back to the 1st of its canary month), or
++     * null if unparseable. Negative once expired.
++     */
++    public static Long getDaysUntilExpiry(String canaryMonth, String releaseDate) {
++        try {
++            java.text.SimpleDateFormat sdf =
++                    new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
++            String base = (releaseDate != null && !releaseDate.isEmpty())
++                    ? releaseDate : canaryMonth + "-01";
++            java.util.Date parsed = sdf.parse(base);
++            if (parsed == null) return null;
++            long expiry = parsed.getTime() + 42L * 24 * 60 * 60 * 1000;
++            return (expiry - System.currentTimeMillis()) / (1000L * 60 * 60 * 24);
++        } catch (Exception e) {
++            return null;
++        }
++    }
++
++    /**
++     * Returns a single profile by codename from cache.
++     * Uses the catalog's phone or tablet codename when [codename] is missing.
++     * Null when nothing has been fetched.
++     */
++    public static PixelProfile getProfileByCodename(Context context, String codename,
++            boolean isTablet) {
++        List<PixelProfile> cached = sMemoryCache;
++        if (cached == null) {
++            cached = readCache(context);
++            sMemoryCache = cached;
++        }
++        return findProfile(cached, codename, isTablet ? tabletCodename(context)
++                : getDefaultPhoneCodename(context));
++    }
++
++    /**
++     * Same as getProfileByCodename(), but looks in the stable profiles
++     * PixelPropsSettings offers.
++     */
++    public static PixelProfile getStableProfileByCodename(Context context, String codename,
++            boolean isTablet) {
++        List<PixelProfile> cached = sStableMemoryCache;
++        if (cached == null) {
++            cached = readCache(context, STABLE_CACHE_KEY);
++            sStableMemoryCache = cached;
++        }
++        return findProfile(cached, codename, isTablet ? tabletCodename(context)
++                : getDefaultPhoneCodename(context));
++    }
++
++    private static PixelProfile findProfile(List<PixelProfile> cached, String codename,
++            String fallbackCodename) {
++        PixelProfile result = findByCodename(cached, codename);
++        if (result == null) result = findByCodename(cached, fallbackCodename);
++        return result;
++    }
++
++    private static PixelProfile findByCodename(List<PixelProfile> list, String codename) {
++        if (list == null || codename == null) return null;
++        for (PixelProfile p : list) {
++            if (codename.equals(p.codename)) return p;
++        }
++        return null;
++    }
++
++    public static List<PixelProfile> readCache(Context context) {
++        return readCache(context, CACHE_KEY);
++    }
++
++    public static List<PixelProfile> readCache(Context context, String key) {
++        try {
++            String json = Settings.Secure.getString(context.getContentResolver(), key);
++            if (json == null || json.isEmpty()) return Collections.emptyList();
++            JSONArray arr = new JSONArray(json);
++            List<PixelProfile> result = new ArrayList<>();
++            if (arr.length() == 0) return Collections.emptyList();
++            if (arr.getJSONObject(0).optInt("cacheVersion", 1) != CACHE_VERSION)
++                return Collections.emptyList();
++            for (int i = 0; i < arr.length(); i++) {
++                try {
++                    JSONObject o = arr.getJSONObject(i);
++                    result.add(new PixelProfile(
++                            o.getString("codename"),
++                            o.getString("model"),
++                            o.getString("brand"),
++                            o.getString("device"),
++                            o.getString("product"),
++                            o.getString("fingerprint"),
++                            o.getString("buildId"),
++                            o.getString("securityPatch"),
++                            o.getLong("fetchedAt"),
++                            o.optString("releaseDate", null),
++                            o.optBoolean("isCanary", true), // legacy cache entries were canary-only
++                            o.optString("initialSdk", "")
++                    ));
++                } catch (Exception ignored) {}
++            }
++            return result;
++        } catch (Exception e) {
++            Log.w(TAG, "Cache read failed: " + e.getMessage());
++            return Collections.emptyList();
++        }
++    }
++
++    public static void writeCache(Context context, List<PixelProfile> profiles) {
++        sMemoryCache = profiles;
++        writeCache(context, profiles, CACHE_KEY);
++    }
++
++    public static void writeCache(Context context, List<PixelProfile> profiles, String key) {
++        try {
++            JSONArray arr = new JSONArray();
++            for (PixelProfile p : profiles) {
++                JSONObject o = new JSONObject();
++                o.put("cacheVersion",  CACHE_VERSION);
++                o.put("codename",      p.codename);
++                o.put("model",         p.model);
++                o.put("brand",         p.brand);
++                o.put("device",        p.device);
++                o.put("product",       p.product);
++                o.put("fingerprint",   p.fingerprint);
++                o.put("buildId",       p.buildId);
++                o.put("securityPatch", p.securityPatch);
++                o.put("fetchedAt",     p.fetchedAt);
++                if (p.releaseDate != null) o.put("releaseDate", p.releaseDate);
++                o.put("isCanary", p.isCanary);
++                if (p.initialSdk != null) o.put("initialSdk", p.initialSdk);
++                arr.put(o);
++            }
++            String json = arr.toString();
++            if (json.length() > 7500) {
++                Log.w(TAG, "Cache JSON too large (" + json.length() + " chars), trimming to newest entries");
++                // Drop oldest entries (tail of list) until it fits
++                while (arr.length() > 1) {
++                    arr.remove(arr.length() - 1);
++                    json = arr.toString();
++                    if (json.length() <= 7500) break;
++                }
++            }
++            Settings.Secure.putString(context.getContentResolver(), key, json);
++        } catch (Exception e) {
++            Log.w(TAG, "Cache write failed: " + e.getMessage());
++        }
++    }
++
++    /**
++     * Default catalog repository configured by the vendor/custom framework overlay,
++     * as owner/name. Empty when the build does not set config_pifCatalogRepo.
++     */
++    private static String defaultCatalogRepo(Context context) {
++        if (context == null) return "";
++        String repo = context.getResources().getString(
++                com.android.internal.R.string.config_pifCatalogRepo);
++        return repo == null ? "" : repo.trim();
++    }
++
++    /**
++     * Validated owner/name repository from the overlay default. The download host
++     * stays raw.githubusercontent.com. A full URL is rejected.
++     */
++    private static String normalizeCatalogRepo(Context context) {
++        String repo = defaultCatalogRepo(context);
++        if (repo.isEmpty()) {
++            throw new IllegalArgumentException("no catalog repo configured");
++        }
++        int slash = repo.indexOf('/');
++        if (slash <= 0 || slash != repo.lastIndexOf('/')
++                || !isGitHubName(repo.substring(0, slash), 39)
++                || !isGitHubName(repo.substring(slash + 1), 100)) {
++            throw new IllegalArgumentException("invalid repo");
++        }
++        return repo;
++    }
++
++    private static boolean isGitHubName(String name, int max) {
++        if (name.isEmpty() || name.length() > max) return false;
++        for (int i = 0; i < name.length(); i++) {
++            char c = name.charAt(i);
++            boolean ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
++                    || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
++            if (!ok) return false;
++        }
++        char first = name.charAt(0);
++        return (first >= 'A' && first <= 'Z') || (first >= 'a' && first <= 'z')
++                || (first >= '0' && first <= '9');
++    }
++
++    /**
++     * Downloads catalog.json from the configured repository on branch main.
++     * Must be called from a background thread.
++     */
++    public static Catalog fetchCatalog(Context context) throws Exception {
++        String normalized = normalizeCatalogRepo(context);
++        String catalogUrl = "https://raw.githubusercontent.com/" + normalized + "/main/catalog.json";
++        try {
++            return parseCatalog(readCatalog(catalogUrl));
++        } catch (Exception e) {
++            // Fall back to a single-device pif.json (flat key/value config, not a full catalog).
++            String pifUrl = "https://raw.githubusercontent.com/" + normalized + "/main/module/pif.json";
++            return parsePifJson(readCatalog(pifUrl));
++        }
++    }
++
++    /**
++     * Catalog profiles for the Play Integrity picker: one entry per codename,
++     * with a canary entry preferred over the stable entry for that codename.
++     */
++    public static Catalog fetchPifCatalog(Context context) throws Exception {
++        Catalog catalog = fetchCatalog(context);
++        if (context != null) {
++            remember(context, catalog);
++            List<PixelProfile> stable = stableOnly(catalog.profiles);
++            if (!stable.isEmpty()) {
++                sStableMemoryCache = stable;
++                writeCache(context, stable, STABLE_CACHE_KEY);
++            }
++        }
++        return catalog.withProfiles(preferCanary(catalog.profiles));
++    }
++
++    /** Saves the catalog's device table so later lookups do not need another download. */
++    public static void remember(Context context, Catalog catalog) {
++        if (context == null || catalog == null) return;
++        try {
++            JSONObject obj = new JSONObject();
++            obj.put("default_codename",
++                    catalog.defaultCodename == null ? "" : catalog.defaultCodename);
++            obj.put("default_initial_sdk",
++                    catalog.defaultInitialSdk == null ? "" : catalog.defaultInitialSdk);
++            obj.put("tablet_codename",
++                    catalog.tabletCodename == null ? "" : catalog.tabletCodename);
++            obj.put("generation_order", new JSONArray(catalog.generationOrder));
++            obj.put("picker_order", new JSONArray(catalog.pickerOrder));
++            obj.put("models", new JSONObject(catalog.models));
++            obj.put("initial_sdk", new JSONObject(catalog.initialSdk));
++            Settings.Secure.putString(context.getContentResolver(), META_KEY, obj.toString());
++        } catch (Exception e) {
++            Log.w(TAG, "Catalog table write failed: " + e.getMessage());
++        }
++    }
++
++    private static Catalog readTable(Context context) {
++        if (context == null) return null;
++        try {
++            String json = Settings.Secure.getString(context.getContentResolver(), META_KEY);
++            if (json == null || json.isEmpty()) return null;
++            return tableFrom(new JSONObject(json), Collections.emptyList());
++        } catch (Exception e) {
++            Log.w(TAG, "Catalog table read failed: " + e.getMessage());
++            return null;
++        }
++    }
++
++    public static final class Catalog {
++        public final String defaultCodename;
++        public final String defaultInitialSdk;
++        public final String tabletCodename;
++        public final List<String> generationOrder;
++        public final List<String> pickerOrder;
++        public final Map<String, String> models;
++        public final Map<String, String> initialSdk;
++        public final List<PixelProfile> profiles;
++
++        public Catalog(String defaultCodename, String defaultInitialSdk, String tabletCodename,
++                List<String> generationOrder, List<String> pickerOrder,
++                Map<String, String> models, Map<String, String> initialSdk,
++                List<PixelProfile> profiles) {
++            this.defaultCodename = defaultCodename;
++            this.defaultInitialSdk = defaultInitialSdk;
++            this.tabletCodename = tabletCodename;
++            this.generationOrder = generationOrder;
++            this.pickerOrder = pickerOrder;
++            this.models = models;
++            this.initialSdk = initialSdk;
++            this.profiles = profiles;
++        }
++
++        Catalog withProfiles(List<PixelProfile> profiles) {
++            return new Catalog(defaultCodename, defaultInitialSdk, tabletCodename,
++                    generationOrder, pickerOrder, models, initialSdk, profiles);
++        }
++    }
++
++    private static String readCatalog(String url) throws Exception {
++        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
++        try {
++            conn.setInstanceFollowRedirects(false);
++            conn.setConnectTimeout(15000);
++            conn.setReadTimeout(15000);
++            conn.setRequestProperty("User-Agent", "PixelOS");
++            conn.setRequestProperty("Accept", "application/json");
++            int code = conn.getResponseCode();
++            if (code != 200) throw new IOException("HTTP " + code);
++            InputStream input = conn.getInputStream();
++            try {
++                byte[] bytes = input.readNBytes(CATALOG_MAX_BYTES + 1);
++                if (bytes.length > CATALOG_MAX_BYTES) {
++                    throw new IOException("catalog too large");
++                }
++                return new String(bytes, StandardCharsets.UTF_8);
++            } finally {
++                input.close();
++            }
++        } finally {
++            conn.disconnect();
++        }
++    }
++
++    private static Catalog parseCatalog(String body) throws Exception {
++        JSONObject root = new JSONObject(body);
++        JSONArray canary = root.optJSONArray("profiles");
++        JSONArray stable = root.optJSONArray("stable");
++        if (canary == null && stable == null) {
++            throw new IllegalArgumentException("catalog has no profiles");
++        }
++        long now = System.currentTimeMillis();
++        Catalog table = tableFrom(root, Collections.emptyList());
++        List<PixelProfile> profiles = new ArrayList<>();
++        addCatalogEntries(profiles, canary, now, table);
++        addCatalogEntries(profiles, stable, now, table);
++        if (profiles.isEmpty()) throw new IllegalArgumentException("catalog has no profiles");
++        String defaultCodename = null;
++        if (table.defaultCodename != null) {
++            for (PixelProfile profile : profiles) {
++                if (table.defaultCodename.equals(profile.codename)) {
++                    defaultCodename = table.defaultCodename;
++                    break;
++                }
++            }
++        }
++        return new Catalog(defaultCodename, table.defaultInitialSdk, table.tabletCodename,
++                table.generationOrder, table.pickerOrder, table.models, table.initialSdk,
++                profiles);
++    }
++
++    /**
++     * Parses a flat single-device pif.json (as PlayIntegrityFix modules ship it) into a
++     * one-profile catalog. FINGERPRINT is the source of brand/product/device/buildId;
++     * MANUFACTURER, MODEL and SECURITY_PATCH come from their own keys when present.
++     */
++    private static Catalog parsePifJson(String body) throws Exception {
++        JSONObject root = new JSONObject(body);
++        String fingerprint = root.optString("FINGERPRINT", "").trim();
++        if (!isValidFingerprint(fingerprint)) {
++            throw new IllegalArgumentException("pif.json has no valid FINGERPRINT");
++        }
++        String model = root.optString("MODEL", "").trim();
++        String securityPatch = root.optString("SECURITY_PATCH", "").trim();
++        // brand/product/device:release/id/incremental:type/tags
++        int colon = fingerprint.indexOf(':');
++        if (colon < 0) throw new IllegalArgumentException("pif.json FINGERPRINT malformed");
++        String[] head = fingerprint.substring(0, colon).split("/");
++        if (head.length != 3) throw new IllegalArgumentException("pif.json FINGERPRINT malformed");
++        String brand = head[0];
++        String product = head[1];
++        String device = head[2];
++        String buildId = "";
++        String[] tail = fingerprint.substring(colon + 1).split("/");
++        if (tail.length >= 2) buildId = tail[1];
++        String codename = device;
++        PixelProfile profile = new PixelProfile(codename, model, brand, device, product,
++                fingerprint, buildId, securityPatch, System.currentTimeMillis(), null,
++                false, root.optString("DEVICE_INITIAL_SDK_INT", ""));
++        List<PixelProfile> profiles = new ArrayList<>();
++        profiles.add(profile);
++        List<String> order = new ArrayList<>();
++        order.add(codename);
++        Map<String, String> models = new HashMap<>();
++        if (!model.isEmpty()) models.put(codename, model);
++        return new Catalog(codename, null, null, order, order, models,
++                new HashMap<>(), profiles);
++    }
++
++    private static Catalog tableFrom(JSONObject root, List<PixelProfile> profiles) {
++        String defaultInitial = root.optString("default_initial_sdk", "").trim();
++        if (!defaultInitial.matches("\\d{1,3}")) defaultInitial = null;
++        String tablet = codenameOrNull(root.optString("tablet_codename", ""));
++        String preferred = codenameOrNull(root.optString("default_codename", ""));
++        return new Catalog(preferred, defaultInitial, tablet,
++                readCodenameList(root, "generation_order"),
++                readCodenameList(root, "picker_order"),
++                readStringMap(root, "models", false),
++                readStringMap(root, "initial_sdk", true),
++                profiles);
++    }
++
++    private static String codenameOrNull(String raw) {
++        String name = raw == null ? "" : raw.trim();
++        return isCodename(name) ? name : null;
++    }
++
++    private static List<String> readCodenameList(JSONObject root, String key) {
++        JSONArray arr = root.optJSONArray(key);
++        if (arr == null) return Collections.emptyList();
++        List<String> out = new ArrayList<>();
++        for (int i = 0; i < arr.length() && out.size() < CATALOG_MAX_NAMES; i++) {
++            String name = codenameOrNull(arr.optString(i, ""));
++            if (name != null) out.add(name);
++        }
++        return Collections.unmodifiableList(out);
++    }
++
++    private static Map<String, String> readStringMap(JSONObject root, String key, boolean sdk) {
++        JSONObject obj = root.optJSONObject(key);
++        if (obj == null) return Collections.emptyMap();
++        Map<String, String> out = new HashMap<>();
++        JSONArray names = obj.names();
++        if (names == null) return Collections.emptyMap();
++        for (int i = 0; i < names.length() && out.size() < CATALOG_MAX_NAMES; i++) {
++            String name = codenameOrNull(names.optString(i, ""));
++            if (name == null) continue;
++            String value = obj.optString(name, "").trim();
++            if (sdk) {
++                if (value.matches("\\d{1,3}")) out.put(name, value);
++            } else if (!value.isEmpty() && value.length() <= 40) {
++                out.put(name, value);
++            }
++        }
++        return Collections.unmodifiableMap(out);
++    }
++
++    private static boolean isCodename(String name) {
++        if (name == null || name.isEmpty() || name.length() > 40) return false;
++        for (int i = 0; i < name.length(); i++) {
++            char c = name.charAt(i);
++            boolean ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
++                    || (c >= '0' && c <= '9') || c == '_' || c == '-';
++            if (!ok) return false;
++        }
++        return true;
++    }
++
++    private static void addCatalogEntries(List<PixelProfile> profiles, JSONArray arr, long now,
++            Catalog table) {
++        if (arr == null) return;
++        for (int i = 0; i < arr.length() && profiles.size() < CATALOG_MAX_PROFILES; i++) {
++            JSONObject entry = arr.optJSONObject(i);
++            if (entry == null) continue;
++            PixelProfile profile = profileFromCatalog(entry, now, table);
++            if (profile != null) profiles.add(profile);
++        }
++    }
++
++    private static PixelProfile profileFromCatalog(JSONObject entry, long now, Catalog table) {
++        String codename = entry.optString("codename", "").trim();
++        String fingerprint = entry.optString("fingerprint", "").trim();
++        if (codename.isEmpty() || !isValidFingerprint(fingerprint)) return null;
++        String model = entry.optString("model", "").trim();
++        if (model.isEmpty()) {
++            String named = table.models.get(codename);
++            model = named == null ? codename : named;
++        }
++        String brand = entry.optString("brand", "").trim();
++        if (brand.isEmpty()) brand = "google";
++        String device = entry.optString("device", "").trim();
++        if (device.isEmpty()) device = codename;
++        String product = entry.optString("product", "").trim();
++        if (product.isEmpty()) product = device;
++        String buildId = entry.optString("buildId", "").trim();
++        String securityPatch = entry.optString("securityPatch", "").trim();
++        String releaseDate = entry.optString("releaseDate", "").trim();
++        if (releaseDate.isEmpty()) releaseDate = null;
++        String initialSdk = entry.optString("initialSdk", "").trim();
++        if (!initialSdk.matches("\\d{1,3}")) initialSdk = table.initialSdk.get(device);
++        if (initialSdk == null) initialSdk = table.defaultInitialSdk;
++        return new PixelProfile(codename, model, brand, device, product, fingerprint,
++                buildId, securityPatch, now, releaseDate, entry.optBoolean("isCanary", false),
++                initialSdk);
++    }
++
++    private static List<PixelProfile> preferCanary(List<PixelProfile> all) {
++        Map<String, PixelProfile> chosen = new LinkedHashMap<>();
++        for (PixelProfile profile : all) {
++            PixelProfile existing = chosen.get(profile.codename);
++            if (existing == null || (profile.isCanary && !existing.isCanary)) {
++                chosen.put(profile.codename, profile);
++            }
++        }
++        return new ArrayList<>(chosen.values());
++    }
++
++    private static List<PixelProfile> stableOnly(List<PixelProfile> all) {
++        List<PixelProfile> stable = new ArrayList<>();
++        Set<String> seen = new HashSet<>();
++        for (PixelProfile profile : all) {
++            if (profile.isCanary || !seen.add(profile.codename)) continue;
++            stable.add(profile);
++        }
++        return stable;
++    }
++}
+diff --git a/core/java/com/android/internal/util/custom/PixelPropsUtils.java b/core/java/com/android/internal/util/custom/PixelPropsUtils.java
+new file mode 100644
+index 000000000000..b5baf450cc45
+--- /dev/null
++++ b/core/java/com/android/internal/util/custom/PixelPropsUtils.java
+@@ -0,0 +1,487 @@
++/*
++ * SPDX-License-Identifier: Apache-2.0
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ * http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.internal.util.custom;
++
++import android.annotation.Hide;
++import android.app.ActivityTaskManager;
++import android.app.ActivityThread;
++import android.app.Application;
++import android.app.TaskStackListener;
++import android.content.ComponentName;
++import android.content.ContentResolver;
++import android.content.Context;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.PackageManager;
++import android.content.res.Configuration;
++import android.content.res.Resources;
++import android.os.Binder;
++import android.os.Build;
++import android.os.Process;
++import android.os.SystemProperties;
++import android.os.UserHandle;
++import android.provider.Settings;
++import android.util.ArraySet;
++import android.util.Log;
++
++import com.android.internal.R;
++import com.android.internal.util.custom.PixelDeviceRepository;
++
++import java.lang.reflect.Field;
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.HashMap;
++import java.util.HashSet;
++import java.util.Map;
++import java.util.Set;
++import java.util.regex.Pattern;
++
++import sun.misc.Unsafe;
++
++@Hide
++public final class PixelPropsUtils {
++
++    private static final String PACKAGE_ARCORE = "com.google.ar.core";
++    private static final String PACKAGE_GMS = "com.google.android.gms";
++    private static final String PACKAGE_PHOTOS = "com.google.android.apps.photos";
++    private static final String PACKAGE_SI = "com.google.android.settings.intelligence";
++
++    private static final String PI_PP_TARGETS_KEY = "pi_pp_targets";
++    private static final String PI_PP_MODEL_KEY   = "pi_pp_model";
++
++    // The master switch. SpoofManager owns it; everything here is off without it.
++    private static final String MASTER_SWITCH_KEY = "spoof_activated";
++
++    private static final String TAG = PixelPropsUtils.class.getSimpleName();
++    private static final boolean DEBUG = false;
++
++    private static final String sDeviceFingerprint =
++            SystemProperties.get("ro.product.fingerprint", Build.FINGERPRINT);
++
++    private static final Map<String, Object> sPixelXLProps = Map.of(
++            "BRAND", "google",
++            "MANUFACTURER", "Google",
++            "DEVICE", "marlin",
++            "PRODUCT", "marlin",
++            "HARDWARE", "marlin",
++            "ID", "QP1A.191005.007.A3",
++            "MODEL", "Pixel XL",
++            "FINGERPRINT", "google/marlin/marlin:10/QP1A.191005.007.A3/5972272:user/release-keys"
++    );
++
++    private static final Map<String, Object> propsToChangeGeneric;
++    private static final Map<String, ArrayList<String>> propsToKeep;
++
++    // Pixel device codename ("mustang" = Pixel 10 Pro XL) used as the GMS spoof target
++    // for Mosey / Quick Share — Phenotype gates key on the exact model.
++    private static final String MOSEY_PIXEL_CODENAME = "mustang";
++
++    // What a target is told to be until the list of models has been downloaded.
++    private static final String FALLBACK_CODENAME = "mustang";
++    private static final String FALLBACK_MODEL = "Pixel 10 Pro XL";
++
++    private static volatile Set<String> mLauncherPkgs;
++    private static volatile Set<String> mExemptedUidPkgs;
++
++    // Mainline (first-party SoC) devices: Pixel 8 and above
++    private static final Pattern MAINLINE_PIXEL_PATTERN =
++            Pattern.compile("^Pixel (([89]|[1-9][0-9])([a-zA-Z].*)?)$");
++
++    // DEFAULT_PP_TARGETS moved to PixelDeviceRepository.DEFAULT_PP_TARGETS — single
++    // source of truth shared with PixelPropsSettings.
++
++    private static final Set<String> customGoogleCameraPackages = new HashSet<>(Arrays.asList(
++            "com.google.android.MTCL83",
++            "com.google.android.UltraCVM",
++            "com.google.android.apps.cameralite"
++    ));
++
++    private static volatile boolean sIsExcluded;
++    private static volatile String sProcessName;
++
++    private static final boolean sIsMainlineDevice = detectMainlinePixelDevice();
++
++    private static volatile boolean sMasterEnabled = false;
++    private static volatile boolean sPhotosSpoofEnabled = true;
++    private static volatile boolean sPixelPropsSpoofEnabled = true;
++    private static volatile boolean sInitialized = false;
++    private static volatile Set<String> sPpTargets = null;
++    private static volatile String sPpModel = null;
++
++    private static final Field OFFSET_FIELD;
++    private static final Unsafe UNSAFE;
++
++    static {
++        propsToKeep = new HashMap<>();
++        propsToKeep.put(PACKAGE_SI, new ArrayList<>(Collections.singletonList("FINGERPRINT")));
++        propsToChangeGeneric = new HashMap<>();
++        propsToChangeGeneric.put("TYPE", "user");
++        propsToChangeGeneric.put("TAGS", "release-keys");
++
++        Unsafe unsafe = null;
++        Field offsetField = null;
++        try {
++            Field field = Unsafe.class.getDeclaredField("theUnsafe");
++            field.setAccessible(true);
++            unsafe = (Unsafe) field.get(null);
++            field.setAccessible(false);
++
++            offsetField = Field.class.getDeclaredField("offset");
++            offsetField.setAccessible(true);
++        } catch (Throwable t) {
++            Log.e(TAG, "Unable to initialize Unsafe, falling back to reflection", t);
++        }
++        UNSAFE = unsafe;
++        OFFSET_FIELD = offsetField;
++    }
++
++    public static void init(Context context) {
++        if (sInitialized || Process.isIsolated() || context == null) return;
++        sInitialized = true;
++        registerSpoofSettingsObserver(context);
++    }
++
++    private static void registerSpoofSettingsObserver(Context context) {
++        final ContentResolver cr = context.getContentResolver();
++        final Runnable refresh = () -> {
++            try {
++                sMasterEnabled = Settings.Secure.getInt(cr, MASTER_SWITCH_KEY, 0) != 0;
++                sPhotosSpoofEnabled = Settings.Secure.getInt(
++                        cr, Settings.Secure.PI_PHOTOS_SPOOF, 1) == 1;
++                sPixelPropsSpoofEnabled = Settings.Secure.getInt(
++                        cr, Settings.Secure.PI_PP_SPOOF, 1) == 1;
++                final String rawTargets = Settings.Secure.getString(cr, PI_PP_TARGETS_KEY);
++                sPpTargets = (rawTargets == null || rawTargets.isEmpty())
++                        ? new ArraySet<>(PixelDeviceRepository.DEFAULT_PP_TARGETS)
++                        : new ArraySet<>(Arrays.asList(rawTargets.split(",")));
++                sPpModel = Settings.Secure.getString(cr, PI_PP_MODEL_KEY);
++            } catch (Throwable t) {
++                // Settings provider not ready yet; cache stays at safe defaults
++            }
++        };
++        try {
++            final android.database.ContentObserver observer =
++                    new android.database.ContentObserver(null) {
++                @Override
++                public void onChange(boolean selfChange) { refresh.run(); }
++            };
++            cr.registerContentObserver(
++                    Settings.Secure.getUriFor(MASTER_SWITCH_KEY), false, observer);
++            cr.registerContentObserver(
++                    Settings.Secure.getUriFor(Settings.Secure.PI_PHOTOS_SPOOF), false, observer);
++            cr.registerContentObserver(
++                    Settings.Secure.getUriFor(Settings.Secure.PI_PP_SPOOF), false, observer);
++            cr.registerContentObserver(
++                    Settings.Secure.getUriFor(PI_PP_TARGETS_KEY), false, observer);
++            cr.registerContentObserver(
++                    Settings.Secure.getUriFor(PI_PP_MODEL_KEY), false, observer);
++        } catch (Throwable t) {
++            // Observer registration failed; cached defaults remain
++        }
++        refresh.run();
++    }
++
++    private static boolean isGoogleCameraPackage(String packageName) {
++        return packageName.contains("GoogleCamera")
++                || customGoogleCameraPackages.contains(packageName);
++    }
++
++    private static void applyAppSpecificProps(String packageName) {
++        if (packageName.equals(PACKAGE_PHOTOS)) {
++            if (sPhotosSpoofEnabled) {
++                sPixelXLProps.forEach(PixelPropsUtils::setPropValue);
++            }
++            return;
++        }
++    }
++
++    public static void setProps(Context context) {
++        if (Process.isIsolated()) {
++            if (DEBUG) Log.d(TAG, "Skipping setProps in isolated process");
++            return;
++        }
++
++        final String packageName = context.getPackageName();
++        final String processName = Application.getProcessName();
++
++        if (packageName == null || processName == null || packageName.isEmpty()) {
++            return;
++        }
++
++        sProcessName = processName;
++
++        init(context);
++        if (!sMasterEnabled) return;
++
++        propsToChangeGeneric.forEach((k, v) -> setPropValue(k, v));
++
++        sIsExcluded = isGoogleCameraPackage(packageName);
++
++        final Set<String> ppTargets = sPpTargets != null
++                ? sPpTargets : PixelDeviceRepository.DEFAULT_PP_TARGETS;
++        if (!sIsExcluded
++                && ppTargets.contains(packageName)
++                && !sIsMainlineDevice
++                && sPixelPropsSpoofEnabled) {
++            applyPixelProfile(context, packageName, ppTargets);
++        }
++
++        // Set proper indexing fingerprint
++        if (packageName.equals(PACKAGE_SI)) {
++            setPropValue("FINGERPRINT", String.valueOf(Build.TIME));
++            return;
++        }
++        if (packageName.equals(PACKAGE_ARCORE)) {
++            setPropValue("FINGERPRINT", sDeviceFingerprint);
++            return;
++        }
++        applyAppSpecificProps(packageName);
++    }
++
++    private static void applyPixelProfile(Context context, String packageName,
++            Set<String> ppTargets) {
++        final boolean isTablet = isDeviceTablet(context);
++        final String codename;
++        if (packageName.equals(PACKAGE_GMS) && ppTargets.contains("com.google.android.mosey")) {
++            // Quick Share Phenotype gates key on the exact model
++            codename = MOSEY_PIXEL_CODENAME;
++        } else if (sPpModel != null && !sPpModel.isEmpty()) {
++            codename = sPpModel;
++        } else if (isTablet) {
++            codename = PixelDeviceRepository.tabletCodename(context);
++        } else {
++            codename = PixelDeviceRepository.getDefaultPhoneCodename(context);
++        }
++        final PixelDeviceRepository.PixelProfile profile = codename == null ? null
++                : PixelDeviceRepository.getStableProfileByCodename(context, codename, isTablet);
++
++        final Map<String, Object> props = new HashMap<>();
++        props.put("BRAND", "google");
++        props.put("MANUFACTURER", "Google");
++        if (profile == null) {
++            // The list of models was never downloaded. Apps look at the names, so those will do.
++            props.put("BOARD", FALLBACK_CODENAME);
++            props.put("DEVICE", FALLBACK_CODENAME);
++            props.put("PRODUCT", FALLBACK_CODENAME);
++            props.put("HARDWARE", FALLBACK_CODENAME);
++            props.put("MODEL", FALLBACK_MODEL);
++        } else {
++            props.put("BOARD", profile.getDevice());
++            props.put("DEVICE", profile.getDevice());
++            props.put("PRODUCT", profile.getProduct());
++            props.put("HARDWARE", profile.getDevice());
++            props.put("MODEL", profile.getModel());
++            props.put("FINGERPRINT", profile.getFingerprint());
++            if (!profile.getBuildId().isEmpty()) props.put("ID", profile.getBuildId());
++        }
++
++        final ArrayList<String> keep = propsToKeep.get(packageName);
++        dlog("Defining props for: " + packageName);
++        for (Map.Entry<String, Object> prop : props.entrySet()) {
++            if (keep != null && keep.contains(prop.getKey())) {
++                dlog("Not defining " + prop.getKey() + " prop for: " + packageName);
++                continue;
++            }
++            setPropValue(prop.getKey(), prop.getValue());
++        }
++    }
++
++    private static boolean isDeviceTablet(Context context) {
++        if (context == null) {
++            return false;
++        }
++        Configuration config = context.getResources().getConfiguration();
++        if (config == null) return false;
++        return config.smallestScreenWidthDp >= 600;
++    }
++
++    public static void setPropValue(String key, Object value) {
++        Field field = null;
++        try {
++            field = getBuildClassField(key);
++            if (field == null) {
++                Log.e(TAG, "Field " + key + " not found in Build or Build.VERSION classes");
++                return;
++            }
++            field.setAccessible(true);
++
++            Object coerced;
++            if (field.getType() == int.class) {
++                coerced = (value instanceof String)
++                        ? Integer.parseInt((String) value)
++                        : (Integer) value;
++            } else if (field.getType() == long.class) {
++                coerced = (value instanceof String)
++                        ? Long.parseLong((String) value)
++                        : (Long) value;
++            } else {
++                coerced = value.toString();
++            }
++
++            if (UNSAFE != null && OFFSET_FIELD != null) {
++                try {
++                    int offset = OFFSET_FIELD.getInt(field);
++                    if (field.getType() == int.class) {
++                        UNSAFE.putInt(field.getDeclaringClass(), offset, (Integer) coerced);
++                    } else if (field.getType() == long.class) {
++                        UNSAFE.putLong(field.getDeclaringClass(), offset, (Long) coerced);
++                    } else {
++                        UNSAFE.putObject(field.getDeclaringClass(), offset, coerced);
++                    }
++                    dlog("Set prop " + key + " to " + value + " via Unsafe");
++                    return;
++                } catch (Throwable t) {
++                    dlog("Unsafe set failed for " + key + ", falling back to reflection: " + t.getMessage());
++                }
++            }
++
++            field.set(null, coerced);
++            dlog("Set prop " + key + " to " + value + " via reflection");
++        } catch (NoSuchFieldException | IllegalAccessException | IllegalArgumentException e) {
++            Log.e(TAG, "Failed to set prop " + key, e);
++        } finally {
++            if (field != null) {
++                try {
++                    field.setAccessible(false);
++                } catch (Exception ignored) {}
++            }
++        }
++    }
++
++    private static Field getBuildClassField(String key) throws NoSuchFieldException {
++        try {
++            Field field = Build.class.getDeclaredField(key);
++            dlog("Field " + key + " found in Build.class");
++            return field;
++        } catch (NoSuchFieldException e) {
++            Field field = Build.VERSION.class.getDeclaredField(key);
++            dlog("Field " + key + " found in Build.VERSION.class");
++            return field;
++        }
++    }
++
++    private static String[] getStringArrayResSafely(int resId) {
++        String[] strArr = Resources.getSystem().getStringArray(resId);
++        if (strArr == null) strArr = new String[0];
++        return strArr;
++    }
++
++    private static Set<String> getLauncherPkgs() {
++        synchronized (PixelPropsUtils.class) {
++            if (mLauncherPkgs == null || mLauncherPkgs.isEmpty()) {
++                mLauncherPkgs =
++                        new HashSet<>(
++                                Arrays.asList(
++                                        getStringArrayResSafely(R.array.config_launcherPackages)));
++            }
++            return mLauncherPkgs;
++        }
++    }
++
++    private static Set<String> getExemptedUidPkgs() {
++        synchronized (PixelPropsUtils.class) {
++            if (mExemptedUidPkgs == null || mExemptedUidPkgs.isEmpty()) {
++                mExemptedUidPkgs = new HashSet<>();
++                mExemptedUidPkgs.add(PACKAGE_GMS);
++                mExemptedUidPkgs.addAll(getLauncherPkgs());
++            }
++            return mExemptedUidPkgs;
++        }
++    }
++
++    public static boolean isSystemLauncher(int callingUid) {
++        return isSystemPackageUid(getLauncherPkgs(), callingUid, sLauncherUidCache);
++    }
++
++    public static boolean shouldBypassTaskPermission(int callingUid) {
++        return isSystemPackageUid(getExemptedUidPkgs(), callingUid, sBypassUidCache);
++    }
++
++    public static boolean shouldBypassManageActivityTaskPermission(Context context) {
++        return shouldBypassTaskPermission(Binder.getCallingUid());
++    }
++
++    // Only the launcher needs this, for its gestures. GMS must never see raw input.
++    public static boolean shouldBypassMonitorInputPermission(Context context) {
++        return isSystemLauncher(Binder.getCallingUid());
++    }
++
++    // Answers per uid. A package keeps its uid, and an app the user installs can never get
++    // the uid of a preinstalled one, so an answer stays right until the next boot.
++    private static final android.util.SparseBooleanArray sLauncherUidCache =
++            new android.util.SparseBooleanArray();
++    private static final android.util.SparseBooleanArray sBypassUidCache =
++            new android.util.SparseBooleanArray();
++
++    /**
++     * Whether callingUid belongs to one of pkgs, installed as a privileged system app.
++     * Core uids (system, SystemUI's shared ids, etc.) never match, and each answer is
++     * cached, since the task permission checks this guards run on hot paths.
++     */
++    private static boolean isSystemPackageUid(Set<String> pkgs, int callingUid,
++            android.util.SparseBooleanArray cache) {
++        if (UserHandle.getAppId(callingUid) < android.os.Process.FIRST_APPLICATION_UID) {
++            return false;
++        }
++        synchronized (cache) {
++            final int index = cache.indexOfKey(callingUid);
++            if (index >= 0) {
++                return cache.valueAt(index);
++            }
++        }
++        boolean match = false;
++        try {
++            final String[] callerPkgs =
++                    ActivityThread.getPackageManager().getPackagesForUid(callingUid);
++            if (callerPkgs != null) {
++                for (String pkg : callerPkgs) {
++                    if (!pkgs.contains(pkg)) continue;
++                    final ApplicationInfo appInfo = ActivityThread.getPackageManager()
++                            .getApplicationInfo(pkg, 0, UserHandle.getUserId(callingUid));
++                    if (appInfo != null && appInfo.uid == callingUid
++                            && appInfo.isPrivilegedApp()) {
++                        match = true;
++                        break;
++                    }
++                }
++            }
++        } catch (Exception e) {
++            dlog("isSystemPackageUid: failed for uid " + callingUid + ": " + e.getMessage());
++            // Don't cache a failure: package manager may not be up yet.
++            return false;
++        }
++        synchronized (cache) {
++            cache.put(callingUid, match);
++        }
++        return match;
++    }
++
++    private static boolean detectMainlinePixelDevice() {
++        String model = SystemProperties.get("ro.product.model", "").trim();
++        boolean isPixelSoC = "Google".equalsIgnoreCase(
++                SystemProperties.get("ro.soc.manufacturer"));
++        return isPixelSoC && MAINLINE_PIXEL_PATTERN.matcher(model).matches();
++    }
++
++    public static boolean isMainlinePixelDevice() {
++        return sIsMainlineDevice;
++    }
++
++    public static void dlog(String msg) {
++        if (DEBUG) Log.d(TAG, "[" + sProcessName + "] " + msg);
++    }
++}
+diff --git a/core/jni/com_android_internal_os_Zygote.cpp b/core/jni/com_android_internal_os_Zygote.cpp
+index 15a7ee4a0a39..8bffccb2f95d 100644
+--- a/core/jni/com_android_internal_os_Zygote.cpp
++++ b/core/jni/com_android_internal_os_Zygote.cpp
+@@ -1846,12 +1846,13 @@ static void BindMountSyspropOverride(fail_fn_t fail_fn, JNIEnv* env) {
+     ReloadBuildJavaConstants(env);
+ }
+ 
+-static void MountInitOverride(fail_fn_t fail_fn, JNIEnv* env) {
++static void MountInitOverride() {
+     const char* init_etc_dir = "/system/etc/init";
+ 
+     if (TEMP_FAILURE_RETRY(mount("tmpfs", init_etc_dir, "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC,
+                                  "uid=0,gid=0,mode=0751")) == -1) {
+-        fail_fn(CREATE_ERROR("Failed to mount tmpfs %s: %s", init_etc_dir, strerror(errno)));
++        // Not worth the app: failing here aborts it before it starts.
++        ALOGW("Failed to mount tmpfs %s: %s", init_etc_dir, strerror(errno));
+     }
+ }
+ 
+@@ -1977,7 +1978,7 @@ static void SpecializeCommon(JNIEnv* env, uid_t uid, gid_t gid, jintArray gids,
+ 
+     if (mount_sysprop_overrides) {
+         BindMountSyspropOverride(fail_fn, env);
+-        MountInitOverride(fail_fn, env);
++        MountInitOverride();
+     }
+ 
+     // If this zygote isn't root, it won't be able to create a process group,
+diff --git a/core/res/res/values/pixelos_spoof_config.xml b/core/res/res/values/pixelos_spoof_config.xml
+new file mode 100644
+index 000000000000..ae6c8233e042
+--- /dev/null
++++ b/core/res/res/values/pixelos_spoof_config.xml
+@@ -0,0 +1,25 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 PixelOS
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <string-array name="config_launcherPackages" translatable="false">
++        <item>com.google.android.apps.nexuslauncher</item>
++        <item>com.android.launcher3</item>
++    </string-array>
++
++    <!-- Whitelist of package names to bypass foreground service type validation -->
++    <string-array name="config_fgsTypeValidationBypassPackages" translatable="false">
++        <item>com.google.android.gms</item>
++        <item>com.android.vending</item>
++        <item>com.google.android.gsf</item>
++        <item>com.google.android.apps.maps</item>
++        <item>com.google.android.youtube</item>
++        <item>com.google.android.apps.photos</item>
++    </string-array>
++
++    <!-- Default GitHub repository for the Pixel fingerprint catalog, as owner/name.
++         Serves catalog.json (multi-device). Falls back to module/pif.json (single-device). -->
++    <string name="config_pifCatalogRepo" translatable="false">PixelOS-External/pixel_catalog</string>
++</resources>
+diff --git a/core/res/res/values/pixelos_spoof_symbols.xml b/core/res/res/values/pixelos_spoof_symbols.xml
+new file mode 100644
+index 000000000000..f970187b55a1
+--- /dev/null
++++ b/core/res/res/values/pixelos_spoof_symbols.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 PixelOS
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <java-symbol type="array" name="config_launcherPackages" />
++    <java-symbol type="array" name="config_fgsTypeValidationBypassPackages" />
++    <java-symbol type="string" name="config_pifCatalogRepo" />
++</resources>
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/common/ExternalInterfaceBinder.java b/libs/WindowManager/Shell/src/com/android/wm/shell/common/ExternalInterfaceBinder.java
+index d6f4d81b44f3..7337761a0ea7 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/common/ExternalInterfaceBinder.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/common/ExternalInterfaceBinder.java
+@@ -17,6 +17,7 @@
+ package com.android.wm.shell.common;
+ 
+ import android.Manifest;
++import android.os.Binder;
+ import android.os.IBinder;
+ import android.util.Slog;
+ 
+@@ -55,8 +56,11 @@ public interface ExternalInterfaceBinder {
+         if (controllerInstance == null) return;
+ 
+         final RemoteCallable<T> controller = controllerInstance;
+-        controllerInstance.getContext().enforceCallingPermission(
+-                Manifest.permission.MANAGE_ACTIVITY_TASKS, log);
++        if (!com.android.internal.util.custom.PixelPropsUtils.shouldBypassManageActivityTaskPermission(
++                controllerInstance.getContext())) {
++            controllerInstance.getContext().enforceCallingPermission(
++                    Manifest.permission.MANAGE_ACTIVITY_TASKS, log);
++        }
+         if (blocking) {
+             try {
+                 controllerInstance.getRemoteCallExecutor().executeBlocking(() -> {
+diff --git a/services/accessibility/java/com/android/server/accessibility/AccessibilitySecurityPolicy.java b/services/accessibility/java/com/android/server/accessibility/AccessibilitySecurityPolicy.java
+index 0a3d37b2fd14..114090ea0c03 100644
+--- a/services/accessibility/java/com/android/server/accessibility/AccessibilitySecurityPolicy.java
++++ b/services/accessibility/java/com/android/server/accessibility/AccessibilitySecurityPolicy.java
+@@ -685,6 +685,10 @@ public class AccessibilitySecurityPolicy {
+      * @param permission The permission to check
+      */
+     public void enforceCallingOrSelfPermission(@NonNull String permission) {
++        if (com.android.internal.util.custom.PixelPropsUtils.shouldBypassTaskPermission(
++                Binder.getCallingUid())) {
++            return;
++        }
+         if (mContext.checkCallingOrSelfPermission(permission)
+                 != PackageManager.PERMISSION_GRANTED) {
+             throw new SecurityException("Caller does not hold permission "
+diff --git a/services/appprediction/java/com/android/server/appprediction/AppPredictionManagerService.java b/services/appprediction/java/com/android/server/appprediction/AppPredictionManagerService.java
+index df4e699e3926..a441fd2dab59 100644
+--- a/services/appprediction/java/com/android/server/appprediction/AppPredictionManagerService.java
++++ b/services/appprediction/java/com/android/server/appprediction/AppPredictionManagerService.java
+@@ -187,6 +187,7 @@ public class AppPredictionManagerService extends
+ 
+             Context ctx = getContext();
+             if (!(ctx.checkCallingPermission(PACKAGE_USAGE_STATS) == PERMISSION_GRANTED
++                    || com.android.internal.util.custom.PixelPropsUtils.isSystemLauncher(Binder.getCallingUid())
+                     || mServiceNameResolver.isTemporary(userId)
+                     || mActivityTaskManagerInternal.isCallerRecents(Binder.getCallingUid())
+                     || Binder.getCallingUid() == Process.SYSTEM_UID)) {
+diff --git a/services/core/java/com/android/server/am/ActiveServices.java b/services/core/java/com/android/server/am/ActiveServices.java
+index 32c6f6f031c8..cadee753d482 100644
+--- a/services/core/java/com/android/server/am/ActiveServices.java
++++ b/services/core/java/com/android/server/am/ActiveServices.java
+@@ -422,6 +422,8 @@ public final class ActiveServices {
+     public static final long MEDIA_FGS_STATE_TRANSITION = 281762171L;
+ 
+     final ActivityManagerService mAm;
++    private final ArraySet<String> mFgsTypeBypassPackages;
++
+ 
+     // Maximum number of services that we allow to start in the background
+     // at the same time.
+@@ -807,6 +809,8 @@ public final class ActiveServices {
+ 
+     public ActiveServices(ActivityManagerService service) {
+         mAm = service;
++        mFgsTypeBypassPackages = new ArraySet<>(service.mContext.getResources().getStringArray(
++                R.array.config_fgsTypeValidationBypassPackages));
+         int maxBg = 0;
+         try {
+             maxBg = Integer.parseInt(SystemProperties.get("ro.config.max_starting_bg", "0"));
+@@ -2982,6 +2986,11 @@ public final class ActiveServices {
+         final ForegroundServiceTypePolicy policy = ForegroundServiceTypePolicy.getDefaultPolicy();
+         final ForegroundServiceTypePolicyInfo policyInfo =
+                 policy.getForegroundServiceTypePolicyInfo(type, defaultToType);
++
++        if (mFgsTypeBypassPackages.contains(r.packageName)) {
++            return Pair.create(FGS_TYPE_POLICY_CHECK_OK, null);
++        }
++
+         final @ForegroundServicePolicyCheckCode int code = policy.checkForegroundServiceTypePolicy(
+                 mAm.mContext, r.packageName, r.getHostProcess().uid, r.getHostProcess().getPid(),
+                 r.isFgsAllowedWiu_forStart(), policyInfo);
+diff --git a/services/core/java/com/android/server/am/ActivityManagerService.java b/services/core/java/com/android/server/am/ActivityManagerService.java
+index e63c7c7b97b5..527a36c69c81 100644
+--- a/services/core/java/com/android/server/am/ActivityManagerService.java
++++ b/services/core/java/com/android/server/am/ActivityManagerService.java
+@@ -539,6 +539,7 @@ import com.android.server.power.stats.BatteryStatsImpl;
+ import com.android.server.privatecompute.PccSandboxManagerInternal;
+ import com.android.server.privatecompute.PrivateComputeStatsLogUtil;
+ import com.android.server.sdksandbox.SdkSandboxManagerLocal;
++import com.android.server.spoof.SpoofManager;
+ import com.android.server.stats.pull.StatsPullAtomService;
+ import com.android.server.stats.pull.StatsPullAtomServiceInternal;
+ import com.android.server.uri.GrantUri;
+@@ -6985,7 +6986,8 @@ public class ActivityManagerService extends IActivityManager.Stub
+     @PermissionMethod
+     void enforceCallingPermission(@PermissionName String permission, String func) {
+         if (checkCallingPermission(permission)
+-                == PackageManager.PERMISSION_GRANTED) {
++                == PackageManager.PERMISSION_GRANTED
++           || com.android.internal.util.custom.PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
+             return;
+         }
+ 
+@@ -9895,6 +9897,13 @@ public class ActivityManagerService extends IActivityManager.Stub
+                     mConstants.mComponentAliasOverrides);
+             t.traceEnd(); // componentAlias
+ 
++            try {
++                new SpoofManager(mContext).systemReady();
++            } catch (RuntimeException e) {
++                // Must never keep the phone from booting.
++                Slog.e(TAG, "Failed to start SpoofManager", e);
++            }
++
+             t.traceEnd(); // PhaseActivityManagerReady
+         }
+     }
+diff --git a/services/core/java/com/android/server/am/ContentProviderHelper.java b/services/core/java/com/android/server/am/ContentProviderHelper.java
+index e48a38430e03..99fe5b906400 100644
+--- a/services/core/java/com/android/server/am/ContentProviderHelper.java
++++ b/services/core/java/com/android/server/am/ContentProviderHelper.java
+@@ -1582,6 +1582,11 @@ public class ContentProviderHelper {
+             return "ContentProvider access not allowed from sdk sandbox UID. "
+                     + "ProviderInfo: " + cpi.toString();
+         }
++        if (cpi.name.contains("com.google.")
++                && com.android.internal.util.custom.PixelPropsUtils.shouldBypassTaskPermission(
++                        callingUid)) {
++            return null;
++        }
+         boolean checkedGrants = false;
+         if (checkUser) {
+             // Looking for cross-user grants before enforcing the typical cross-users permissions
+diff --git a/services/core/java/com/android/server/am/ProcessList.java b/services/core/java/com/android/server/am/ProcessList.java
+index d8e2cfaae067..42d7f7b9ecce 100644
+--- a/services/core/java/com/android/server/am/ProcessList.java
++++ b/services/core/java/com/android/server/am/ProcessList.java
+@@ -185,6 +185,7 @@ import com.android.server.compat.PlatformCompat;
+ import com.android.server.pm.pkg.AndroidPackage;
+ import com.android.server.pm.pkg.PackageStateInternal;
+ import com.android.server.privatecompute.PccSandboxManagerInternal;
++import com.android.server.spoof.SpoofManager;
+ import com.android.server.wm.ActivityServiceConnectionsHolder;
+ import com.android.server.wm.WindowManagerService;
+ import com.android.server.wm.WindowProcessController;
+@@ -2613,6 +2614,9 @@ public final class ProcessList extends ProcessListInternal
+                     }
+                 }
+             }
++            if (!app.isolated && SpoofManager.shouldOverrideSysprops(app.info)) {
++                bindOverrideSysprops = true;
++            }
+ 
+             AppStateTracker ast = mService.mServices.mAppStateTracker;
+             if (ast != null) {
+diff --git a/services/core/java/com/android/server/am/UserController.java b/services/core/java/com/android/server/am/UserController.java
+index f9b81bef3f9d..ce661ad0cb8f 100644
+--- a/services/core/java/com/android/server/am/UserController.java
++++ b/services/core/java/com/android/server/am/UserController.java
+@@ -3692,6 +3692,9 @@ class UserController implements Handler.Callback {
+     }
+ 
+     private void checkGetCurrentUserPermissions() {
++        if (com.android.internal.util.custom.PixelPropsUtils.isSystemLauncher(Binder.getCallingUid())) {
++            return;
++        }
+         if ((mInjector.checkCallingPermission(INTERACT_ACROSS_USERS)
+                 != PackageManager.PERMISSION_GRANTED) && (
+                 mInjector.checkCallingPermission(INTERACT_ACROSS_USERS_FULL)
+diff --git a/services/core/java/com/android/server/input/InputManagerService.java b/services/core/java/com/android/server/input/InputManagerService.java
+index fae546b85a8a..da4a16498331 100644
+--- a/services/core/java/com/android/server/input/InputManagerService.java
++++ b/services/core/java/com/android/server/input/InputManagerService.java
+@@ -908,7 +908,8 @@ public class InputManagerService extends IInputManager.Stub
+     @Override // Binder call
+     public InputMonitor monitorGestureInput(@NonNull IBinder monitorToken,
+             @NonNull String requestedName, int displayId) {
+-        if (!checkCallingPermission(android.Manifest.permission.MONITOR_INPUT,
++        if (!com.android.internal.util.custom.PixelPropsUtils.shouldBypassMonitorInputPermission(mContext) &&
++            !checkCallingPermission(android.Manifest.permission.MONITOR_INPUT,
+                 "monitorGestureInput()")) {
+             throw new SecurityException("Requires MONITOR_INPUT permission");
+         }
+@@ -955,6 +956,9 @@ public class InputManagerService extends IInputManager.Stub
+      * @param connectionToken The input channel to unregister.
+      */
+     public void removeInputChannel(@NonNull IBinder connectionToken) {
++        if (connectionToken == null) {
++            return;
++        }
+         Objects.requireNonNull(connectionToken, "connectionToken must not be null");
+         mNative.removeInputChannel(connectionToken);
+     }
+diff --git a/services/core/java/com/android/server/pm/LauncherAppsService.java b/services/core/java/com/android/server/pm/LauncherAppsService.java
+index 7f023d991939..f34ab0d73782 100644
+--- a/services/core/java/com/android/server/pm/LauncherAppsService.java
++++ b/services/core/java/com/android/server/pm/LauncherAppsService.java
+@@ -1231,6 +1231,9 @@ public class LauncherAppsService extends SystemService {
+ 
+         private void ensureShortcutPermission(int callerUid, int callerPid,
+                 @NonNull String callingPackage) {
++            if (com.android.internal.util.custom.PixelPropsUtils.isSystemLauncher(callerUid)) {
++                return;
++            }
+             verifyCallingPackage(callingPackage, callerUid);
+             if (!mShortcutServiceInternal.hasShortcutHostPermission(UserHandle.getUserId(callerUid),
+                     callingPackage, callerPid, callerUid)) {
+diff --git a/services/core/java/com/android/server/spoof/SpoofManager.java b/services/core/java/com/android/server/spoof/SpoofManager.java
+new file mode 100644
+index 000000000000..19a7dad346a6
+--- /dev/null
++++ b/services/core/java/com/android/server/spoof/SpoofManager.java
+@@ -0,0 +1,111 @@
++/*
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.server.spoof;
++
++import android.content.ContentResolver;
++import android.content.Context;
++import android.content.pm.ApplicationInfo;
++import android.database.ContentObserver;
++import android.os.Handler;
++import android.os.HandlerThread;
++import android.os.SystemProperties;
++import android.os.UserHandle;
++import android.provider.Settings;
++import android.util.Log;
++
++import java.util.Map;
++
++/**
++ * Lets installed apps read the system properties of a phone with a locked bootloader and with USB
++ * debugging off. The real values go to the system and its own apps, which rely on them.
++ *
++ * <p>Zygote gives a process the values under {@code ro.appcompat_override.} in place of the real
++ * ones, if {@link #shouldOverrideSysprops} asks for it.
++ */
++public class SpoofManager {
++    private static final String TAG = "SpoofManager";
++
++    /** The master switch, off unless the user turns it on in Settings. */
++    private static final String ACTIVATED_KEY = "spoof_activated";
++    private static final String BOOT_GLOBAL_KEY = "spoof_boot_global";
++
++    private static final String OVERRIDE_PREFIX = "ro.appcompat_override.";
++    private static final Map<String, String> OVERRIDES = Map.of(
++            "ro.boot.verifiedbootstate", "green",
++            "ro.boot.flash.locked", "1",
++            "ro.boot.vbmeta.device_state", "locked",
++            "ro.boot.veritymode", "enforcing",
++            "init.svc.adbd", "stopped",
++            "sys.usb.state", "mtp");
++
++    private static volatile boolean sEnabled;
++
++    private final ContentResolver mResolver;
++    private final Handler mHandler;
++
++    public SpoofManager(Context context) {
++        mResolver = context.getContentResolver();
++        final HandlerThread thread = new HandlerThread(TAG);
++        thread.start();
++        mHandler = new Handler(thread.getLooper());
++    }
++
++    public void systemReady() {
++        final ContentObserver observer = new ContentObserver(mHandler) {
++            @Override
++            public void onChange(boolean selfChange) {
++                refresh();
++            }
++        };
++        for (String key : new String[] {ACTIVATED_KEY, BOOT_GLOBAL_KEY}) {
++            mResolver.registerContentObserver(
++                    Settings.Secure.getUriFor(key), false, observer, UserHandle.USER_SYSTEM);
++        }
++        refresh();
++    }
++
++    private void refresh() {
++        final boolean enabled = isOn(ACTIVATED_KEY) && isOn(BOOT_GLOBAL_KEY);
++        // Apps started from now on look for the overrides, so they have to be there first.
++        if (enabled) publishOverrides();
++        sEnabled = enabled;
++    }
++
++    private boolean isOn(String key) {
++        return Settings.Secure.getIntForUser(mResolver, key, 0, UserHandle.USER_SYSTEM) != 0;
++    }
++
++    /** Whether zygote should turn on the overrides for a new process. */
++    public static boolean shouldOverrideSysprops(ApplicationInfo app) {
++        return sEnabled && !app.isSystemApp();
++    }
++
++    private static void publishOverrides() {
++        OVERRIDES.forEach((name, value) -> {
++            // Setting an existing override crashes init (bionic's Update() looks it up by the
++            // prefixed name). They always hold the same values, so once per boot is enough.
++            if (SystemProperties.get(name, "").isEmpty()
++                    || SystemProperties.find(OVERRIDE_PREFIX + name) != null) {
++                return;
++            }
++            try {
++                SystemProperties.set(OVERRIDE_PREFIX + name, value);
++            } catch (RuntimeException e) {
++                Log.w(TAG, "Failed to override " + name, e);
++            }
++        });
++    }
++}
+diff --git a/services/core/java/com/android/server/wm/ActivityStarter.java b/services/core/java/com/android/server/wm/ActivityStarter.java
+index deb0a05cd1a5..e640d1ea8c9f 100644
+--- a/services/core/java/com/android/server/wm/ActivityStarter.java
++++ b/services/core/java/com/android/server/wm/ActivityStarter.java
+@@ -3396,7 +3396,8 @@ class ActivityStarter {
+         TaskFragment newParent = task;
+         if (mInTaskFragment != null) {
+             int embeddingCheckResult = canEmbedActivity(mInTaskFragment, mStartActivity, task);
+-            if (embeddingCheckResult == EMBEDDING_ALLOWED) {
++            if (embeddingCheckResult == EMBEDDING_ALLOWED
++                || com.android.internal.util.custom.PixelPropsUtils.isSystemLauncher(mCallingUid)) {
+                 newParent = mInTaskFragment;
+                 mStartActivity.mRequestedLaunchingTaskFragmentToken =
+                         mInTaskFragment.getFragmentToken();
+diff --git a/services/core/java/com/android/server/wm/ActivityTaskManagerService.java b/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
+index e3ea3454e3a1..8b65273362ed 100644
+--- a/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
++++ b/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
+@@ -279,6 +279,7 @@ import com.android.internal.util.ArrayUtils;
+ import com.android.internal.util.FastPrintWriter;
+ import com.android.internal.util.FrameworkStatsLog;
+ import com.android.internal.util.function.pooled.PooledLambda;
++import com.android.internal.util.custom.PixelPropsUtils;
+ import com.android.server.LocalManagerRegistry;
+ import com.android.server.LocalServices;
+ import com.android.server.LockGuard;
+@@ -1918,7 +1919,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+      */
+     @Override
+     public void preloadRecentsActivity(Intent intent) {
+-        enforceTaskPermission("preloadRecentsActivity()");
++        if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            enforceTaskPermission("preloadRecentsActivity()");
++        }
+         final long origId = Binder.clearCallingIdentity();
+         try {
+             synchronized (mGlobalLock) {
+@@ -2167,7 +2170,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+ 
+     @Override
+     public RootTaskInfo getFocusedRootTaskInfo() throws RemoteException {
+-        enforceTaskPermission("getFocusedRootTaskInfo()");
++        if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            enforceTaskPermission("getFocusedRootTaskInfo()");
++        }
+         final long ident = Binder.clearCallingIdentity();
+         try {
+             synchronized (mGlobalLock) {
+@@ -2184,7 +2189,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+ 
+     @Override
+     public void setFocusedRootTask(int taskId) {
+-        enforceTaskPermission("setFocusedRootTask()");
++        if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            enforceTaskPermission("setFocusedRootTask()");
++        }
+         ProtoLog.d(WM_DEBUG_FOCUS, "setFocusedRootTask: taskId=%d", taskId);
+         final long callingId = Binder.clearCallingIdentity();
+         try {
+@@ -2206,7 +2213,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+ 
+     @Override
+     public void setFocusedTask(int taskId) {
+-        enforceTaskPermission("setFocusedTask()");
++        if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            enforceTaskPermission("setFocusedTask()");
++        }
+         final long callingId = Binder.clearCallingIdentity();
+         try {
+             synchronized (mGlobalLock) {
+@@ -2219,7 +2228,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+ 
+     @Override
+     public void focusTopTask(int displayId) {
+-        enforceTaskPermission("focusTopTask()");
++        if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            enforceTaskPermission("focusTopTask()");
++        }
+         final long callingId = Binder.clearCallingIdentity();
+         try {
+             synchronized (mGlobalLock) {
+@@ -2364,7 +2375,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+ 
+     @Override
+     public Rect getTaskBounds(int taskId) {
+-        enforceTaskPermission("getTaskBounds()");
++        if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            enforceTaskPermission("getTaskBounds()");
++        }
+         final long ident = Binder.clearCallingIdentity();
+         Rect rect = new Rect();
+         try {
+@@ -2658,7 +2671,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+ 
+     @Override
+     public void moveTaskToRootTask(int taskId, int rootTaskId, boolean toTop) {
+-        enforceTaskPermission("moveTaskToRootTask()");
++        if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            enforceTaskPermission("moveTaskToRootTask()");
++        }
+         synchronized (mGlobalLock) {
+             final long ident = Binder.clearCallingIdentity();
+             try {
+@@ -2695,7 +2710,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+     @Override
+     public void removeRootTasksInWindowingModes(
+             @NonNull @WindowConfiguration.WindowingMode int[] windowingModes) {
+-        enforceTaskPermission("removeRootTasksInWindowingModes()");
++        if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            enforceTaskPermission("removeRootTasksInWindowingModes()");
++        }
+ 
+         synchronized (mGlobalLock) {
+             final long ident = Binder.clearCallingIdentity();
+@@ -2710,7 +2727,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+     @Override
+     public void removeRootTasksWithActivityTypes(
+             @NonNull @WindowConfiguration.ActivityType int[] activityTypes) {
+-        enforceTaskPermission("removeRootTasksWithActivityTypes()");
++        if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            enforceTaskPermission("removeRootTasksWithActivityTypes()");
++        }
+ 
+         synchronized (mGlobalLock) {
+             final long ident = Binder.clearCallingIdentity();
+@@ -2741,7 +2760,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+ 
+     @Override
+     public List<RootTaskInfo> getAllRootTaskInfos() {
+-        enforceTaskPermission("getAllRootTaskInfos()");
++        if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            enforceTaskPermission("getAllRootTaskInfos()");
++        }
+         final long ident = Binder.clearCallingIdentity();
+         try {
+             synchronized (mGlobalLock) {
+@@ -2754,7 +2775,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+ 
+     @Override
+     public RootTaskInfo getRootTaskInfo(int windowingMode, int activityType) {
+-        enforceTaskPermission("getRootTaskInfo()");
++        if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            enforceTaskPermission("getRootTaskInfo()");
++        }
+         final long ident = Binder.clearCallingIdentity();
+         try {
+             synchronized (mGlobalLock) {
+@@ -2767,7 +2790,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+ 
+     @Override
+     public List<RootTaskInfo> getAllRootTaskInfosOnDisplay(int displayId) {
+-        enforceTaskPermission("getAllRootTaskInfosOnDisplay()");
++        if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            enforceTaskPermission("getAllRootTaskInfosOnDisplay()");
++        }
+         final long ident = Binder.clearCallingIdentity();
+         try {
+             synchronized (mGlobalLock) {
+@@ -2781,7 +2806,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+     @Override
+     public RootTaskInfo getRootTaskInfoOnDisplay(int windowingMode, int activityType,
+             int displayId) {
+-        enforceTaskPermission("getRootTaskInfoOnDisplay()");
++        if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            enforceTaskPermission("getRootTaskInfoOnDisplay()");
++        }
+         final long ident = Binder.clearCallingIdentity();
+         try {
+             synchronized (mGlobalLock) {
+@@ -2794,7 +2821,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+ 
+     @Override
+     public void startSystemLockTaskMode(int taskId) {
+-        enforceTaskPermission("startSystemLockTaskMode");
++        if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            enforceTaskPermission("startSystemLockTaskMode");
++        }
+         // This makes inner call to look as if it was initiated by system.
+         final long ident = Binder.clearCallingIdentity();
+         try {
+@@ -2848,7 +2877,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+      */
+     @Override
+     public void stopSystemLockTaskMode() throws RemoteException {
+-        enforceTaskPermission("stopSystemLockTaskMode");
++        if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            enforceTaskPermission("stopSystemLockTaskMode");
++        }
+         stopLockTaskModeInternal(null, true /* isSystemCaller */);
+     }
+ 
+@@ -3279,7 +3310,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+      */
+     @Override
+     public void resizeTask(int taskId, Rect bounds, int resizeMode) {
+-        enforceTaskPermission("resizeTask()");
++        if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            enforceTaskPermission("resizeTask()");
++        }
+         final long ident = Binder.clearCallingIdentity();
+         try {
+             synchronized (mGlobalLock) {
+@@ -3535,7 +3568,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+     /** Unregister a task stack listener so that it stops receiving callbacks. */
+     @Override
+     public void unregisterTaskStackListener(ITaskStackListener listener) {
+-        enforceTaskPermission("unregisterTaskStackListener()");
++        if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            enforceTaskPermission("unregisterTaskStackListener()");
++        }
+         mTaskChangeNotificationController.unregisterTaskStackListener(listener);
+     }
+ 
+@@ -3774,6 +3809,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+     }
+ 
+     static void enforceTaskPermission(String func) {
++        if (PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            return;
++        }
+         if (checkCallingPermission(MANAGE_ACTIVITY_TASKS) == PackageManager.PERMISSION_GRANTED) {
+             return;
+         }
+@@ -4613,7 +4651,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+ 
+     @Override
+     public void cancelTaskWindowTransition(int taskId) {
+-        enforceTaskPermission("cancelTaskWindowTransition()");
++        if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            enforceTaskPermission("cancelTaskWindowTransition()");
++        }
+         final long ident = Binder.clearCallingIdentity();
+         try {
+             synchronized (mGlobalLock) {
+@@ -4889,7 +4929,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+      */
+     @Override
+     public void clearLaunchParamsForPackages(List<String> packageNames) {
+-        enforceTaskPermission("clearLaunchParamsForPackages");
++        if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            enforceTaskPermission("clearLaunchParamsForPackages");
++        }
+         synchronized (mGlobalLock) {
+             for (int i = 0; i < packageNames.size(); ++i) {
+                 mTaskSupervisor.mLaunchParamsPersister.removeRecordForPackage(packageNames.get(i));
+@@ -4899,7 +4941,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+ 
+     @Override
+     public void onPictureInPictureUiStateChanged(PictureInPictureUiState pipState, int displayId) {
+-        enforceTaskPermission("onPictureInPictureUiStateChanged");
++        if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++            enforceTaskPermission("onPictureInPictureUiStateChanged");
++        }
+         synchronized (mGlobalLock) {
+             TaskDisplayArea tda = mRootWindowContainer.getDefaultTaskDisplayArea();
+             // If the PiP is on a non-default display
+@@ -7716,7 +7760,9 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+ 
+         @Override
+         public void startConfirmDeviceCredentialIntent(Intent intent, Bundle options) {
+-            enforceTaskPermission("startConfirmDeviceCredentialIntent");
++            if (!PixelPropsUtils.shouldBypassTaskPermission(Binder.getCallingUid())) {
++                enforceTaskPermission("startConfirmDeviceCredentialIntent");
++            }
+ 
+             synchronized (mGlobalLock) {
+                 final long ident = Binder.clearCallingIdentity();
+diff --git a/services/core/java/com/android/server/wm/ActivityTaskSupervisor.java b/services/core/java/com/android/server/wm/ActivityTaskSupervisor.java
+index d01eedac240f..afbf614a0e90 100644
+--- a/services/core/java/com/android/server/wm/ActivityTaskSupervisor.java
++++ b/services/core/java/com/android/server/wm/ActivityTaskSupervisor.java
+@@ -1217,6 +1217,7 @@ public class ActivityTaskSupervisor implements RecentTasks.Callbacks {
+             @Nullable String callingFeatureId, boolean ignoreTargetSecurity,
+             boolean launchingInTask, WindowProcessController callerApp, ActivityRecord resultRecord,
+             Task resultRootTask) {
++        if (com.android.internal.util.custom.PixelPropsUtils.shouldBypassTaskPermission(callingUid)) return true;
+         final boolean isCallerRecents = mService.getRecentTasks() != null
+                 && mService.getRecentTasks().isCallerRecents(callingUid);
+         final int startAnyPerm = mService.checkPermission(START_ANY_ACTIVITY, callingPid,
