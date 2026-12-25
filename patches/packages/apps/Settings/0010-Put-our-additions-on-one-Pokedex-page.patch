@@ -1,0 +1,574 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:23:32 +0530
+Subject: [PATCH 10/11] Put our additions on one Pokedex page
+
+---
+ res/drawable/ic_homepage_pokedex.xml          |  20 ++
+ res/drawable/ic_settings_pokedex.xml          |  21 ++
+ .../ic_settings_pokedex_expressive.xml        |  63 ++++++
+ res/values/colors.xml                         |   1 +
+ res/values/pokedex_settings_strings.xml       |  43 ++++
+ res/values/pokedex_strings.xml                |   8 +
+ res/xml/my_device_info.xml                    |   6 +
+ res/xml/pokedex_settings.xml                  | 185 ++++++++++++++++++
+ res/xml/top_level_settings.xml                |   9 +
+ res/xml/top_level_settings_expressive.xml     |   9 +
+ .../top_level_settings_expressive_desktop.xml |   9 +
+ .../core/gateway/SettingsGateway.java         |   2 +
+ .../settings/pokedex/PokedexSettings.java     |  48 +++++
+ 13 files changed, 424 insertions(+)
+ create mode 100644 res/drawable/ic_homepage_pokedex.xml
+ create mode 100644 res/drawable/ic_settings_pokedex.xml
+ create mode 100644 res/drawable/ic_settings_pokedex_expressive.xml
+ create mode 100644 res/values/pokedex_strings.xml
+ create mode 100644 res/xml/pokedex_settings.xml
+ create mode 100644 src/com/android/settings/pokedex/PokedexSettings.java
+
+diff --git a/res/drawable/ic_homepage_pokedex.xml b/res/drawable/ic_homepage_pokedex.xml
+new file mode 100644
+index 00000000000..530919cd757
+--- /dev/null
++++ b/res/drawable/ic_homepage_pokedex.xml
+@@ -0,0 +1,20 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++
++    <item>
++        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
++            android:width="@dimen/dashboard_tile_image_size"
++            android:height="@dimen/dashboard_tile_image_size"
++            android:color="@color/homepage_pokedex_background" />
++    </item>
++
++    <!-- Nothing cuts this to the shape, so it stays inside one by itself. -->
++    <item
++        android:width="@dimen/dashboard_tile_image_size"
++        android:height="@dimen/dashboard_tile_image_size"
++        android:drawable="@drawable/ic_settings_pokedex_expressive" />
++</layer-list>
+diff --git a/res/drawable/ic_settings_pokedex.xml b/res/drawable/ic_settings_pokedex.xml
+new file mode 100644
+index 00000000000..920d872994a
+--- /dev/null
++++ b/res/drawable/ic_settings_pokedex.xml
+@@ -0,0 +1,21 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<!-- The face of ic_settings_pokedex_expressive in one colour, cut out of its case. -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24"
++    android:tint="?android:attr/colorControlNormal">
++    <!-- Case, lens, lights, hinge, screen, button, pad and D-pad. -->
++    <path
++        android:fillColor="@android:color/white"
++        android:fillType="evenOdd"
++        android:pathData="M5.5,1.5h13a3.5,3.5 0,0 1,3.5 3.5v14a3.5,3.5 0,0 1,-3.5 3.5h-13a3.5,3.5 0,0 1,-3.5 -3.5v-14a3.5,3.5 0,0 1,3.5 -3.5ZM4.3,6a3,3 0,1 0,6 0a3,3 0,1 0,-6 0ZM11.75,4.7a0.95,0.95 0,1 0,1.9 0a0.95,0.95 0,1 0,-1.9 0ZM14.55,4.7a0.95,0.95 0,1 0,1.9 0a0.95,0.95 0,1 0,-1.9 0ZM17.35,4.7a0.95,0.95 0,1 0,1.9 0a0.95,0.95 0,1 0,-1.9 0ZM2,10.4H11L13.2,8.2H22V9.3H13.65L11.45,11.5H2ZM6.3,12.9H17.7a0.8,0.8 0,0 1,0.8 0.8V16.4a0.8,0.8 0,0 1,-0.8 0.8H7.7L5.5,15V13.7a0.8,0.8 0,0 1,0.8 -0.8ZM5.8,19.9a1.1,1.1 0,1 0,2.2 0a1.1,1.1 0,1 0,-2.2 0ZM10.2,19.2h3.4v1.4h-3.4ZM16.45,18.4h1.1v0.95h0.95v1.1h-0.95v0.95h-1.1v-0.95h-0.95v-1.1h0.95Z" />
++    <path
++        android:fillColor="@android:color/white"
++        android:pathData="M5.5,6a1.8,1.8 0,1 0,3.6 0a1.8,1.8 0,1 0,-3.6 0Z" />
++</vector>
+diff --git a/res/drawable/ic_settings_pokedex_expressive.xml b/res/drawable/ic_settings_pokedex_expressive.xml
+new file mode 100644
+index 00000000000..5d5c775b912
+--- /dev/null
++++ b/res/drawable/ic_settings_pokedex_expressive.xml
+@@ -0,0 +1,63 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<!-- The front of a Pokedex. The red of its case is the shape of the icon, behind this. -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:fillColor="#FF8E1218"
++        android:pathData="M1.2,15.4H17.2L21.4,11.2H37.8V12.6H22L17.8,16.8H1.2Z" />
++    <path
++        android:fillColor="#FFFFFFFF"
++        android:pathData="M7.7,8.9a4.7,4.7 0,1 0,9.4 0a4.7,4.7 0,1 0,-9.4 0Z" />
++    <path
++        android:fillColor="#FF1E88E5"
++        android:pathData="M8.7,8.9a3.7,3.7 0,1 0,7.4 0a3.7,3.7 0,1 0,-7.4 0Z" />
++    <path
++        android:fillColor="#FF90D5FF"
++        android:pathData="M10,7.7a1.2,1.2 0,1 0,2.4 0a1.2,1.2 0,1 0,-2.4 0Z" />
++    <path
++        android:fillColor="#FF7A0F14"
++        android:pathData="M18.9,6.4a1.5,1.5 0,1 0,3 0a1.5,1.5 0,1 0,-3 0Z" />
++    <path
++        android:fillColor="#FFFF6B62"
++        android:pathData="M19.35,6.4a1.05,1.05 0,1 0,2.1 0a1.05,1.05 0,1 0,-2.1 0Z" />
++    <path
++        android:fillColor="#FF7A0F14"
++        android:pathData="M22.9,6.4a1.5,1.5 0,1 0,3 0a1.5,1.5 0,1 0,-3 0Z" />
++    <path
++        android:fillColor="#FFFFD43B"
++        android:pathData="M23.35,6.4a1.05,1.05 0,1 0,2.1 0a1.05,1.05 0,1 0,-2.1 0Z" />
++    <path
++        android:fillColor="#FF7A0F14"
++        android:pathData="M26.9,6.4a1.5,1.5 0,1 0,3 0a1.5,1.5 0,1 0,-3 0Z" />
++    <path
++        android:fillColor="#FF4CD964"
++        android:pathData="M27.35,6.4a1.05,1.05 0,1 0,2.1 0a1.05,1.05 0,1 0,-2.1 0Z" />
++    <path
++        android:fillColor="#FFF4F4F4"
++        android:pathData="M10.6,18.6H29.4a1.2,1.2 0,0 1,1.2 1.2V28.4a1.2,1.2 0,0 1,-1.2 1.2H12.6L9.4,26.4V19.8a1.2,1.2 0,0 1,1.2 -1.2Z" />
++    <path
++        android:fillColor="#FF22313A"
++        android:pathData="M12.3,20.4h15.4a0.7,0.7 0,0 1,0.7 0.7v4.8a0.7,0.7 0,0 1,-0.7 0.7h-15.4a0.7,0.7 0,0 1,-0.7 -0.7v-4.8a0.7,0.7 0,0 1,0.7 -0.7Z" />
++    <path
++        android:fillColor="#FFE3262E"
++        android:pathData="M13.45,28.1a0.75,0.75 0,1 0,1.5 0a0.75,0.75 0,1 0,-1.5 0Z" />
++    <path
++        android:fillColor="#FF9AA0A6"
++        android:pathData="M23.4,27.4h4.6v.55h-4.6ZM23.4,28.4h4.6v.55h-4.6Z" />
++    <path
++        android:fillColor="#FF1C1C1E"
++        android:pathData="M10.6,33a1.8,1.8 0,1 0,3.6 0a1.8,1.8 0,1 0,-3.6 0Z" />
++    <path
++        android:fillColor="#FF66BB6A"
++        android:pathData="M17.1,32.2h5.2a0.5,0.5 0,0 1,0.5 0.5v2.2a0.5,0.5 0,0 1,-0.5 0.5h-5.2a0.5,0.5 0,0 1,-0.5 -0.5v-2.2a0.5,0.5 0,0 1,0.5 -0.5Z" />
++    <path
++        android:fillColor="#FF1C1C1E"
++        android:pathData="M26.6,30.8h1.8v1.7h1.7v1.8h-1.7v1.7h-1.8v-1.7h-1.7v-1.8h1.7Z" />
++</vector>
+diff --git a/res/values/colors.xml b/res/values/colors.xml
+index 4d076e2b82d..6b6ba7edd3e 100644
+--- a/res/values/colors.xml
++++ b/res/values/colors.xml
+@@ -77,6 +77,7 @@
+     <color name="homepage_battery_foreground">@color/homepage_green_fg</color>
+     <color name="homepage_battery_background">@color/homepage_green_bg</color>
+     <color name="homepage_system_foreground">@color/homepage_grey_fg</color>
++    <color name="homepage_pokedex_background">#FFE3262E</color>
+     <color name="homepage_system_background">@color/homepage_grey_bg</color>
+     <color name="homepage_about_foreground">@color/homepage_grey_fg</color>
+     <color name="homepage_about_background">@color/homepage_grey_bg</color>
+diff --git a/res/values/pokedex_settings_strings.xml b/res/values/pokedex_settings_strings.xml
+index 4f0ecff7585..473842081f5 100644
+--- a/res/values/pokedex_settings_strings.xml
++++ b/res/values/pokedex_settings_strings.xml
+@@ -4,6 +4,43 @@
+      SPDX-License-Identifier: Apache-2.0
+ -->
+ <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
++    <string name="pokedex_settings_title">Pokedex</string>
++    <string name="pokedex_settings_summary">Dynamic Island, Quick Settings styles, emoji</string>
++    <string name="pokedex_look_category_title">Look and feel</string>
++    <string name="pokedex_system_category_title">System</string>
++    <string name="pokedex_lock_glance_title">Smartspace on the lock screen</string>
++    <string name="pokedex_lock_glance_summary">Date, weather and your next event or alarm, without Google</string>
++    <string name="pokedex_lockscreen_weather_enabled_title">Weather</string>
++    <string name="pokedex_lockscreen_weather_enabled_summary">Show the current weather on the lock screen</string>
++    <string name="pokedex_lockscreen_weather_location_title">Current location</string>
++    <string name="pokedex_lockscreen_weather_location_summary">Show where the weather is for</string>
++    <string name="pokedex_lockscreen_weather_text_title">Current condition</string>
++    <string name="pokedex_lockscreen_weather_text_summary">Show the weather in words</string>
++    <string name="pokedex_lockscreen_weather_wind_info_title">Wind</string>
++    <string name="pokedex_lockscreen_weather_wind_info_summary">Show the wind speed and direction</string>
++    <string name="pokedex_lockscreen_weather_humidity_info_title">Humidity</string>
++    <string name="pokedex_lockscreen_weather_humidity_info_summary">Show the humidity in percent</string>
++    <string name="pokedex_lock_glance_weather_title">Weather source and location</string>
++    <string name="pokedex_lock_glance_weather_summary">Turn on the weather here first</string>
++    <string name="pokedex_lock_player_title">Player at the bottom of the lock screen</string>
++    <string name="pokedex_lock_player_summary">Above the fingerprint sensor, so the large clock can stay while music plays</string>
++    <string name="pokedex_lock_player_style_title">Player size</string>
++    <string name="pokedex_lock_player_style_large">Large</string>
++    <string name="pokedex_lock_player_style_compact">Compact</string>
++    <string-array name="pokedex_lock_player_style_entries" translatable="false">
++        <item>@string/pokedex_lock_player_style_large</item>
++        <item>@string/pokedex_lock_player_style_compact</item>
++    </string-array>
++    <string-array name="pokedex_lock_player_style_values" translatable="false">
++        <item>0</item>
++        <item>1</item>
++    </string-array>
++    <string name="pokedex_lock_player_enlarge_title">Tap the cover to enlarge it</string>
++    <string name="pokedex_lock_player_enlarge_summary">In the large player, while there are no notifications</string>
++    <string name="pokedex_home_glance_title">At A Glance on the home screen</string>
++    <string name="pokedex_home_glance_summary">Date, weather and the song playing, in the top row. Opens the home settings</string>
++    <string name="pokedex_recents_title">Recent apps</string>
++    <string name="pokedex_recents_summary">Scaling cards, a Clear all button and memory in use. Opens the home settings</string>
+     <string name="pokedex_emoji_title">System emoji</string>
+     <string name="pokedex_emoji_default">Android\u2019s own. Tap to download others or use a font file</string>
+     <string name="pokedex_emoji_pick">Choose a font file</string>
+@@ -14,4 +51,10 @@
+     <string name="pokedex_emoji_offline">Could not load the emoji list. You can still choose a file</string>
+     <string name="pokedex_emoji_download"><xliff:g id="name" example="Twemoji">%1$s</xliff:g> (<xliff:g id="size" example="4 MB">%2$s</xliff:g>)</string>
+     <string name="pokedex_emoji_downloading">Downloading, <xliff:g id="percent" example="40">%1$d</xliff:g>%%</string>
++    <string name="pokedex_phone_category_title">Phone</string>
++    <string name="pokedex_dialer_expressive_title">New phone app design</string>
++    <string name="pokedex_dialer_expressive_summary">Call history with other apps, notes, answer buttons and looking busy for one person</string>
++    <string name="pokedex_dialer_app_calls_title">App calls in history</string>
++    <string name="pokedex_dialer_app_calls_summary">Shows WhatsApp, Telegram and other app calls beside normal ones, from now on</string>
++
+ </resources>
+diff --git a/res/values/pokedex_strings.xml b/res/values/pokedex_strings.xml
+new file mode 100644
+index 00000000000..ee08861ea2e
+--- /dev/null
++++ b/res/values/pokedex_strings.xml
+@@ -0,0 +1,8 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <string name="about_phone_footer_credit">with love by fruitzail</string>
++</resources>
+diff --git a/res/xml/my_device_info.xml b/res/xml/my_device_info.xml
+index 9148a9d23f1..476409f48ca 100644
+--- a/res/xml/my_device_info.xml
++++ b/res/xml/my_device_info.xml
+@@ -236,4 +236,10 @@
+             settings:controller="com.android.settings.deviceinfo.BuildNumberPreferenceController"/>
+     </PreferenceCategory>
+ 
++    <com.android.settingslib.widget.FooterPreference
++        android:key="pokedex_credit_footer"
++        android:order="9999"
++        android:title="@string/about_phone_footer_credit"
++        android:selectable="false" />
++
+ </PreferenceScreen>
+diff --git a/res/xml/pokedex_settings.xml b/res/xml/pokedex_settings.xml
+new file mode 100644
+index 00000000000..ead896109cc
+--- /dev/null
++++ b/res/xml/pokedex_settings.xml
+@@ -0,0 +1,185 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 fruitzail
++     SPDX-License-Identifier: Apache-2.0
++-->
++<PreferenceScreen
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:settings="http://schemas.android.com/apk/res-auto"
++    android:key="pokedex_settings"
++    android:title="@string/pokedex_settings_title">
++
++    <PreferenceCategory
++        android:key="pokedex_look_category"
++        android:title="@string/pokedex_look_category_title">
++
++        <Preference
++            android:key="dynamic_island_settings"
++            android:title="@string/dynamic_island_title"
++            android:summary="@string/dynamic_island_summary"
++            android:fragment="com.android.settings.display.DynamicIslandSettings" />
++
++        <Preference
++            android:key="blur_look_settings"
++            android:title="@string/blur_look_title"
++            android:summary="@string/blur_look_summary"
++            android:fragment="com.android.settings.pokedex.BlurLookSettings" />
++
++        <Preference
++            android:key="theme_color_settings"
++            android:title="@string/theme_color_title"
++            android:summary="@string/theme_color_summary"
++            android:fragment="com.android.settings.pokedex.ThemeColorSettings" />
++
++        <SwitchPreferenceCompat
++            android:key="display_white_balance"
++            android:title="@string/adaptive_colors_title"
++            android:summary="@string/adaptive_colors_summary"
++            settings:controller="com.android.settings.display.DisplayWhiteBalancePreferenceController" />
++
++        <Preference
++            android:key="quick_settings_look"
++            android:title="@string/quick_settings_look_title"
++            android:summary="@string/quick_settings_look_summary"
++            android:fragment="com.android.settings.pokedex.QuickSettingsSettings" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="lock_glance"
++            android:title="@string/pokedex_lock_glance_title"
++            android:summary="@string/pokedex_lock_glance_summary"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="lockscreen_weather_enabled"
++            android:title="@string/pokedex_lockscreen_weather_enabled_title"
++            android:summary="@string/pokedex_lockscreen_weather_enabled_summary"
++            android:dependency="lock_glance"
++            android:defaultValue="true" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="lockscreen_weather_location"
++            android:title="@string/pokedex_lockscreen_weather_location_title"
++            android:summary="@string/pokedex_lockscreen_weather_location_summary"
++            android:dependency="lockscreen_weather_enabled"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="lockscreen_weather_text"
++            android:title="@string/pokedex_lockscreen_weather_text_title"
++            android:summary="@string/pokedex_lockscreen_weather_text_summary"
++            android:dependency="lockscreen_weather_enabled"
++            android:defaultValue="true" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="lockscreen_weather_wind_info"
++            android:title="@string/pokedex_lockscreen_weather_wind_info_title"
++            android:summary="@string/pokedex_lockscreen_weather_wind_info_summary"
++            android:dependency="lockscreen_weather_enabled"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="lockscreen_weather_humidity_info"
++            android:title="@string/pokedex_lockscreen_weather_humidity_info_title"
++            android:summary="@string/pokedex_lockscreen_weather_humidity_info_summary"
++            android:dependency="lockscreen_weather_enabled"
++            android:defaultValue="false" />
++
++        <Preference
++            android:key="lock_glance_weather"
++            android:title="@string/pokedex_lock_glance_weather_title"
++            android:summary="@string/pokedex_lock_glance_weather_summary">
++            <intent
++                android:action="android.intent.action.MAIN"
++                android:targetPackage="org.omnirom.omnijaws"
++                android:targetClass="org.omnirom.omnijaws.SettingsActivity" />
++        </Preference>
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="lock_player"
++            android:title="@string/pokedex_lock_player_title"
++            android:summary="@string/pokedex_lock_player_summary"
++            android:defaultValue="false" />
++
++        <com.android.settings.display.island.SystemSettingListPreference
++            android:key="lock_player_style"
++            android:title="@string/pokedex_lock_player_style_title"
++            android:summary="%s"
++            android:dependency="lock_player"
++            android:entries="@array/pokedex_lock_player_style_entries"
++            android:entryValues="@array/pokedex_lock_player_style_values"
++            android:defaultValue="0" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="lock_player_enlarge_cover"
++            android:title="@string/pokedex_lock_player_enlarge_title"
++            android:summary="@string/pokedex_lock_player_enlarge_summary"
++            android:dependency="lock_player"
++            android:defaultValue="true" />
++
++        <Preference
++            android:key="home_glance"
++            android:title="@string/pokedex_home_glance_title"
++            android:summary="@string/pokedex_home_glance_summary">
++            <intent
++                android:action="android.intent.action.APPLICATION_PREFERENCES"
++                android:targetPackage="com.android.launcher3"
++                android:targetClass="com.android.launcher3.settings.SettingsActivity">
++                <extra
++                    android:name=":settings:fragment_args_key"
++                    android:value="pref_quickspace" />
++            </intent>
++        </Preference>
++
++        <Preference
++            android:key="recents_options"
++            android:title="@string/pokedex_recents_title"
++            android:summary="@string/pokedex_recents_summary">
++            <intent
++                android:action="android.intent.action.APPLICATION_PREFERENCES"
++                android:targetPackage="com.android.launcher3"
++                android:targetClass="com.android.launcher3.settings.SettingsActivity">
++                <extra
++                    android:name=":settings:fragment_args_key"
++                    android:value="pref_recents_scroll_scale" />
++            </intent>
++        </Preference>
++
++        <Preference
++            android:key="system_emoji"
++            android:title="@string/pokedex_emoji_title"
++            android:summary="@string/pokedex_emoji_default" />
++    </PreferenceCategory>
++
++    <PreferenceCategory
++        android:key="pokedex_phone_category"
++        android:title="@string/pokedex_phone_category_title">
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="dialer_expressive"
++            android:title="@string/pokedex_dialer_expressive_title"
++            android:summary="@string/pokedex_dialer_expressive_summary"
++            android:defaultValue="true" />
++
++        <com.android.settings.display.island.SystemSettingSwitchPreference
++            android:key="dialer_app_calls"
++            android:title="@string/pokedex_dialer_app_calls_title"
++            android:summary="@string/pokedex_dialer_app_calls_summary"
++            android:defaultValue="false" />
++    </PreferenceCategory>
++
++    <PreferenceCategory
++        android:key="pokedex_system_category"
++        android:title="@string/pokedex_system_category_title">
++
++        <Preference
++            android:key="spoofing_settings"
++            android:title="@string/spoofing_title"
++            android:summary="@string/spoofing_summary"
++            android:fragment="com.android.settings.system.spoof.SpoofingSettings" />
++    </PreferenceCategory>
++
++    <com.android.settingslib.widget.FooterPreference
++        android:key="pokedex_footer"
++        android:title="@string/about_phone_footer_credit"
++        android:selectable="false" />
++</PreferenceScreen>
+diff --git a/res/xml/top_level_settings.xml b/res/xml/top_level_settings.xml
+index 93f4c9fa963..3a5730cc62c 100644
+--- a/res/xml/top_level_settings.xml
++++ b/res/xml/top_level_settings.xml
+@@ -146,6 +146,15 @@
+             settings:highlightableMenuKey="@string/menu_key_battery"
+             settings:controller="com.android.settings.fuelgauge.TopLevelBatteryPreferenceController"/>
+ 
++        <com.android.settings.widget.HomepagePreference
++            android:fragment="com.android.settings.pokedex.PokedexSettings"
++            android:icon="@drawable/ic_settings_pokedex"
++            android:key="top_level_pokedex"
++            android:order="-25"
++            android:title="@string/pokedex_settings_title"
++            android:summary="@string/pokedex_settings_summary"/>
++
++
+         <com.android.settings.widget.HomepagePreference
+             android:fragment="com.android.settings.system.SystemDashboardFragment"
+             android:icon="@drawable/ic_settings_system_dashboard_filled"
+diff --git a/res/xml/top_level_settings_expressive.xml b/res/xml/top_level_settings_expressive.xml
+index 818c59b66f2..30781c4795b 100644
+--- a/res/xml/top_level_settings_expressive.xml
++++ b/res/xml/top_level_settings_expressive.xml
+@@ -138,6 +138,15 @@
+             settings:highlightableMenuKey="@string/menu_key_battery"
+             settings:controller="com.android.settings.fuelgauge.TopLevelBatteryPreferenceController"/>
+ 
++        <com.android.settings.widget.HomepagePreference
++            android:fragment="com.android.settings.pokedex.PokedexSettings"
++            android:icon="@drawable/ic_homepage_pokedex"
++            android:key="top_level_pokedex"
++            android:order="-25"
++            android:title="@string/pokedex_settings_title"
++            android:summary="@string/pokedex_settings_summary"/>
++
++
+         <com.android.settings.widget.HomepagePreference
+             android:fragment="com.android.settings.system.SystemDashboardFragment"
+             android:icon="@drawable/ic_homepage_system_dashboard"
+diff --git a/res/xml/top_level_settings_expressive_desktop.xml b/res/xml/top_level_settings_expressive_desktop.xml
+index 16335e2de93..aeba3ea71d2 100644
+--- a/res/xml/top_level_settings_expressive_desktop.xml
++++ b/res/xml/top_level_settings_expressive_desktop.xml
+@@ -137,6 +137,15 @@
+             settings:highlightableMenuKey="@string/menu_key_battery"
+             settings:controller="com.android.settings.fuelgauge.TopLevelBatteryPreferenceController"/>
+ 
++        <com.android.settings.widget.HomepagePreference
++            android:fragment="com.android.settings.pokedex.PokedexSettings"
++            android:icon="@drawable/ic_homepage_pokedex"
++            android:key="top_level_pokedex"
++            android:order="-25"
++            android:title="@string/pokedex_settings_title"
++            android:summary="@string/pokedex_settings_summary"/>
++
++
+         <com.android.settings.widget.HomepagePreference
+             android:fragment="com.android.settings.system.SystemDashboardFragment"
+             android:icon="@drawable/ic_homepage_system_dashboard"
+diff --git a/src/com/android/settings/core/gateway/SettingsGateway.java b/src/com/android/settings/core/gateway/SettingsGateway.java
+index 2a05a30620c..a8c4ca5afd3 100644
+--- a/src/com/android/settings/core/gateway/SettingsGateway.java
++++ b/src/com/android/settings/core/gateway/SettingsGateway.java
+@@ -205,6 +205,7 @@ import com.android.settings.supervision.SupervisionDashboardFragment;
+ import com.android.settings.support.SupportDashboardActivity;
+ import com.android.settings.system.ResetDashboardFragment;
+ import com.android.settings.system.ShadePanelsFragment;
++import com.android.settings.pokedex.PokedexSettings;
+ import com.android.settings.system.SystemDashboardFragment;
+ import com.android.settings.tts.TextToSpeechSettings;
+ import com.android.settings.users.UserSettings;
+@@ -364,6 +365,7 @@ public class SettingsGateway {
+             AutomaticStorageManagerSettings.class.getName(),
+             StorageDashboardFragment.class.getName(),
+             SystemDashboardFragment.class.getName(),
++            PokedexSettings.class.getName(),
+             NetworkDashboardFragment.class.getName(),
+             ConnectedDeviceDashboardFragment.class.getName(),
+             UsbDetailsFragment.class.getName(),
+diff --git a/src/com/android/settings/pokedex/PokedexSettings.java b/src/com/android/settings/pokedex/PokedexSettings.java
+new file mode 100644
+index 00000000000..53cf4c70e17
+--- /dev/null
++++ b/src/com/android/settings/pokedex/PokedexSettings.java
+@@ -0,0 +1,48 @@
++/*
++ * SPDX-FileCopyrightText: 2026 fruitzail
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.pokedex;
++
++import android.app.settings.SettingsEnums;
++import android.os.Bundle;
++
++import com.android.settings.R;
++import com.android.settings.dashboard.DashboardFragment;
++import com.android.settings.search.BaseSearchIndexProvider;
++import com.android.settingslib.search.SearchIndexable;
++
++/** One page for everything this ROM adds: the Dynamic Island, Quick Settings styles and spoofing. */
++@SearchIndexable
++public class PokedexSettings extends DashboardFragment {
++
++    private static final String TAG = "PokedexSettings";
++
++    private SystemEmojiController mEmojiController;
++
++    @Override
++    public void onCreate(Bundle icicle) {
++        mEmojiController = new SystemEmojiController(this);
++        super.onCreate(icicle);
++        mEmojiController.attach(findPreference("system_emoji"));
++    }
++
++    @Override
++    protected int getPreferenceScreenResId() {
++        return R.xml.pokedex_settings;
++    }
++
++    @Override
++    protected String getLogTag() {
++        return TAG;
++    }
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.SETTINGS_SYSTEM_CATEGORY;
++    }
++
++    public static final BaseSearchIndexProvider SEARCH_INDEX_DATA_PROVIDER =
++            new BaseSearchIndexProvider(R.xml.pokedex_settings);
++}
