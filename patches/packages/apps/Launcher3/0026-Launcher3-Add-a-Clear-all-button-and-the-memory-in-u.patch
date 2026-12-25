@@ -1,0 +1,381 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: jhonboy121 <alfredmathew05@gmail.com>
+Date: Tue, 15 Mar 2022 13:25:35 +0000
+Subject: [PATCH 26/30] Launcher3: Add a Clear all button and the memory in use
+ to recents
+
+Both are off until switched on.
+
+Ported to this tree by fuzailmansuri, who added the memory line.
+
+Co-authored-by: Ido Ben-Hur <idoybh2@gmail.com>
+Source: https://github.com/yaap/packages_apps_Launcher3/commit/8079d0c41cc2af318682807108bff761e8a66d0e
+
+---
+ quickstep/res/drawable/ic_clear_all.xml       | 19 +++++
+ .../res/layout/overview_actions_container.xml | 35 ++++++++-
+ .../android/quickstep/TaskOverlayFactory.java | 12 +++
+ .../android/quickstep/views/MemoryInfoView.kt | 73 +++++++++++++++++++
+ .../quickstep/views/OverviewActionsView.java  | 42 +++++++++++
+ .../android/quickstep/views/RecentsView.java  |  5 ++
+ res/values/recents_options.xml                | 16 ++++
+ res/xml/launcher_preferences.xml              | 20 +++++
+ src/com/android/launcher3/LauncherPrefs.kt    |  4 +
+ 9 files changed, 224 insertions(+), 2 deletions(-)
+ create mode 100644 quickstep/res/drawable/ic_clear_all.xml
+ create mode 100644 quickstep/src/com/android/quickstep/views/MemoryInfoView.kt
+ create mode 100644 res/values/recents_options.xml
+
+diff --git a/quickstep/res/drawable/ic_clear_all.xml b/quickstep/res/drawable/ic_clear_all.xml
+new file mode 100644
+index 0000000000..00e8fd42a3
+--- /dev/null
++++ b/quickstep/res/drawable/ic_clear_all.xml
+@@ -0,0 +1,19 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Copyright (C) 2020 The Android Open Source Project
++     Licensed under the Apache License, Version 2.0 (the "License");
++     you may not use this file except in compliance with the License.
++     You may obtain a copy of the License at
++          http://www.apache.org/licenses/LICENSE-2.0
++     Unless required by applicable law or agreed to in writing, software
++     distributed under the License is distributed on an "AS IS" BASIS,
++     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++     See the License for the specific language governing permissions and
++     limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:height="24dp"
++    android:width="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path android:fillColor="#FF000000" android:pathData="M5,13H19V11H5M3,17H17V15H3M7,7V9H21V7" />
++</vector>
+\ No newline at end of file
+diff --git a/quickstep/res/layout/overview_actions_container.xml b/quickstep/res/layout/overview_actions_container.xml
+index ce54028256..5fae39b9e1 100644
+--- a/quickstep/res/layout/overview_actions_container.xml
++++ b/quickstep/res/layout/overview_actions_container.xml
+@@ -26,9 +26,27 @@
+     <LinearLayout
+         android:id="@+id/action_buttons"
+         android:layout_width="wrap_content"
+-        android:layout_height="@dimen/overview_actions_height"
++        android:layout_height="wrap_content"
+         android:layout_gravity="bottom|center_horizontal"
+-        android:orientation="horizontal">
++        android:gravity="center_horizontal"
++        android:orientation="vertical">
++
++        <com.android.quickstep.views.MemoryInfoView
++            android:id="@+id/memory_info"
++            android:layout_width="match_parent"
++            android:layout_height="@dimen/recents_memory_height"
++            android:autoSizeMaxTextSize="12sp"
++            android:autoSizeMinTextSize="6sp"
++            android:autoSizeTextType="uniform"
++            android:gravity="center"
++            android:maxLines="1"
++            android:textColor="@color/materialColorOnSurfaceVariant"
++            android:visibility="gone" />
++
++        <LinearLayout
++            android:layout_width="wrap_content"
++            android:layout_height="@dimen/overview_actions_height"
++            android:orientation="horizontal">
+ 
+         <Button
+             android:id="@+id/action_screenshot"
+@@ -45,6 +63,19 @@
+             android:text="@string/action_split"
+             android:visibility="gone" />
+ 
++        <Button
++            android:id="@+id/action_clear_all"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:drawableStart="@drawable/ic_clear_all"
++            android:ellipsize="end"
++            android:layout_marginStart="@dimen/overview_actions_button_spacing"
++            android:singleLine="true"
++            android:text="@string/recents_clear_all"
++            android:visibility="gone" />
++
++        </LinearLayout>
++
+     </LinearLayout>
+ 
+     <!-- Currently, the only "group action button" is this save app pair button. If more are added,
+diff --git a/quickstep/src/com/android/quickstep/TaskOverlayFactory.java b/quickstep/src/com/android/quickstep/TaskOverlayFactory.java
+index c8aa559470..4a3ad39606 100644
+--- a/quickstep/src/com/android/quickstep/TaskOverlayFactory.java
++++ b/quickstep/src/com/android/quickstep/TaskOverlayFactory.java
+@@ -379,6 +379,10 @@ public class TaskOverlayFactory {
+             }
+         }
+ 
++        private void clearAllTasks() {
++            mTaskContainer.getTaskView().getRecentsView().dismissAllTasks();
++        }
++
+         protected class OverlayUICallbacksImpl implements OverlayUICallbacks {
+             protected final boolean mIsAllowedByPolicy;
+             protected final Task mTask;
+@@ -400,6 +404,11 @@ public class TaskOverlayFactory {
+             public void onSaveAppPair() {
+                 endLiveTileMode(TaskOverlay.this::saveAppPair);
+             }
++
++            @Override
++            public void onClearAllTasksRequested() {
++                endLiveTileMode(TaskOverlay.this::clearAllTasks);
++            }
+         }
+     }
+ 
+@@ -416,5 +425,8 @@ public class TaskOverlayFactory {
+ 
+         /** User wants to save an app pair with current group of apps. */
+         void onSaveAppPair();
++
++        /** User wants to dismiss every task. */
++        void onClearAllTasksRequested();
+     }
+ }
+diff --git a/quickstep/src/com/android/quickstep/views/MemoryInfoView.kt b/quickstep/src/com/android/quickstep/views/MemoryInfoView.kt
+new file mode 100644
+index 0000000000..911f101c3f
+--- /dev/null
++++ b/quickstep/src/com/android/quickstep/views/MemoryInfoView.kt
+@@ -0,0 +1,73 @@
++/*
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.quickstep.views
++
++import android.content.Context
++import android.os.Debug
++import android.text.format.Formatter
++import android.util.AttributeSet
++import android.widget.TextView
++import com.android.launcher3.R
++import com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR
++
++/** RAM and zram in use, read every other second and only while it is on screen. */
++class MemoryInfoView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
++    TextView(context, attrs) {
++
++    private var shown = false
++    private val refresh = Runnable { UI_HELPER_EXECUTOR.execute(::read) }
++
++    override fun onVisibilityAggregated(isVisible: Boolean) {
++        super.onVisibilityAggregated(isVisible)
++        if (shown == isVisible) return
++        shown = isVisible
++        removeCallbacks(refresh)
++        if (isVisible) refresh.run()
++    }
++
++    private fun read() {
++        val kb = LongArray(Debug.MEMINFO_COUNT)
++        Debug.getMemInfo(kb)
++        val ramTotal = kb[Debug.MEMINFO_TOTAL]
++        val ramUsed = ramTotal - kb[Debug.MEMINFO_AVAILABLE]
++        // The only swap on this ROM is zram.
++        val zramTotal = kb[Debug.MEMINFO_SWAP_TOTAL]
++        val zramUsed = zramTotal - kb[Debug.MEMINFO_SWAP_FREE]
++        val label =
++            if (zramTotal > 0) {
++                context.getString(
++                    R.string.recents_memory_ram_zram,
++                    size(ramUsed),
++                    size(ramTotal),
++                    size(zramUsed),
++                    size(zramTotal),
++                )
++            } else {
++                context.getString(R.string.recents_memory_ram, size(ramUsed), size(ramTotal))
++            }
++        post {
++            if (!shown) return@post
++            text = label
++            removeCallbacks(refresh)
++            postDelayed(refresh, REFRESH_MILLIS)
++        }
++    }
++
++    private fun size(kb: Long) = Formatter.formatShortFileSize(context, kb * 1024)
++
++    private companion object {
++        const val REFRESH_MILLIS = 2000L
++    }
++}
+diff --git a/quickstep/src/com/android/quickstep/views/OverviewActionsView.java b/quickstep/src/com/android/quickstep/views/OverviewActionsView.java
+index 2b068297a0..6d376cc999 100644
+--- a/quickstep/src/com/android/quickstep/views/OverviewActionsView.java
++++ b/quickstep/src/com/android/quickstep/views/OverviewActionsView.java
+@@ -34,6 +34,8 @@ import androidx.annotation.Nullable;
+ 
+ import com.android.launcher3.DeviceProfile;
+ import com.android.launcher3.Insettable;
++import com.android.launcher3.LauncherPrefChangeListener;
++import com.android.launcher3.LauncherPrefs;
+ import com.android.launcher3.R;
+ import com.android.launcher3.anim.AnimatedFloat;
+ import com.android.launcher3.display.DisplayController;
+@@ -144,6 +146,11 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
+ 
+     /** Container for the action buttons below a focused, non-split Overview tile. */
+     protected LinearLayout mActionButtons;
++    @Nullable
++    private View mClearAllButton;
++    @Nullable
++    private View mMemoryInfo;
++    private final LauncherPrefChangeListener mExtrasListener = key -> updateExtras();
+     private Button mSplitButton;
+     /**
+      * The "save app pair" button. Currently this is the only button that is not contained in
+@@ -214,6 +221,39 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
+         mSplitButton = findViewById(R.id.action_split);
+         mSplitButton.setOnClickListener(this);
+         mSaveAppPairButton.setOnClickListener(this);
++        mClearAllButton = findViewById(R.id.action_clear_all);
++        if (mClearAllButton != null) {
++            mClearAllButton.setOnClickListener(this);
++        }
++        mMemoryInfo = findViewById(R.id.memory_info);
++        updateExtras();
++    }
++
++    @Override
++    protected void onAttachedToWindow() {
++        super.onAttachedToWindow();
++        LauncherPrefs.get(getContext()).addListener(mExtrasListener,
++                LauncherPrefs.RECENTS_CLEAR_ALL, LauncherPrefs.RECENTS_MEMORY);
++        updateExtras();
++    }
++
++    @Override
++    protected void onDetachedFromWindow() {
++        super.onDetachedFromWindow();
++        LauncherPrefs.get(getContext()).removeListener(mExtrasListener,
++                LauncherPrefs.RECENTS_CLEAR_ALL, LauncherPrefs.RECENTS_MEMORY);
++    }
++
++    /** Shows the optional Clear all button and memory line if the user turned them on. */
++    private void updateExtras() {
++        LauncherPrefs prefs = LauncherPrefs.get(getContext());
++        if (mClearAllButton != null) {
++            mClearAllButton.setVisibility(
++                    prefs.get(LauncherPrefs.RECENTS_CLEAR_ALL) ? VISIBLE : GONE);
++        }
++        if (mMemoryInfo != null) {
++            mMemoryInfo.setVisibility(prefs.get(LauncherPrefs.RECENTS_MEMORY) ? VISIBLE : GONE);
++        }
+     }
+ 
+     /**
+@@ -237,6 +277,8 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
+             mCallbacks.onSplit();
+         } else if (id == R.id.action_save_app_pair) {
+             mCallbacks.onSaveAppPair();
++        } else if (id == R.id.action_clear_all) {
++            mCallbacks.onClearAllTasksRequested();
+         }
+     }
+ 
+diff --git a/quickstep/src/com/android/quickstep/views/RecentsView.java b/quickstep/src/com/android/quickstep/views/RecentsView.java
+index 82fffc3846..07fa501efd 100644
+--- a/quickstep/src/com/android/quickstep/views/RecentsView.java
++++ b/quickstep/src/com/android/quickstep/views/RecentsView.java
+@@ -3554,6 +3554,11 @@ public abstract class RecentsView<
+         mContainer.getStatsLogManager().logger().log(LAUNCHER_TASK_CLEAR_ALL);
+     }
+ 
++    /** Dismisses every task. */
++    public void dismissAllTasks() {
++        dismissAllTasks(null);
++    }
++
+     private void createDesk() {
+         SystemUiProxy.INSTANCE
+                 .get(getContext())
+diff --git a/res/values/recents_options.xml b/res/values/recents_options.xml
+new file mode 100644
+index 0000000000..9d7d515b13
+--- /dev/null
++++ b/res/values/recents_options.xml
+@@ -0,0 +1,16 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++
++    <string name="recents_options_title">Recent apps</string>
++    <string name="recents_clear_all_title">Clear all button</string>
++    <string name="recents_clear_all_summary">Next to Screenshot, below the cards</string>
++    <string name="recents_memory_title">Memory in use</string>
++    <string name="recents_memory_summary">RAM and compressed memory (zram), above the buttons</string>
++    <!-- Used and total memory, for example "RAM 5.1 GB / 8 GB" -->
++    <string name="recents_memory_ram">RAM %1$s / %2$s</string>
++    <!-- Used and total RAM, then used and total compressed swap -->
++    <string name="recents_memory_ram_zram">RAM %1$s / %2$s  ·  zram %3$s / %4$s</string>
++
++    <dimen name="recents_memory_height">20dp</dimen>
++
++</resources>
+diff --git a/res/xml/launcher_preferences.xml b/res/xml/launcher_preferences.xml
+index 35e65c1070..2b321e43d0 100644
+--- a/res/xml/launcher_preferences.xml
++++ b/res/xml/launcher_preferences.xml
+@@ -100,6 +100,26 @@
+         android:summary="@string/pref_show_google_now_summary"
+         android:title="@string/title_show_google_app" />
+ 
++    <PreferenceCategory
++        android:key="pref_recents_category"
++        android:title="@string/recents_options_title">
++
++        <SwitchPreferenceCompat
++            android:key="pref_recents_clear_all"
++            android:title="@string/recents_clear_all_title"
++            android:summary="@string/recents_clear_all_summary"
++            android:defaultValue="false"
++            android:persistent="true" />
++
++        <SwitchPreferenceCompat
++            android:key="pref_recents_memory"
++            android:title="@string/recents_memory_title"
++            android:summary="@string/recents_memory_summary"
++            android:defaultValue="false"
++            android:persistent="true" />
++
++    </PreferenceCategory>
++
+     <Preference
+         android:key="pref_trust_apps"
+         android:title="@string/trust_apps_manager_name" />
+diff --git a/src/com/android/launcher3/LauncherPrefs.kt b/src/com/android/launcher3/LauncherPrefs.kt
+index dda000f039..2bdbbbed01 100644
+--- a/src/com/android/launcher3/LauncherPrefs.kt
++++ b/src/com/android/launcher3/LauncherPrefs.kt
+@@ -362,6 +362,10 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
+ 
+         @JvmField val SHOW_HOTSEAT_QSB = backedUpItem("pref_show_hotseat_qsb", true)
+ 
++        // Recents
++        @JvmField val RECENTS_CLEAR_ALL = backedUpItem("pref_recents_clear_all", false)
++        @JvmField val RECENTS_MEMORY = backedUpItem("pref_recents_memory", false)
++
+         @JvmStatic
+         fun isHotseatQsbEnabled(context: Context): Boolean {
+             return try {

@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:23:28 +0530
+Subject: [PATCH 138/149] Let the launcher read app usage
+
+Its app suggestions without Google need it.
+
+---
+ data/etc/com.android.launcher3.xml | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/data/etc/com.android.launcher3.xml b/data/etc/com.android.launcher3.xml
+index 9594194dd593..b2c07127d1fc 100644
+--- a/data/etc/com.android.launcher3.xml
++++ b/data/etc/com.android.launcher3.xml
+@@ -28,6 +28,7 @@
+         <permission name="android.permission.ACCESS_SHORTCUTS"/>
+         <permission name="android.permission.ACCESS_HIDDEN_PROFILES_FULL"/>
+         <permission name="android.permission.READ_REMOTE_TASKS"/>
++        <permission name="android.permission.PACKAGE_USAGE_STATS"/>
+         <permission name="android.permission.REQUEST_TASK_HANDOFF"/>
+         <!-- Permissions for showing personal context results in cue bar -->
+         <permission name="android.permission.PERSONAL_CONTEXT_PUBLISH_HINTS"/>

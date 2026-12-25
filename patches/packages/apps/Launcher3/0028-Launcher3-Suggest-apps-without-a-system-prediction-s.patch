@@ -1,0 +1,199 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:23:31 +0530
+Subject: [PATCH 28/30] Launcher3: Suggest apps without a system prediction
+ service
+
+---
+ quickstep/AndroidManifest.xml                 |  2 +
+ .../launcher3/model/LocalAppPredictor.kt      | 94 +++++++++++++++++++
+ .../launcher3/model/PredictedItemFactory.kt   | 36 +++++--
+ 3 files changed, 124 insertions(+), 8 deletions(-)
+ create mode 100644 quickstep/src/com/android/launcher3/model/LocalAppPredictor.kt
+
+diff --git a/quickstep/AndroidManifest.xml b/quickstep/AndroidManifest.xml
+index e8d372c65f..926b103455 100644
+--- a/quickstep/AndroidManifest.xml
++++ b/quickstep/AndroidManifest.xml
+@@ -26,6 +26,8 @@
+     <uses-permission android:name="android.permission.CONTROL_REMOTE_APP_TRANSITION_ANIMATIONS"/>
+     <uses-permission android:name="android.permission.VIBRATE"/>
+     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
++    <!-- For app suggestions without a system prediction service. -->
++    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
+     <uses-permission android:name="android.permission.START_TASKS_FROM_RECENTS"/>
+     <uses-permission android:name="android.permission.REMOVE_TASKS"/>
+     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"/>
+diff --git a/quickstep/src/com/android/launcher3/model/LocalAppPredictor.kt b/quickstep/src/com/android/launcher3/model/LocalAppPredictor.kt
+new file mode 100644
+index 0000000000..9d0d12f1fa
+--- /dev/null
++++ b/quickstep/src/com/android/launcher3/model/LocalAppPredictor.kt
+@@ -0,0 +1,94 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.launcher3.model
++
++import android.app.prediction.AppTarget
++import android.app.prediction.AppTargetId
++import android.app.usage.UsageStatsManager
++import android.content.ComponentName
++import android.content.Context
++import android.content.pm.LauncherApps
++import android.content.pm.PackageManager.NameNotFoundException
++import android.content.res.Resources
++import android.os.Process
++import com.android.launcher3.lineage.trust.db.TrustDatabaseHelper
++import com.android.launcher3.util.Executors.MODEL_EXECUTOR
++import java.util.concurrent.TimeUnit.DAYS
++import kotlin.math.pow
++
++/**
++ * Suggests the apps that were opened most in the last week, with recent days counting more.
++ *
++ * It stands in for the system's prediction service on builds that do not ship one. Nothing is
++ * stored, and nothing leaves the phone.
++ */
++class LocalAppPredictor(
++    private val context: Context,
++    private val count: Int,
++    private val onUpdate: (List<AppTarget>) -> Unit,
++) {
++    private val usageStats = context.getSystemService(UsageStatsManager::class.java)
++    private val launcherApps = context.getSystemService(LauncherApps::class.java)
++
++    fun requestUpdate() {
++        MODEL_EXECUTOR.execute { onUpdate(predict()) }
++    }
++
++    private fun predict(): List<AppTarget> {
++        val now = System.currentTimeMillis()
++        val days =
++            usageStats
++                ?.queryUsageStats(
++                    UsageStatsManager.INTERVAL_DAILY,
++                    now - DAYS.toMillis(HISTORY_DAYS),
++                    now,
++                )
++                .orEmpty()
++        val scores = mutableMapOf<String, Double>()
++        for (day in days) {
++            if (day.appLaunchCount == 0) continue
++            val age = (now - day.lastTimeUsed).coerceAtLeast(0).toDouble() / DAYS.toMillis(1)
++            scores.merge(day.packageName, day.appLaunchCount * DAILY_DECAY.pow(age), Double::plus)
++        }
++        val hiddenApps = TrustDatabaseHelper.getInstance(context)
++        val user = Process.myUserHandle()
++        return scores.entries
++            .asSequence()
++            .sortedByDescending { it.value }
++            .map { it.key }
++            .filter { it != context.packageName && !hiddenApps.isPackageHidden(it) }
++            .mapNotNull { launcherApps?.getActivityList(it, user)?.firstOrNull() }
++            .take(count)
++            .map {
++                val name = it.componentName
++                AppTarget.Builder(AppTargetId(name.flattenToShortString()), name.packageName, user)
++                    .setClassName(name.className)
++                    .build()
++            }
++            .toList()
++    }
++
++    companion object {
++        private const val HISTORY_DAYS = 7L
++        private const val DAILY_DECAY = 0.75
++
++        /** Whether the prediction service the system points to is missing. */
++        fun isNeeded(context: Context): Boolean {
++            val system = Resources.getSystem()
++            val id = system.getIdentifier("config_defaultAppPredictionService", "string", "android")
++            val service =
++                if (id == 0) null else ComponentName.unflattenFromString(context.getString(id))
++            return service == null || !isInstalled(context, service.packageName)
++        }
++
++        private fun isInstalled(context: Context, packageName: String): Boolean =
++            try {
++                context.packageManager.getApplicationInfo(packageName, 0).enabled
++            } catch (_: NameNotFoundException) {
++                false
++            }
++    }
++}
+diff --git a/quickstep/src/com/android/launcher3/model/PredictedItemFactory.kt b/quickstep/src/com/android/launcher3/model/PredictedItemFactory.kt
+index 1d439bce67..df59ce52bc 100644
+--- a/quickstep/src/com/android/launcher3/model/PredictedItemFactory.kt
++++ b/quickstep/src/com/android/launcher3/model/PredictedItemFactory.kt
+@@ -125,6 +125,8 @@ class PredictorState(
+ 
+     @VisibleForTesting var predictor: AppPredictor? = null
+ 
++    private var localPredictor: LocalAppPredictor? = null
++
+     private var lastTargets: List<AppTarget> = emptyList()
+ 
+     /** Creates and registers a predictor, and destroys any previously created predictor */
+@@ -136,6 +138,19 @@ class PredictorState(
+     ) {
+         destroyPredictor()
+ 
++        if (containerId == Favorites.CONTAINER_ALL_APPS_PREDICTION && LocalAppPredictor.isNeeded(ctx)) {
++            lastTargets = emptyList()
++            localPredictor =
++                LocalAppPredictor(ctx, predictionContext.predictedTargetCount) {
++                    if (!areTargetsSame(lastTargets, it)) {
++                        lastTargets = it
++                        model.enqueueModelUpdateTask(taskFactory.invoke(this, it))
++                    }
++                }
++            requestPredictionUpdate()
++            return
++        }
++
+         val apm = ctx.getSystemService(AppPredictionManager::class.java) ?: return
+         lastTargets = emptyList()
+ 
+@@ -146,12 +161,7 @@ class PredictorState(
+                     lastTargets = it
+ 
+                     // If no diff, skip
+-                    if (
+-                        oldTargets.size != lastTargets.size ||
+-                            oldTargets.zip(lastTargets).any { (a1, a2) ->
+-                                !areAppTargetsSame(a1, a2)
+-                            }
+-                    ) {
++                    if (!areTargetsSame(oldTargets, lastTargets)) {
+                         model.enqueueModelUpdateTask(taskFactory.invoke(this@PredictorState, it))
+                     }
+                 }
+@@ -163,13 +173,23 @@ class PredictorState(
+     fun destroyPredictor() {
+         predictor?.destroy()
+         predictor = null
++        localPredictor = null
+     }
+ 
+     /** see [AppPredictor.requestPredictionUpdate] */
+-    fun requestPredictionUpdate() = predictor?.requestPredictionUpdate()
++    fun requestPredictionUpdate() {
++        predictor?.requestPredictionUpdate()
++        localPredictor?.requestUpdate()
++    }
+ 
+     /** see [AppPredictor.notifyAppTargetEvent] */
+-    fun notifyAppTargetEvent(event: AppTargetEvent) = predictor?.notifyAppTargetEvent(event)
++    fun notifyAppTargetEvent(event: AppTargetEvent) {
++        predictor?.notifyAppTargetEvent(event)
++        localPredictor?.requestUpdate()
++    }
++
++    private fun areTargetsSame(old: List<AppTarget>, new: List<AppTarget>): Boolean =
++        old.size == new.size && old.zip(new).all { (a1, a2) -> areAppTargetsSame(a1, a2) }
+ 
+     /** Compares two targets for the properties which we care about */
+     private fun areAppTargetsSame(t1: AppTarget, t2: AppTarget): Boolean {

@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Tue, 22 Dec 2026 13:32:41 +0530
+Subject: [PATCH 01/30] Show the Google search bar on the home screen by
+ default
+
+Change-Id: Id05d229751166865e2473bff60f02dc1c2eb299a
+
+---
+ res/xml/launcher_preferences.xml           | 2 +-
+ src/com/android/launcher3/LauncherPrefs.kt | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/res/xml/launcher_preferences.xml b/res/xml/launcher_preferences.xml
+index 3ef7795214..35e65c1070 100644
+--- a/res/xml/launcher_preferences.xml
++++ b/res/xml/launcher_preferences.xml
+@@ -56,7 +56,7 @@
+         android:key="pref_show_hotseat_qsb"
+         android:title="@string/pref_show_hotseat_qsb_title"
+         android:summary="@string/pref_show_hotseat_qsb_summary"
+-        android:defaultValue="false"
++        android:defaultValue="true"
+         android:persistent="true" />
+ 
+     <SwitchPreferenceCompat
+diff --git a/src/com/android/launcher3/LauncherPrefs.kt b/src/com/android/launcher3/LauncherPrefs.kt
+index c624c3530d..dda000f039 100644
+--- a/src/com/android/launcher3/LauncherPrefs.kt
++++ b/src/com/android/launcher3/LauncherPrefs.kt
+@@ -360,7 +360,7 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
+ 
+         @JvmField val SELECT_TIP_SEEN = backedUpItem("launcher.select_tip_seen", false)
+ 
+-        @JvmField val SHOW_HOTSEAT_QSB = backedUpItem("pref_show_hotseat_qsb", false)
++        @JvmField val SHOW_HOTSEAT_QSB = backedUpItem("pref_show_hotseat_qsb", true)
+ 
+         @JvmStatic
+         fun isHotseatQsbEnabled(context: Context): Boolean {

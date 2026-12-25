@@ -1,0 +1,128 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Fri, 25 Dec 2026 05:23:31 +0530
+Subject: [PATCH 27/30] Launcher3: Let the user choose whether recents cards
+ scale while scrolling
+
+---
+ .../android/quickstep/views/RecentsView.java  | 19 +++++++++++++++++--
+ res/values/recents_options.xml                |  2 ++
+ res/xml/launcher_preferences.xml              |  7 +++++++
+ src/com/android/launcher3/LauncherPrefs.kt    |  1 +
+ 4 files changed, 27 insertions(+), 2 deletions(-)
+
+diff --git a/quickstep/src/com/android/quickstep/views/RecentsView.java b/quickstep/src/com/android/quickstep/views/RecentsView.java
+index 07fa501efd..4bdd4b4fa4 100644
+--- a/quickstep/src/com/android/quickstep/views/RecentsView.java
++++ b/quickstep/src/com/android/quickstep/views/RecentsView.java
+@@ -143,6 +143,8 @@ import com.android.launcher3.AbstractFloatingView;
+ import com.android.launcher3.BuildConfig;
+ import com.android.launcher3.DeviceProfile;
+ import com.android.launcher3.Insettable;
++import com.android.launcher3.LauncherPrefChangeListener;
++import com.android.launcher3.LauncherPrefs;
+ import com.android.launcher3.MotionEventsUtils;
+ import com.android.launcher3.PagedView;
+ import com.android.launcher3.R;
+@@ -600,6 +602,7 @@ public abstract class RecentsView<
+     protected Map<TaskView, Integer> mTaskViewsDismissPrimaryTranslations = new HashMap<>();
+ 
+     private float mScrollScale = 1f;
++    private final LauncherPrefChangeListener mScrollScaleListener = key -> updateScrollScale();
+ 
+     /**
+      * TODO: Call reloadIdNeeded in onTaskStackChanged.
+@@ -942,7 +945,7 @@ public abstract class RecentsView<
+ 
+         mTintingColor = getForegroundScrimDimColor(context);
+ 
+-        mScrollScale = getResources().getFloat(R.dimen.overview_scroll_scale);
++        updateScrollScale();
+     }
+ 
+     protected abstract void initialiseInjectables();
+@@ -1105,6 +1108,9 @@ public abstract class RecentsView<
+     @Override
+     protected void onAttachedToWindow() {
+         super.onAttachedToWindow();
++        LauncherPrefs.get(getContext()).addListener(
++                mScrollScaleListener, LauncherPrefs.RECENTS_SCROLL_SCALE);
++        updateScrollScale();
+         updateTaskStackListenerState();
+         if (!enableLowResThumbnailPreloading()) {
+             mRecentsModel.getThumbnailCache().getHighResLoadingState().addCallback(this);
+@@ -1129,6 +1135,8 @@ public abstract class RecentsView<
+     protected void onDetachedFromWindow() {
+         super.onDetachedFromWindow();
+ 
++        LauncherPrefs.get(getContext()).removeListener(
++                mScrollScaleListener, LauncherPrefs.RECENTS_SCROLL_SCALE);
+         updateTaskStackListenerState();
+         if (!enableLowResThumbnailPreloading()) {
+             mRecentsModel.getThumbnailCache().getHighResLoadingState().removeCallback(this);
+@@ -5754,6 +5762,13 @@ public abstract class RecentsView<
+         doScrollScale();
+     }
+ 
++    /** Reads whether cards shrink as they leave the middle. At 1 every card has its full size. */
++    private void updateScrollScale() {
++        mScrollScale = LauncherPrefs.get(getContext()).get(LauncherPrefs.RECENTS_SCROLL_SCALE)
++                ? getResources().getFloat(R.dimen.overview_scroll_scale) : 1f;
++        doScrollScale();
++    }
++
+     private boolean isScrollScaleEnabled() {
+         return mPageScrolls != null && !showAsGrid()
+                 && !mContainer.getDeviceProfile().getDeviceProperties().isLargeScreen();
+@@ -5786,7 +5801,7 @@ public abstract class RecentsView<
+                     taskView.getPrimaryDismissTranslationProperty().get(taskView));
+         }
+         int scrollDelta = Math.abs(curScroll - childPosition);
+-        float scale = scrollDelta >= scaleArea
++        float scale = scrollDelta >= scaleArea || mScrollScale == 1f
+                 ? mScrollScale
+                 : mapToRange(scrollDelta, 0, scaleArea, 1f, mScrollScale, LINEAR);
+         if (taskView != null) {
+diff --git a/res/values/recents_options.xml b/res/values/recents_options.xml
+index 9d7d515b13..78370a0754 100644
+--- a/res/values/recents_options.xml
++++ b/res/values/recents_options.xml
+@@ -2,6 +2,8 @@
+ <resources>
+ 
+     <string name="recents_options_title">Recent apps</string>
++    <string name="recents_scroll_scale_title">Scale cards while scrolling</string>
++    <string name="recents_scroll_scale_summary">Cards shrink slightly as they move away from the middle</string>
+     <string name="recents_clear_all_title">Clear all button</string>
+     <string name="recents_clear_all_summary">Next to Screenshot, below the cards</string>
+     <string name="recents_memory_title">Memory in use</string>
+diff --git a/res/xml/launcher_preferences.xml b/res/xml/launcher_preferences.xml
+index 2b321e43d0..16d2afd72e 100644
+--- a/res/xml/launcher_preferences.xml
++++ b/res/xml/launcher_preferences.xml
+@@ -104,6 +104,13 @@
+         android:key="pref_recents_category"
+         android:title="@string/recents_options_title">
+ 
++        <SwitchPreferenceCompat
++            android:key="pref_recents_scroll_scale"
++            android:title="@string/recents_scroll_scale_title"
++            android:summary="@string/recents_scroll_scale_summary"
++            android:defaultValue="false"
++            android:persistent="true" />
++
+         <SwitchPreferenceCompat
+             android:key="pref_recents_clear_all"
+             android:title="@string/recents_clear_all_title"
+diff --git a/src/com/android/launcher3/LauncherPrefs.kt b/src/com/android/launcher3/LauncherPrefs.kt
+index 2bdbbbed01..499e0b12a7 100644
+--- a/src/com/android/launcher3/LauncherPrefs.kt
++++ b/src/com/android/launcher3/LauncherPrefs.kt
+@@ -365,6 +365,7 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
+         // Recents
+         @JvmField val RECENTS_CLEAR_ALL = backedUpItem("pref_recents_clear_all", false)
+         @JvmField val RECENTS_MEMORY = backedUpItem("pref_recents_memory", false)
++        @JvmField val RECENTS_SCROLL_SCALE = backedUpItem("pref_recents_scroll_scale", false)
+ 
+         @JvmStatic
+         fun isHotseatQsbEnabled(context: Context): Boolean {
