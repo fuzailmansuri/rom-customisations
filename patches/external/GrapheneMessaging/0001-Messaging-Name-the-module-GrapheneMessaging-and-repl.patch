@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fuzailmansuri <mfm9875@gmail.com>
+Date: Mon, 21 Dec 2026 14:18:22 +0530
+Subject: [PATCH] Messaging: Name the module GrapheneMessaging and replace the
+ Lineage app
+
+Change-Id: I46a6148d5d879d13673ca767922ac9c2bf6d7b16
+
+---
+ Android.bp | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/Android.bp b/Android.bp
+index df8bccc..a1e2ed0 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -1,5 +1,6 @@
+ android_app_import {
+-    name: "Messaging",
++    name: "GrapheneMessaging",
++    overrides: ["messaging"],
+     product_specific: true,
+ 
+     apk: "prebuilt/app-release.apk",
